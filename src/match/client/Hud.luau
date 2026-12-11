@@ -314,17 +314,17 @@ local function buildScreen()
 		Parent = gui,
 	})
 
-	-- Kill feed, under the minimap.
+	-- Kill feed, on the left in the middle of the screen (under the chat; the right side
+	-- has the minimap and leaderboard).
 	feedList = create("Frame", {
-		AnchorPoint = Vector2.new(1, 0),
-		Position = UDim2.new(1, -12, 0, 212),
+		Position = UDim2.new(0, 8, 0.42, 0),
 		Size = UDim2.fromOffset(320, 140),
 		BackgroundTransparency = 1,
 		Parent = gui,
 	}, {
 		create("UIListLayout", {
 			SortOrder = Enum.SortOrder.LayoutOrder,
-			HorizontalAlignment = Enum.HorizontalAlignment.Right,
+			HorizontalAlignment = Enum.HorizontalAlignment.Left,
 			Padding = UDim.new(0, 2),
 		}),
 	})
@@ -462,7 +462,7 @@ local function addFeedLine(text: string)
 	local line = label({
 		Size = UDim2.fromOffset(320, 22),
 		Text = text,
-		TextXAlignment = Enum.TextXAlignment.Right,
+		TextXAlignment = Enum.TextXAlignment.Left,
 		LayoutOrder = feedOrder,
 		Parent = feedList,
 	})
