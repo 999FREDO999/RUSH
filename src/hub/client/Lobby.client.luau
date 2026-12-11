@@ -2261,39 +2261,8 @@ local MELEE_POSE = {
 	LeftWrist = Vector3.new(-35, 0, 0),
 	Neck = Vector3.new(-9, 0, 0),
 }
--- Hanging from a glider's bar: both arms straight up and steady on the bar, legs kicking
--- (the hips and knees are moved every frame in kickLegs). Set exactly, so Roblox's own
--- falling animation (arms out to the sides) can't fight it.
-local GLIDE_POSE = {
-	RightShoulder = Vector3.new(172, 0, -4),
-	LeftShoulder = Vector3.new(172, 0, 4),
-	RightElbow = Vector3.new(4, 0, 0),
-	LeftElbow = Vector3.new(4, 0, 0),
-	RightWrist = Vector3.new(0, 0, 0),
-	LeftWrist = Vector3.new(0, 0, 0),
-	Waist = Vector3.new(0, 0, 0),
-	RightHip = Vector3.new(0, 0, 0),
-	LeftHip = Vector3.new(0, 0, 0),
-	RightKnee = Vector3.new(0, 0, 0),
-	LeftKnee = Vector3.new(0, 0, 0),
-	Neck = Vector3.new(6, 0, 0),
-}
-local function kickLegs(clock: number)
-	-- Loose body: the torso sways and twists with the kicks, the head looks around, and the
-	-- arms flex a little on the bar, so it doesn't look stiff.
-	local sway = math.sin(clock * 2.5)
-	GLIDE_POSE.Waist = Vector3.new(6 + 5 * math.sin(clock * 5 + 1), 10 * sway, 4 * math.sin(clock * 1.7))
-	GLIDE_POSE.Neck = Vector3.new(6 + 6 * math.sin(clock * 0.8), -14 * math.sin(clock * 0.6), 0)
-	GLIDE_POSE.RightShoulder = Vector3.new(170 + 4 * sway, 0, -4 - 3 * sway)
-	GLIDE_POSE.LeftShoulder = Vector3.new(170 - 4 * sway, 0, 4 - 3 * sway)
-	GLIDE_POSE.RightElbow = Vector3.new(6 + 6 * math.max(0, sway), 0, 0)
-	GLIDE_POSE.LeftElbow = Vector3.new(6 + 6 * math.max(0, -sway), 0, 0)
-	local swing = math.sin(clock * 5)
-	GLIDE_POSE.RightHip = Vector3.new(10 + 28 * swing, 0, 0)
-	GLIDE_POSE.LeftHip = Vector3.new(10 - 28 * swing, 0, 0)
-	GLIDE_POSE.RightKnee = Vector3.new(-30 - 25 * math.max(0, -swing), 0, 0)
-	GLIDE_POSE.LeftKnee = Vector3.new(-30 - 25 * math.max(0, swing), 0, 0)
-end
+-- Hanging from a glider's bar: the pose lives in Shared.Emotes (Emotes.glidePose), shared
+-- with the match so both look the same.
 local GLIDE_LIFT = 1.6 -- how high your character floats while showing a glider
 local wasShowingMelee = false
 -- While showing off, the Breaker leaves the hand's weld and is held up level in front of
@@ -2522,8 +2491,7 @@ RunService.RenderStepped:Connect(function()
 	end
 	if character then
 		if gliderBlend > meleeBlend then
-			kickLegs(os.clock())
-			Emotes.hold(character, GLIDE_POSE, gliderBlend, true)
+			Emotes.hold(character, Emotes.glidePose(os.clock()), gliderBlend, true)
 		else
 			Emotes.hold(character, MELEE_POSE, meleeBlend)
 		end
