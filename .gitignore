@@ -1,0 +1,11 @@
+# Roblox place files built locally (the code in src/ is the source of truth)
+*.rbxl
+*.rbxlx
+*.rbxm
+*.rbxmx
+*.lock
+
+# Rojo / editor generated files
+sourcemap.json
+.DS_Store
+Thumbs.db
