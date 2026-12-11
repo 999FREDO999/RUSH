@@ -597,22 +597,62 @@ end
 
 -- The items for sale in one rotation: the same on every server and every device.
 -- ShopPerCategory of each kind, in Cosmetics.Categories order.
+-- Each category works through ALL its items in a shuffled order (a "cycle") before any item
+-- comes back, so nothing is gone for good. Every cycle gets a fresh order, and the first day of
+-- a cycle never repeats the last day of the one before. More items = a longer cycle.
+local function shuffled(category: string, cycle: number, items: { string }): { string }
+	local order = table.clone(items)
+	local seed = cycle * 7919 + #category * 104729 + string.byte(category, 1) * 31 + 13
+	local random = Random.new(seed)
+	for i = #order, 2, -1 do
+		local j = random:NextInteger(1, i)
+		order[i], order[j] = order[j], order[i]
+	end
+	return order
+end
+
 function Cosmetics.shopItems(rotation: number): { { Category: string, Id: string } }
-	local random = Random.new(rotation * 7919 + 13)
+	local per = Cosmetics.ShopPerCategory
 	local picks = {}
 	for _, category in Cosmetics.Categories do
-		local priced = {}
+		local priced: { string } = {}
 		for _, item in Cosmetics.list(category) do
 			if item.Price or item.PricePoints then
-				table.insert(priced, { Category = category, Id = item.Id })
+				table.insert(priced, item.Id)
 			end
 		end
-		for i = #priced, 2, -1 do
-			local j = random:NextInteger(1, i)
-			priced[i], priced[j] = priced[j], priced[i]
+		local count = #priced
+		if count == 0 then
+			continue
 		end
-		for i = 1, math.min(Cosmetics.ShopPerCategory, #priced) do
-			table.insert(picks, priced[i])
+		local days = math.max(1, math.ceil(count / per))
+		local cycle = rotation // days
+		local day = rotation % days
+		local order = shuffled(category, cycle, priced)
+		if days >= 3 then
+			-- Keep last cycle's final items off this cycle's first day (swap them into day 2).
+			local before = shuffled(category, cycle - 1, priced)
+			local lastDay: { [string]: boolean } = {}
+			for i = (days - 1) * per + 1, count do
+				lastDay[before[i]] = true
+			end
+			local spare = per + 1
+			for i = 1, per do
+				if lastDay[order[i]] then
+					while spare <= math.min(2 * per, count) and lastDay[order[spare]] do
+						spare += 1
+					end
+					if spare <= math.min(2 * per, count) then
+						order[i], order[spare] = order[spare], order[i]
+						spare += 1
+					end
+				end
+			end
+		end
+		-- The last day of a cycle may be short; top it up from the start of the cycle.
+		for i = 1, math.min(per, count) do
+			local index = (day * per + i - 1) % count + 1
+			table.insert(picks, { Category = category, Id = order[index] })
 		end
 	end
 	return picks
