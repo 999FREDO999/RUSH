@@ -1826,11 +1826,67 @@ local lockerBlend = 0 -- 0 = the whole stage, 1 = close up on you (Locker)
 local benchShown = false
 -- Showing off the melee: your character lifts the Breaker and the camera moves in on it.
 local meleeBlend = 0
+-- Both hands forward, holding the Breaker level across the chest.
 local MELEE_POSE = {
-	RightShoulder = Vector3.new(80, 0, 18),
-	RightElbow = Vector3.new(55, 0, 0),
-	Neck = Vector3.new(-8, -20, 0),
+	RightShoulder = Vector3.new(68, 0, -12),
+	LeftShoulder = Vector3.new(68, 0, 12),
+	RightElbow = Vector3.new(30, 0, 0),
+	LeftElbow = Vector3.new(30, 0, 0),
+	Neck = Vector3.new(-6, 0, 0),
 }
+local wasShowingMelee = false
+-- While showing off, the Breaker leaves the hand's weld and is held up level in front of
+-- the chest (blended smoothly), so its whole length faces the camera.
+local meleeRest: { [BasePart]: CFrame } = {}
+local function placeMelee(character: Model, blend: number)
+	local model = character:FindFirstChild("LockerBreaker")
+	local hand = character:FindFirstChild("RightHand") or character:FindFirstChild("Right Arm")
+	local root = character:FindFirstChild("HumanoidRootPart")
+	if not (model and hand and hand:IsA("BasePart") and root and root:IsA("BasePart")) then
+		table.clear(meleeRest)
+		return
+	end
+	local parts = {}
+	for _, child in model:GetChildren() do
+		if child:IsA("BasePart") then
+			table.insert(parts, child)
+			if not meleeRest[child] then
+				meleeRest[child] = hand.CFrame:ToObjectSpace(child.CFrame)
+			end
+		end
+	end
+	local first = parts[1]
+	if not first then
+		return
+	end
+	if blend <= 0.01 then
+		-- Back in the hand: put every part where its weld expects it, then weld again.
+		for _, child in parts do
+			if child.Anchored then
+				child.CFrame = hand.CFrame * meleeRest[child]
+				child.Anchored = false
+				local weld = child:FindFirstChildOfClass("WeldConstraint")
+				if weld then
+					weld.Enabled = true
+				end
+			end
+		end
+		return
+	end
+	-- The bar's middle (first part) goes to a spot in front of the chest, level and sideways.
+	local display = root.CFrame * CFrame.new(0, 0.85, -1.5) * CFrame.Angles(0, 0, math.rad(-10)) * CFrame.Angles(0, math.rad(90), 0)
+	local fromHand = hand.CFrame * meleeRest[first]
+	local middle = fromHand:Lerp(display, blend)
+	for _, child in parts do
+		local weld = child:FindFirstChildOfClass("WeldConstraint")
+		if weld then
+			weld.Enabled = false
+		end
+		child.Anchored = true
+		local relative = meleeRest[first]:ToObjectSpace(meleeRest[child])
+		child.CFrame = middle * relative
+	end
+end
 -- Moving between your character and the bench: the camera pushes in and blurs, then the
 -- other scene eases in from a little further back.
 local TRANSITION_TIME = 0.8
@@ -1928,11 +1984,19 @@ RunService.RenderStepped:Connect(function()
 	local showMelee = ((currentPage == "LOCKER" and lockerLit == "Breaker") or (currentPage == "STORE" and litJump == "Breaker")) and not benchShown
 	if showMelee then
 		heldSlot = "Breaker"
-		targetYaw = -0.55
+		-- Face the camera once when the section opens; after that you can turn freely.
+		if not wasShowingMelee then
+			targetYaw = 0
+		end
 	end
+	wasShowingMelee = showMelee
 	meleeBlend += ((if showMelee then 1 else 0) - meleeBlend) * math.min(1, dt * 5)
+	if meleeBlend < 0.01 and not showMelee then
+		meleeBlend = 0
+	end
 	if character then
 		Emotes.hold(character, MELEE_POSE, meleeBlend)
+		placeMelee(character, meleeBlend)
 	end
 
 	local viewport = camera.ViewportSize
@@ -1963,11 +2027,11 @@ RunService.RenderStepped:Connect(function()
 		local closeEye = you + Vector3.new(-closeShift, 4.6, -closeDistance)
 
 		-- Melee close-up: nearer, and aimed at the Breaker in your hand.
-		local meleeDistance = 6.5
+		local meleeDistance = 7.5
 		local meleeWidth = 2 * meleeDistance * tanHalf * aspect
 		local meleeShift = (0.5 - (left + right) / 2) * meleeWidth
-		local meleeTarget = you + Vector3.new(-meleeShift - 0.6, 4.9, 0)
-		local meleeEye = you + Vector3.new(-meleeShift - 0.6, 5.3, -meleeDistance)
+		local meleeTarget = you + Vector3.new(-meleeShift, 4.6, 0)
+		local meleeEye = you + Vector3.new(-meleeShift, 5.0, -meleeDistance)
 		closeTarget = closeTarget:Lerp(meleeTarget, meleeBlend)
 		closeEye = closeEye:Lerp(meleeEye, meleeBlend)
 
