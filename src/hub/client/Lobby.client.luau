@@ -21,6 +21,7 @@ local Cosmetics = require(ReplicatedStorage.Shared.Cosmetics)
 local Gunsmith = require(ReplicatedStorage.Shared.Gunsmith)
 local Items = require(ReplicatedStorage.Shared.Items)
 local Workbench = require(script.Parent:WaitForChild("Workbench"))
+local LockerRoom = require(script.Parent:WaitForChild("LockerRoom"))
 local Emotes = require(ReplicatedStorage.Shared.Emotes)
 local Progression = require(ReplicatedStorage.Shared.Progression)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
@@ -461,8 +462,10 @@ local previewCamo: { Category: string, Id: string }? = nil
 -- opens the bench even if the Guns heading hasn't scrolled up yet).
 local focusSection: ((string) -> ())? = nil
 local function showOff(category: string)
-	if focusSection and (category == "Breaker" or category == "GunSkin") then
+	if focusSection and (category == "Breaker" or category == "GunSkin" or category == "Helmet" or category == "Chest" or category == "Glider") then
 		focusSection(category)
+	elseif focusSection and category == "GliderCamo" then
+		focusSection("Glider")
 	end
 	if category == "Backpack" then
 		targetYaw = math.pi -- turn round to show the back
@@ -473,7 +476,7 @@ local function showOff(category: string)
 	elseif category == "GunSkin" then
 		-- Gun camos are shown on the workbench, so your character doesn't turn.
 		heldSlot = category
-	elseif category == "Outfit" then
+	elseif category == "Outfit" or category == "Helmet" or category == "Chest" or category == "Glider" or category == "GliderCamo" then
 		targetYaw = 0
 	end
 end
@@ -482,20 +485,23 @@ end
 -- Your picks are saved and go with you into every match.
 lockerScroll:Destroy()
 lockerScroll = scrollPage(lockerPage)
-lockerScroll.Position = UDim2.fromOffset(0, 88)
-lockerScroll.Size = UDim2.new(1, 0, 1, -88)
+lockerScroll.Position = UDim2.fromOffset(0, 130)
+lockerScroll.Size = UDim2.new(1, 0, 1, -130)
 
 -- Locker section buttons (like the Store's) and a sort button.
 local LOCKER_JUMPS = {
 	{ "OUTFITS", "Outfit" },
 	{ "BACKPACKS", "Backpack" },
 	{ "EMOTES", "Emote" },
+	{ "HELMETS", "Helmet" },
+	{ "CHEST", "Chest" },
+	{ "GLIDERS", "Glider" },
 	{ "MELEE", "Breaker" },
 	{ "GUNS", "GunSkin" },
 	{ "GUNSMITH", "Gunsmith" },
 }
--- Things on your character first, then the melee show-off, then the gun bench.
-local LOCKER_ORDER = { "Outfit", "Backpack", "Emote", "Breaker", "GunSkin" }
+-- Things on your character first, then armour and gliders, the melee show-off, then the gun bench.
+local LOCKER_ORDER = { "Outfit", "Backpack", "Emote", "Helmet", "Chest", "Glider", "GliderCamo", "Breaker", "GunSkin" }
 local lockerAnchors: { [string]: GuiObject } = {}
 local lockerJumpButtons: { [string]: TextButton } = {}
 local lockerLit = ""
@@ -507,7 +513,7 @@ local rebuildLocker: () -> ()
 
 local lockerJumpBar = create("Frame", {
 	Position = UDim2.fromOffset(0, -38),
-	Size = UDim2.new(1, 0, 0, 80),
+	Size = UDim2.new(1, 0, 0, 122),
 	BackgroundTransparency = 1,
 	Parent = lockerPage,
 }, {
@@ -587,7 +593,7 @@ for order, jump in LOCKER_JUMPS do
 end
 
 local sortButton = create("TextButton", {
-	Position = UDim2.fromOffset(0, 48),
+	Position = UDim2.fromOffset(0, 90),
 	Size = UDim2.new(1, 0, 0, 32),
 	BackgroundColor3 = PANEL,
 	BackgroundTransparency = 0.25,
@@ -1293,9 +1299,10 @@ end
 local storePage = makePage("STORE")
 local storeScroll = scrollPage(storePage)
 -- Leave room at the top for the section buttons.
-storeScroll.Position = UDim2.fromOffset(0, 50)
-storeScroll.Size = UDim2.new(1, 0, 1, -50)
+storeScroll.Position = UDim2.fromOffset(0, 92)
+storeScroll.Size = UDim2.new(1, 0, 1, -92)
 local rotationLabel: TextLabel
+local weeklyLabel: TextLabel? = nil
 local shownRotation = -1
 local sectionAnchors: { [string]: GuiObject } = {}
 
@@ -1305,15 +1312,19 @@ local SECTION_INFO = {
 	Breaker = "Paints your Breaker, the melee you always carry. Tap the colours to try one.",
 	GunSkin = "Paints every gun you pick up in a match. Tap the colours to try one.",
 	Emote = "Dance, cheer or show off in the lobby. Tap one to see it.",
+	Helmet = "Paints any helmet you pick up in a match. Tap the colours to try one.",
+	Chest = "Paints any chest plate you pick up in a match. Tap the colours to try one.",
+	Glider = "What you fly down on at the start of a match. Tap one to see it.",
+	GliderCamo = "Paints your glider.",
 }
-local STORE_ORDER = { "Outfit", "Backpack", "Emote", "Breaker", "GunSkin" }
--- Where each section sits in the Store (Lockpicks go between Emotes and Melee).
-local STORE_SLOT = { Outfit = 10, Backpack = 20, Emote = 30, Lockpick = 40, Breaker = 50, GunSkin = 60, Points = 70, Coins = 80 }
+local STORE_ORDER = { "Outfit", "Backpack", "Emote", "Helmet", "Chest", "Glider", "GliderCamo", "Breaker", "GunSkin" }
+-- Where each section sits in the Store (Item of the Week first, Lockpicks before Melee).
+local STORE_SLOT = { Weekly = -20, Outfit = 10, Backpack = 20, Emote = 30, Helmet = 40, Chest = 50, Glider = 60, GliderCamo = 70, Lockpick = 80, Breaker = 90, GunSkin = 100, Points = 110, Coins = 120 }
 
 -- Section buttons above the Store: tap one to jump to it.
 local jumpBar = create("Frame", {
 	Position = UDim2.fromOffset(0, -38),
-	Size = UDim2.new(1, 0, 0, 80),
+	Size = UDim2.new(1, 0, 0, 122),
 	BackgroundTransparency = 1,
 	Parent = storePage,
 }, {
@@ -1324,9 +1335,13 @@ local jumpBar = create("Frame", {
 	}),
 })
 local JUMPS = {
+	{ "THIS WEEK", "Weekly" },
 	{ "OUTFITS", "Outfit" },
 	{ "BACKPACKS", "Backpack" },
 	{ "EMOTES", "Emote" },
+	{ "HELMETS", "Helmet" },
+	{ "CHEST", "Chest" },
+	{ "GLIDERS", "Glider" },
 	{ "LOCKPICKS", "Lockpick" },
 	{ "MELEE", "Breaker" },
 	{ "GUNS", "GunSkin" },
@@ -1338,7 +1353,7 @@ local highlightJump: () -> ()
 local forcedJump: string? = nil -- the button you tapped, until you scroll by hand
 local forcedAt = 0
 local function jumpColor(key: string): Color3
-	return if key == "Points" then POINTS elseif key == "Coins" then COIN else WHITE
+	return if key == "Points" then POINTS elseif key == "Coins" or key == "Weekly" then COIN else WHITE
 end
 for order, jump in JUMPS do
 	local button = create("TextButton", {
@@ -1426,13 +1441,6 @@ focusSection = function(category: string)
 end
 storeScroll:GetPropertyChangedSignal("AbsoluteCanvasSize"):Connect(highlightJump)
 
-local function priceText(item: any): (string, Color3)
-	if item.PricePoints then
-		return `{item.PricePoints} RP`, POINTS
-	end
-	return `{item.Price} coins`, COIN
-end
-
 -- Trying on an outfit or backpack you don't own yet: the server dresses your character
 -- on your stage (only until you leave the Store). Camos are tried on your device.
 local previewRemote = Remotes.get("PreviewLook")
@@ -1442,7 +1450,7 @@ local function tryOn(category: string, id: string)
 		if player.Character then
 			Emotes.play(player.Character, id)
 		end
-	elseif category == "GunSkin" or category == "Breaker" then
+	elseif category == "GunSkin" or category == "Breaker" or category == "Helmet" or category == "Chest" or category == "Glider" or category == "GliderCamo" then
 		previewCamo = { Category = category :: string, Id = id }
 	else
 		previewRemote:FireServer(category, id)
@@ -1538,9 +1546,9 @@ local function storeCard(parent: Instance, order: number, category: string, item
 		Parent = parent,
 	}, { corner(12), create("UIStroke", { Color = rarityColor, Transparency = 0.25, Thickness = 2 }) })
 	swatchRow(cardFrame, Cosmetics.swatch(category, item), 50)
-	-- Tapping the colours tries the item on too.
+	-- Tapping anywhere on the card (above the buttons) tries the item on.
 	local tapArea = create("TextButton", {
-		Size = UDim2.new(1, 0, 0, 66),
+		Size = UDim2.new(1, 0, 1, -48),
 		BackgroundTransparency = 1,
 		Text = "",
 		Parent = cardFrame,
@@ -1562,32 +1570,34 @@ local function storeCard(parent: Instance, order: number, category: string, item
 	})
 
 	if not isOwned then
-		-- PREVIEW and the price side by side.
-		local label, color = priceText(item)
-		local preview = pillButton(cardFrame, {
-			Position = UDim2.new(0, 8, 1, -44),
-			Size = UDim2.new(0.5, -11, 0, 34),
-			BackgroundColor3 = Color3.fromRGB(60, 62, 72),
-			Text = "PREVIEW",
-			TextColor3 = WHITE,
-		})
-		preview.Activated:Connect(function()
-			tryOn(category, item.Id)
-		end)
-		local buy = pillButton(cardFrame, {
-			Position = UDim2.new(0.5, 3, 1, -44),
-			Size = UDim2.new(0.5, -11, 0, 34),
-			BackgroundColor3 = color,
-			Text = label,
-			TextColor3 = DARK_TEXT,
-		})
-		buy.Activated:Connect(function()
-			confirmBuy(item.Name, label, color, function()
-				stopTryOn()
-				Remotes.get("Buy"):FireServer(category, item.Id)
-				showOff(category)
+		-- Tapping the card already previews it, so only the price button(s) here. Items priced
+		-- in both coins and RP (Legendary) get one button for each.
+		type Price = { Label: string, Color: Color3, WithPoints: boolean }
+		local prices: { Price } = {}
+		if item.Price then
+			table.insert(prices, { Label = `{item.Price} coins`, Color = COIN, WithPoints = false })
+		end
+		if item.PricePoints then
+			table.insert(prices, { Label = `{item.PricePoints} RP`, Color = POINTS, WithPoints = true })
+		end
+		for index, price in prices do
+			local label, color, withPoints = price.Label, price.Color, price.WithPoints
+			local width = 1 / #prices
+			local buy = pillButton(cardFrame, {
+				Position = UDim2.new(width * (index - 1), 8 - (index - 1) * 3, 1, -44),
+				Size = UDim2.new(width, if #prices > 1 then -11 else -16, 0, 34),
+				BackgroundColor3 = color,
+				Text = label,
+				TextColor3 = DARK_TEXT,
+			})
+			buy.Activated:Connect(function()
+				confirmBuy(item.Name, label, color, function()
+					stopTryOn()
+					Remotes.get("Buy"):FireServer(category, item.Id, withPoints)
+					showOff(category)
+				end)
 			end)
-		end)
+		end
 		return
 	end
 
@@ -1676,6 +1686,67 @@ local function rebuildStore()
 		LayoutOrder = 2,
 		Parent = storeScroll,
 	})
+
+	-- Item of the Week: a matching set, sold only this week. Buy pieces one by one, or the
+	-- whole set for less.
+	local set = Cosmetics.weeklySet(workspace:GetServerTimeNow())
+	weeklyLabel = nil
+	if set then
+		local order = STORE_SLOT.Weekly
+		local title = heading(storeScroll, `ITEM OF THE WEEK: {string.upper(set.Name)} SET`, order)
+		title.TextColor3 = COIN
+		sectionAnchors.Weekly = title
+		smallNote(storeScroll, `{set.Blurb} A matching outfit, helmet camo, chest plate camo, gun camo and emote. Only here this week.`, order + 1)
+		weeklyLabel = text({
+			Size = UDim2.new(1, 0, 0, 18),
+			TextScaled = false,
+			TextSize = 14,
+			Text = "",
+			TextColor3 = GREY_TEXT,
+			TextXAlignment = Enum.TextXAlignment.Left,
+			LayoutOrder = order + 2,
+			Parent = storeScroll,
+		})
+		local cards = grid(storeScroll, order + 3, Vector2.new(165, 172))
+		for index, piece in Cosmetics.setItems(set) do
+			storeCard(cards, index, piece.Category, piece.Item, owned)
+		end
+		local setPrice = Cosmetics.setPrice(set, owned)
+		if setPrice then
+			-- The whole set: with coins, or with Robux.
+			local row = grid(storeScroll, order + 4, Vector2.new(165, 46))
+			local coinButton = pillButton(row, {
+				BackgroundColor3 = COIN,
+				Text = `SET · {setPrice} coins`,
+				TextColor3 = DARK_TEXT,
+				LayoutOrder = 1,
+			})
+			coinButton.Activated:Connect(function()
+				confirmBuy(`the {set.Name} set`, `{setPrice} coins`, COIN, function()
+					stopTryOn()
+					Remotes.get("BuySet"):FireServer(set.Id, false)
+				end)
+			end)
+			local robuxButton = pillButton(row, {
+				BackgroundColor3 = Color3.fromRGB(96, 200, 120),
+				Text = `SET · R$ {Config.Economy.WeeklySetPack.Robux}`,
+				TextColor3 = DARK_TEXT,
+				LayoutOrder = 2,
+			})
+			robuxButton.Activated:Connect(function()
+				stopTryOn()
+				Remotes.get("BuySet"):FireServer(set.Id, true)
+			end)
+		else
+			pillButton(storeScroll, {
+				Size = UDim2.new(1, 0, 0, 46),
+				BackgroundColor3 = Color3.fromRGB(60, 62, 72),
+				Text = "YOU OWN THE WHOLE SET",
+				TextColor3 = GREY_TEXT,
+				LayoutOrder = order + 4,
+			})
+		end
+	end
 
 	-- One section per slot, with today's items for it.
 	local byCategory: { [string]: { any } } = {}
@@ -1991,7 +2062,9 @@ local function updateHeldItem()
 	local wanted: string? = nil
 	-- Put the Breaker (or gun) away while an emote plays, unless the emote uses it.
 	local emoting = character ~= nil and Emotes.isPlaying(character) and not Emotes.usesBreaker(character)
-	if inMenu and character and not emoting then
+	-- Hands are on the glider's bar while a glider is shown.
+	local gliding = character ~= nil and character:FindFirstChild("RushGlider") ~= nil
+	if inMenu and character and not emoting and not gliding then
 		local id = (player:GetAttribute(`Equipped{heldSlot}`) :: string?) or Cosmetics.Defaults[heldSlot]
 		if previewCamo and previewCamo.Category == heldSlot then
 			id = previewCamo.Id
@@ -2014,6 +2087,76 @@ local function updateHeldItem()
 	end
 end
 
+
+-- Armour and gliders in the Locker and Store (on your device only): looking at helmet or chest
+-- plate camos puts both pieces on your character; looking at gliders holds one over your head.
+local wornKey = ""
+local wornGear: Instance? = nil
+local gliderModel: Model? = nil
+local function lookId(category: string): string
+	if previewCamo and previewCamo.Category == category then
+		return previewCamo.Id
+	end
+	return (player:GetAttribute(`Equipped{category}`) :: string?) or Cosmetics.Defaults[category]
+end
+local function wornMode(): string
+	local lit = if currentPage == "LOCKER" then lockerLit elseif currentPage == "STORE" then litJump else ""
+	local tried = previewCamo and previewCamo.Category or ""
+	if currentPage == "STORE" and lit == "Weekly" and (tried == "Helmet" or tried == "Chest") then
+		return "Armor"
+	end
+	if lit == "Helmet" or lit == "Chest" then
+		return "Armor"
+	elseif lit == "Glider" then
+		return "Glider"
+	end
+	return ""
+end
+local function updateWorn()
+	local character = player.Character
+	if not character then
+		return
+	end
+	local mode = wornMode()
+	local key = mode
+	if mode == "Armor" then
+		key = `Armor:{lookId("Helmet")}:{lookId("Chest")}`
+	elseif mode == "Glider" then
+		key = `Glider:{lookId("Glider")}:{lookId("GliderCamo")}`
+	end
+	local gear = character:FindFirstChild("RushGear")
+	local stillThere = (mode == "Armor" and character:FindFirstChild("RushHelmet") ~= nil and gear == wornGear)
+		or (mode == "Glider" and gliderModel ~= nil and gliderModel.Parent == character)
+		or mode == ""
+	if key == wornKey and stillThere then
+		return
+	end
+	wornKey = key
+	wornGear = gear
+	Cosmetics.removeHelmet(character)
+	Cosmetics.removeChestPlate(character)
+	if gliderModel then
+		gliderModel:Destroy()
+		gliderModel = nil
+	end
+	if mode == "Armor" then
+		Cosmetics.wearHelmet(character, lookId("Helmet"))
+		Cosmetics.wearChestPlate(character, lookId("Chest"))
+	elseif mode == "Glider" then
+		local torso = character:FindFirstChild("UpperTorso") or character:FindFirstChild("Torso")
+		if torso and torso:IsA("BasePart") then
+			local model = Cosmetics.buildGlider(lookId("Glider"), lookId("GliderCamo"))
+			-- Hands up on the bar (the glide pose raises the arms; see GLIDE_POSE).
+			model:PivotTo(torso.CFrame * CFrame.new(0, 1.9, 0))
+			local weld = Instance.new("WeldConstraint")
+			weld.Part0 = torso
+			weld.Part1 = model.PrimaryPart :: BasePart
+			weld.Parent = model.PrimaryPart
+			model.Parent = character
+			gliderModel = model
+		end
+	end
+end
 
 ---------------------------------------------------------------------------
 -- EMOTE button (bottom left, or press G): pick one of your emotes to play.
@@ -2097,11 +2240,16 @@ UserInputService.InputBegan:Connect(function(input: InputObject, processed: bool
 end)
 
 local lockerBlend = 0 -- 0 = the whole stage, 1 = close up on you (Locker)
+local homeRoot: BasePart? = nil
+local homeOffset = Vector3.zero
 -- Gun camos and the Gunsmith show the gun on a workbench instead of your character.
 -- Switching there and back fades through black.
 local benchShown = false
+-- The Locker and Store have their own room (LockerRoom): just you on one podium.
+local roomShown = false
 -- Showing off the melee: your character lifts the Breaker and the camera moves in on it.
 local meleeBlend = 0
+local gliderBlend = 0
 -- Both hands forward, holding the Breaker level across the chest.
 local MELEE_POSE = {
 	-- Upper arms forward, forearms nearly level, and the wrists bent so the hands wrap the bar.
@@ -2113,6 +2261,19 @@ local MELEE_POSE = {
 	LeftWrist = Vector3.new(-35, 0, 0),
 	Neck = Vector3.new(-9, 0, 0),
 }
+-- Hanging from a glider's bar: both arms straight up, legs trailing a little.
+local GLIDE_POSE = {
+	RightShoulder = Vector3.new(168, 0, -6),
+	LeftShoulder = Vector3.new(168, 0, 6),
+	RightElbow = Vector3.new(8, 0, 0),
+	LeftElbow = Vector3.new(8, 0, 0),
+	RightHip = Vector3.new(-12, 0, 0),
+	LeftHip = Vector3.new(4, 0, 0),
+	RightKnee = Vector3.new(-30, 0, 0),
+	LeftKnee = Vector3.new(-18, 0, 0),
+	Neck = Vector3.new(8, 0, 0),
+}
+local GLIDE_LIFT = 3.2 -- how high your character floats while showing a glider
 local wasShowingMelee = false
 -- While showing off, the Breaker leaves the hand's weld and is held up level in front of
 -- the chest (blended smoothly), so its whole length faces the camera.
@@ -2193,7 +2354,7 @@ end
 -- other scene eases in from a little further back.
 local TRANSITION_TIME = 0.8
 local lobbyAmbient: Color3? = nil
-local transitionTo: boolean? = nil
+local transitionTo: string? = nil -- "Stage", "Room" or "Bench"
 local transitionTime = 0
 local blur = Instance.new("BlurEffect")
 blur.Size = 0
@@ -2240,17 +2401,31 @@ RunService.RenderStepped:Connect(function()
 		dragging = nil
 	end
 	updateHeldItem()
+	updateWorn()
 
 	-- Turn the character (only on this screen; nobody else sees your stage).
 	if not dragging then
 		yaw += (targetYaw - yaw) * math.min(1, dt * 7)
 	end
+	-- Where you stand: your stage podium, or the Locker room's podium while it shows. Showing a
+	-- glider lifts you into the air with a gentle sway, as if you're gliding.
 	local character = player.Character
 	local root = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
-	if character and root and root.Anchored then
-		local at = root.Position
-		local want = CFrame.new(at) * CFrame.Angles(0, yaw, 0)
-		if not root.CFrame.Rotation:FuzzyEq(want.Rotation, 1e-4) then
+	if character and root and root.Anchored and stage then
+		if homeRoot ~= root then
+			-- The server just put this character on its podium: remember how high it stands.
+			homeRoot = root
+			homeOffset = root.Position - (stage + OWN_PODIUM)
+		end
+		if roomShown or transitionTo == "Room" then
+			LockerRoom.ensure(stage)
+		end
+		local podium = if roomShown then LockerRoom.spot() else stage + OWN_PODIUM
+		local clock = os.clock()
+		local lift = gliderBlend * (GLIDE_LIFT + 0.25 * math.sin(clock * 1.6))
+		local bank = gliderBlend * math.rad(3) * math.sin(clock * 0.9)
+		local want = CFrame.new(podium + homeOffset + Vector3.new(0, lift, 0)) * CFrame.Angles(0, yaw, 0) * CFrame.Angles(0, 0, bank)
+		if not root.CFrame:FuzzyEq(want, 1e-4) then
 			character:PivotTo(want * root.CFrame:ToObjectSpace(character:GetPivot()))
 		end
 	end
@@ -2258,8 +2433,10 @@ RunService.RenderStepped:Connect(function()
 	-- Workbench: when the Locker is showing gun camos or the Gunsmith.
 	local benchWanted = stage ~= nil
 		and ((currentPage == "LOCKER" and (lockerLit == "GunSkin" or lockerLit == "Gunsmith")) or (currentPage == "STORE" and litJump == "GunSkin"))
-	if benchWanted ~= benchShown and transitionTo == nil then
-		transitionTo = benchWanted
+	local sceneWanted = if benchWanted then "Bench" elseif inLocker and stage ~= nil then "Room" else "Stage"
+	local sceneNow = if benchShown then "Bench" elseif roomShown then "Room" else "Stage"
+	if sceneWanted ~= sceneNow and transitionTo == nil then
+		transitionTo = sceneWanted
 		transitionTime = 0
 	end
 	-- push > 0: the old scene moving in; push < 0: the new scene settling.
@@ -2274,9 +2451,9 @@ RunService.RenderStepped:Connect(function()
 			push = 3 * k
 			haze = k
 		else
-			if benchShown ~= transitionTo then
-				benchShown = transitionTo :: boolean
-			end
+			benchShown = transitionTo == "Bench"
+			-- The bench is opened from the Locker, so you stay in the room behind it.
+			roomShown = transitionTo == "Room" or (transitionTo == "Bench" and inLocker)
 			local k = 1 - math.clamp((transitionTime - half) / half, 0, 1)
 			k = 1 - (1 - k) * (1 - k)
 			push = -2.5 * k
@@ -2289,10 +2466,10 @@ RunService.RenderStepped:Connect(function()
 	-- The workshop is a closed room the sun can't reach (and phones draw fewer lamps), so lift
 	-- the ambient light while it shows. It swaps in the middle of the blur, so it isn't seen.
 	local lighting = game:GetService("Lighting")
-	if benchShown and not lobbyAmbient then
+	if (benchShown or roomShown) and not lobbyAmbient then
 		lobbyAmbient = lighting.Ambient
 		lighting.Ambient = Color3.fromRGB(96, 92, 88)
-	elseif not benchShown and lobbyAmbient then
+	elseif not (benchShown or roomShown) and lobbyAmbient then
 		lighting.Ambient = lobbyAmbient
 		lobbyAmbient = nil
 	end
@@ -2317,11 +2494,17 @@ RunService.RenderStepped:Connect(function()
 	end
 	wasShowingMelee = showMelee
 	meleeBlend += ((if showMelee then 1 else 0) - meleeBlend) * math.min(1, dt * 5)
+	local showGlider = wornMode() == "Glider" and not benchShown
+	gliderBlend += ((if showGlider then 1 else 0) - gliderBlend) * math.min(1, dt * 5)
 	if meleeBlend < 0.01 and not showMelee then
 		meleeBlend = 0
 	end
 	if character then
-		Emotes.hold(character, MELEE_POSE, meleeBlend)
+		if gliderBlend > meleeBlend then
+			Emotes.hold(character, GLIDE_POSE, gliderBlend)
+		else
+			Emotes.hold(character, MELEE_POSE, meleeBlend)
+		end
 		placeMelee(character, meleeBlend)
 	end
 
@@ -2348,7 +2531,7 @@ RunService.RenderStepped:Connect(function()
 		local closeDistance = 10.5
 		local closeWidth = 2 * closeDistance * tanHalf * aspect
 		local closeShift = (0.5 - (left + right) / 2) * closeWidth
-		local you = stage + OWN_PODIUM
+		local you = if roomShown then LockerRoom.spot() else stage + OWN_PODIUM
 		local closeTarget = you + Vector3.new(-closeShift, 4.1, 0)
 		local closeEye = you + Vector3.new(-closeShift, 4.6, -closeDistance)
 
@@ -2360,8 +2543,14 @@ RunService.RenderStepped:Connect(function()
 		local meleeEye = you + Vector3.new(-meleeShift, 5.0, -meleeDistance)
 		closeTarget = closeTarget:Lerp(meleeTarget, meleeBlend)
 		closeEye = closeEye:Lerp(meleeEye, meleeBlend)
+		-- Glider: further back and higher, so the whole wing fits.
+		local gliderDistance = 19
+		local gliderShift = (0.5 - (left + right) / 2) * 2 * gliderDistance * tanHalf * aspect
+		-- (Looking slightly up, under the wing, with you floating in the air.)
+		closeTarget = closeTarget:Lerp(you + Vector3.new(-gliderShift, 7.6, 0), gliderBlend)
+		closeEye = closeEye:Lerp(you + Vector3.new(-gliderShift, 5.6, -gliderDistance), gliderBlend)
 
-		local blend = lockerBlend
+		local blend = if roomShown then 1 else lockerBlend
 		camera.CFrame = CFrame.lookAt(eye:Lerp(closeEye, blend), target:Lerp(closeTarget, blend))
 		camera.FieldOfView = FIELD_OF_VIEW
 
@@ -2405,6 +2594,10 @@ RunService.RenderStepped:Connect(function()
 	local nextRotation = (shownRotation + 1) * Cosmetics.ShopRotationSeconds
 	local left = math.max(0, nextRotation - serverTime)
 	rotationLabel.Text = string.format("New items in %d:%02d:%02d", left // 3600, (left % 3600) // 60, left % 60)
+	if weeklyLabel then
+		local weekLeft = math.max(0, Cosmetics.weekEnds(serverTime) - serverTime)
+		weeklyLabel.Text = string.format("Leaves in %dd %dh %02dm", weekLeft // 86400, (weekLeft % 86400) // 3600, (weekLeft % 3600) // 60)
+	end
 
 	local state = player:GetAttribute("QueueState") or "Idle"
 	local remaining = if startsIn >= 0 then startsIn - (os.clock() - startsInSetAt) else -1

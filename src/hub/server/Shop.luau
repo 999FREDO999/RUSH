@@ -40,7 +40,9 @@ local function equip(player: Player, category: any, id: any)
 	changed(player)
 end
 
-local function buy(player: Player, category: any, id: any)
+-- withPoints: pay with Rush Points (items priced in both, like Legendary ones, let the
+-- player choose; items with only one price use that one).
+local function buy(player: Player, category: any, id: any, withPoints: any)
 	local data = PlayerData.get(player)
 	if not data or busy[player] or type(category) ~= "string" or type(id) ~= "string" then
 		return
@@ -57,7 +59,8 @@ local function buy(player: Player, category: any, id: any)
 		toast(player, "That item has left the Store.")
 		return
 	end
-	if item.PricePoints then
+	local payPoints = item.PricePoints ~= nil and (withPoints == true or item.Price == nil)
+	if payPoints then
 		if data.Points < item.PricePoints then
 			toast(player, `You need {item.PricePoints - data.Points} more Rush Points.`)
 			return
@@ -74,6 +77,43 @@ local function buy(player: Player, category: any, id: any)
 	data.Equipped[category] = id
 	changed(player)
 	toast(player, `{item.Name} is yours, and it's equipped.`)
+	busy[player] = true
+	PlayerData.save(player)
+	dirty[player] = nil
+	busy[player] = nil
+end
+
+-- Item of the Week: buys every piece of this week's set you don't own yet, for the set price.
+local function buySet(player: Player, setId: any)
+	local data = PlayerData.get(player)
+	if not data or busy[player] or type(setId) ~= "string" then
+		return
+	end
+	local set = Cosmetics.weeklySet(workspace:GetServerTimeNow())
+	if not set or set.Id ~= setId then
+		toast(player, "That set has left the Store.")
+		return
+	end
+	local price = Cosmetics.setPrice(set, data.Owned)
+	if not price then
+		toast(player, "You already own the whole set.")
+		return
+	end
+	if data.Coins < price then
+		toast(player, `You need {price - data.Coins} more coins. Earn them in matches, or buy them in the Store.`)
+		return
+	end
+	data.Coins -= price
+	for _, piece in Cosmetics.setItems(set) do
+		if piece.Item.Price and not Cosmetics.owns(data.Owned, piece.Category, piece.Id) then
+			data.Owned[`{piece.Category}:{piece.Id}`] = true
+			if piece.Category ~= "Emote" then
+				data.Equipped[piece.Category] = piece.Id
+			end
+		end
+	end
+	changed(player)
+	toast(player, `The {set.Name} set is yours, and it's equipped.`)
 	busy[player] = true
 	PlayerData.save(player)
 	dirty[player] = nil
@@ -245,6 +285,36 @@ local function buyPoints(player: Player, packIndex: any)
 	promptPack(player, if type(packIndex) == "number" then Config.Economy.PointPacks[packIndex] else nil)
 end
 
+-- Item of the Week for Robux: one Developer Product that always gives the current week's set.
+local function buySetRobux(player: Player, setId: any)
+	local set = Cosmetics.weeklySet(workspace:GetServerTimeNow())
+	if not set or set.Id ~= setId then
+		toast(player, "That set has left the Store.")
+		return
+	end
+	local data = PlayerData.get(player)
+	if data and not Cosmetics.setPrice(set, data.Owned) then
+		toast(player, "You already own the whole set.")
+		return
+	end
+	promptPack(player, Config.Economy.WeeklySetPack)
+end
+
+-- Gives this week's set (Robux purchase). True if there was anything to give.
+local function grantSet(player: Player, data: any): boolean
+	local set = Cosmetics.weeklySet(workspace:GetServerTimeNow())
+	if not set then
+		return false
+	end
+	for _, piece in Cosmetics.setItems(set) do
+		data.Owned[`{piece.Category}:{piece.Id}`] = true
+		if piece.Category ~= "Emote" then
+			data.Equipped[piece.Category] = piece.Id
+		end
+	end
+	return true
+end
+
 -- Finds what a Developer Product gives: (rush points, coins).
 local function packFor(productId: number): (number, number)
 	for _, pack in Config.Economy.PointPacks do
@@ -271,6 +341,21 @@ local function processReceipt(receipt: any): Enum.ProductPurchaseDecision
 	local receiptId = tostring(receipt.PurchaseId)
 	if data.Receipts[receiptId] then
 		return Enum.ProductPurchaseDecision.PurchaseGranted
+	end
+	local setPack = Config.Economy.WeeklySetPack
+	if setPack.ProductId ~= 0 and receipt.ProductId == setPack.ProductId then
+		if not grantSet(player, data) then
+			return Enum.ProductPurchaseDecision.NotProcessedYet
+		end
+		data.Receipts[receiptId] = true
+		PlayerData.publish(player)
+		if PlayerData.save(player) then
+			dirty[player] = nil
+			toast(player, "This week's set is yours. Thank you!")
+			return Enum.ProductPurchaseDecision.PurchaseGranted
+		end
+		data.Receipts[receiptId] = nil
+		return Enum.ProductPurchaseDecision.NotProcessedYet
 	end
 	local points, coins = packFor(receipt.ProductId)
 	if points == 0 and coins == 0 then
@@ -301,6 +386,13 @@ end
 function Shop.init()
 	Remotes.get("Equip").OnServerEvent:Connect(equip)
 	Remotes.get("Buy").OnServerEvent:Connect(buy)
+	Remotes.get("BuySet").OnServerEvent:Connect(function(player, setId: any, withRobux: any)
+		if withRobux == true then
+			buySetRobux(player, setId)
+		else
+			buySet(player, setId)
+		end
+	end)
 	Remotes.get("BuyCoins").OnServerEvent:Connect(buyCoins)
 	Remotes.get("BuyPoints").OnServerEvent:Connect(buyPoints)
 	Remotes.get("BuyLockpick").OnServerEvent:Connect(buyLockpick)

@@ -14,7 +14,7 @@ local NAMES = {
 	"QueueJoin", -- () join the matchmaking queue (hub)
 	"QueueLeave", -- () leave the matchmaking queue (hub)
 	"Equip", -- (category: "Outfit" | "Backpack" | "GunSkin" | "Breaker", id: string) pick a look in the Locker
-	"Buy", -- (category: string, id: string) buy a Store item
+	"Buy", -- (category: string, id: string, withPoints: boolean?) buy a Store item
 	"BuyCoins", -- (pack: number) buy coins with Robux (Config.Economy.CoinPacks)
 	"PreviewLook", -- (category: "Outfit" | "Backpack" | nil, id: string?) try on a Store item on your stage; nil stops
 	"Favourite", -- (category: string, id: string) star or unstar an owned item in the Locker
@@ -23,6 +23,7 @@ local NAMES = {
 	"SetAttachment", -- (gun: string, slot: string, id: string?) Gunsmith: fit an unlocked attachment, nil = stock
 	"BuyAttachment", -- (gun: string, id: string) Gunsmith: unlock an attachment early with coins
 	"BuyAttachments", -- (gun: string, ids: { string }) Gunsmith: buy every previewed attachment at once
+	"BuySet", -- (setId: string, withRobux: boolean?) buy every piece of this week's set you don't own, at the set price
 
 	-- Server -> client
 	"Tracer", -- (from: Vector3, hits: {Vector3}) draw bullet lines

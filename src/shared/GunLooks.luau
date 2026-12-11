@@ -13,9 +13,39 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local GunLooks = {}
 
+-- Same lookup as the match (WeaponModels.customFor): the exact name at any depth first, then
+-- a name containing one of these words, so "Pistol", "AK rifle" or "Shotgun" work too.
+GunLooks.Aliases = {
+	Sparrow = { "sparrow", "pistol", "handgun", "glock", "revolver" },
+	Ranger = { "ranger", "rifle", "ar", "ak", "m4", "assault" },
+	Thumper = { "thumper", "shotgun", "pump" },
+	Breaker = { "breaker", "melee", "axe", "pickaxe", "hammer", "crowbar", "bat" },
+} :: { [string]: { string } }
+
 function GunLooks.template(itemId: string): Instance?
 	local folder = ReplicatedStorage:FindFirstChild("GunModels")
-	return folder and folder:FindFirstChild(itemId)
+	if not folder then
+		return nil
+	end
+	local wanted = string.lower(itemId)
+	for _, d in folder:GetDescendants() do
+		if (d:IsA("Model") or d:IsA("BasePart")) and string.lower(d.Name) == wanted then
+			return d
+		end
+	end
+	local aliases: { string } = GunLooks.Aliases[itemId] or {}
+	for _, d in folder:GetDescendants() do
+		if d:IsA("Model") or (d:IsA("BasePart") and not d:FindFirstAncestorOfClass("Model")) then
+			local cleaned = string.gsub(string.lower(d.Name), "[^%a%d]", " ")
+			local name = " " .. cleaned .. " "
+			for _, alias in aliases do
+				if string.find(name, " " .. alias, 1, true) then
+					return d
+				end
+			end
+		end
+	end
+	return nil
 end
 
 function GunLooks.has(itemId: string): boolean

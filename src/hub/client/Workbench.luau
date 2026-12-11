@@ -200,14 +200,9 @@ local function buildRoom(stage: Vector3)
 	part(model, Vector3.new(1.1, 0.12, 0.04), slope * CFrame.new(0, 0.06, -0.3), Color3.fromRGB(150, 154, 160), METAL)
 	local solvent = part(model, Vector3.new(1.0, 0.02, 0.2), slope * CFrame.new(0, 0.04, 0.18), Color3.fromRGB(90, 70, 40), Enum.Material.Glass)
 	solvent.Transparency = 0.3
-	local brass = Color3.fromRGB(184, 146, 76)
-	for i, offset in { Vector3.new(2.9, 0, -0.45), Vector3.new(3.15, 0, -0.3), Vector3.new(3.05, 0, -0.65), Vector3.new(3.4, 0, -0.5) } do
-		local round = part(model, Vector3.new(0.28, 0.07, 0.07), o * CFrame.new(offset + Vector3.new(0, TABLE_TOP + 0.04, 0)) * CFrame.Angles(0, math.rad(i * 37), 0), brass, METAL, Enum.PartType.Cylinder)
-		round.CastShadow = false
-	end
+	-- (The loose rounds and the ammo can behind the gun change with the gun: see ammoProps.)
 	part(model, Vector3.new(0.5, 0.22, 0.22), o * CFrame.new(4.4, TABLE_TOP + 0.25, 0.2) * CFrame.Angles(0, 0, math.rad(90)), Color3.fromRGB(56, 90, 140), METAL, Enum.PartType.Cylinder) -- air can
 	part(model, Vector3.new(0.08, 0.1, 0.1), o * CFrame.new(4.4, TABLE_TOP + 0.54, 0.2), DARK, PLASTIC)
-	ammoCan(model, o * CFrame.new(3.8, TABLE_TOP, 1.7), Color3.fromRGB(74, 80, 58), "5.56")
 	-- Cleaning kit: rods and a coiled bore cord laid out at the front edge.
 	part(model, Vector3.new(2.2, 0.05, 0.05), o * CFrame.new(-0.3, TABLE_TOP + 0.03, -0.75), Color3.fromRGB(30, 30, 32), METAL, Enum.PartType.Cylinder)
 	part(model, Vector3.new(0.25, 0.08, 0.08), o * CFrame.new(-1.45, TABLE_TOP + 0.04, -0.75), Color3.fromRGB(184, 146, 76), METAL, Enum.PartType.Cylinder)
@@ -517,11 +512,62 @@ local function flash(model: Model, slot: string)
 	end)
 end
 
+-- The ammo for the gun on the bench: the can behind it and the loose rounds on the table
+-- match its calibre (Sparrow 9mm, Ranger 5.56, Thumper 12 gauge shells).
+local AMMO = {
+	Sparrow = { Label = "9MM", Can = Color3.fromRGB(96, 84, 62), Kind = "Pistol" },
+	Ranger = { Label = "5.56", Can = Color3.fromRGB(74, 80, 58), Kind = "Rifle" },
+	Thumper = { Label = "12GA", Can = Color3.fromRGB(110, 40, 34), Kind = "Shell" },
+}
+local ammoModel: Model? = nil
+local ammoFor = ""
+local function ammoProps(gunId: string)
+	if ammoFor == gunId and ammoModel and ammoModel.Parent then
+		return
+	end
+	ammoFor = gunId
+	if ammoModel then
+		ammoModel:Destroy()
+	end
+	local info = AMMO[gunId] or AMMO.Ranger
+	local model = Instance.new("Model")
+	model.Name = "BenchAmmo"
+	local o = CFrame.new(origin)
+	ammoCan(model, o * CFrame.new(3.8, TABLE_TOP, 1.7), info.Can, info.Label)
+	local brass = Color3.fromRGB(184, 146, 76)
+	local copper = Color3.fromRGB(150, 96, 62)
+	local spots = { Vector3.new(2.9, 0, -0.45), Vector3.new(3.15, 0, -0.3), Vector3.new(3.05, 0, -0.65), Vector3.new(3.4, 0, -0.5), Vector3.new(3.3, 0, -0.75) }
+	for i, offset in spots do
+		local lie = o * CFrame.new(offset + Vector3.new(0, TABLE_TOP, 0)) * CFrame.Angles(0, math.rad(i * 37), 0)
+		local pieces: { Part } = {}
+		if info.Kind == "Rifle" then
+			-- Long bottlenecked case with a pointed copper bullet.
+			table.insert(pieces, part(model, Vector3.new(0.3, 0.07, 0.07), lie * CFrame.new(0, 0.035, 0), brass, METAL, Enum.PartType.Cylinder))
+			table.insert(pieces, part(model, Vector3.new(0.06, 0.05, 0.05), lie * CFrame.new(0.18, 0.035, 0), brass, METAL, Enum.PartType.Cylinder))
+			table.insert(pieces, part(model, Vector3.new(0.1, 0.04, 0.04), lie * CFrame.new(0.26, 0.035, 0), copper, METAL, Enum.PartType.Cylinder))
+		elseif info.Kind == "Pistol" then
+			-- Short, stubby case with a round-nosed bullet.
+			table.insert(pieces, part(model, Vector3.new(0.13, 0.08, 0.08), lie * CFrame.new(0, 0.04, 0), brass, METAL, Enum.PartType.Cylinder))
+			table.insert(pieces, part(model, Vector3.new(0.07, 0.07, 0.07), lie * CFrame.new(0.09, 0.04, 0), copper, METAL, Enum.PartType.Ball))
+		else
+			-- Shotgun shell: fat red plastic hull with a brass head.
+			table.insert(pieces, part(model, Vector3.new(0.3, 0.14, 0.14), lie * CFrame.new(0, 0.07, 0), Color3.fromRGB(150, 40, 34), PLASTIC, Enum.PartType.Cylinder))
+			table.insert(pieces, part(model, Vector3.new(0.08, 0.15, 0.15), lie * CFrame.new(-0.17, 0.07, 0), brass, METAL, Enum.PartType.Cylinder))
+		end
+		for _, piece in pieces do
+			piece.CastShadow = false
+		end
+	end
+	model.Parent = room
+	ammoModel = model
+end
+
 -- Shows this gun, skin and build on the bench (only rebuilds when something changed).
 function Workbench.show(stage: Vector3, gunId: string, skinId: string?, build: { [string]: string })
 	if not room or not room.Parent then
 		buildRoom(stage)
 	end
+	ammoProps(gunId)
 	local key = `{gunId}|{skinId}|{Gunsmith.encode(build)}`
 	if key == gunKey and gunModel and gunModel.Parent then
 		return
