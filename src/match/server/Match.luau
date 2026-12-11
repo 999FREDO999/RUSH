@@ -28,6 +28,7 @@ local Progression = require(ReplicatedStorage.Shared.Progression)
 local TeleportHelper = require(ReplicatedStorage.Shared.TeleportHelper)
 local Combat = require(script.Parent.Combat)
 local Loot = require(script.Parent.Loot)
+local GunLockers = require(script.Parent.GunLockers)
 local Storm = require(script.Parent.Storm)
 
 local Match = {}
@@ -616,6 +617,7 @@ local function roundLoop()
 		setState("Warmup", MatchConfig.WarmupSeconds)
 		Loot.clearAll()
 		Loot.spawnFromSpots(lootSpots)
+		GunLockers.reset() -- new random gun locker spots, Armory re-armed
 		local warmedUp = waitForState(MatchConfig.WarmupSeconds, function()
 			return #readyPlayers() >= MIN_PLAYERS
 		end)

@@ -44,6 +44,8 @@ MapLayout.Places = {
 	{ Name = "Volt Station", Kind = "Power", Position = Vector3.new(864, 0, -342), Radius = 150, Tier = "medium" },
 	{ Name = "Gull Point", Kind = "Lighthouse", Position = Vector3.new(-1017, 0, -297), Radius = 90, Tier = "low" },
 	{ Name = "Mirror Lake", Kind = "Lake", Position = Vector3.new(144, 2, 342), Radius = 120, Tier = "low" },
+	-- A lone concrete bunker on a hilltop with gun lockers inside: always Epic guns, so it gets fought over.
+	{ Name = "The Armory", Kind = "Armory", Position = Vector3.new(234, 22, -342), Radius = 55, Tier = "high" },
 } :: { Place }
 
 -- Roads join places, by name. Each road is a chain of stops.

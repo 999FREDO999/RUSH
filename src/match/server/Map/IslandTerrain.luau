@@ -313,6 +313,9 @@ local function surfaceMaterial(x: number, z: number, h: number, owner: string?, 
 	if (owner == "Port" or owner == "Power") and depth < 0.8 then
 		return M.Concrete
 	end
+	if owner == "Armory" and depth < 0.75 then
+		return M.Ground
+	end
 	if owner == "Fort" and depth < 0.8 then
 		return M.Mud
 	end
