@@ -161,25 +161,19 @@ local JOINTS: { [string]: { string } } = {
 -- On R6 the arm and leg joints sit sideways, so their turns are worked out in torso space.
 
 -- A joint is a Motor6D (classic rigs) or an AnimationConstraint (Roblox's newer avatar
--- joints). Both have an "offset from the first part" we can turn: Motor6D.C0, or the
--- constraint's Attachment0.CFrame.
+-- joints). Both have a Transform that the Animator sets every frame. Right after the
+-- Animator (PreSimulation), we turn that Transform a little more, so emotes sit on top of
+-- the normal idle animation and nothing about the rig itself is ever changed. When an
+-- emote stops, the next frame's animation simply takes over again.
 type Joint = Instance
-local function getOffset(joint: Joint): CFrame
+
+-- The joint's fixed offset from its first part (only its rotation is used).
+local function jointFrame(joint: Joint): CFrame
 	if joint:IsA("Motor6D") then
 		return joint.C0
 	end
 	local attachment = (joint :: any).Attachment0 :: Attachment?
 	return if attachment then attachment.CFrame else CFrame.identity
-end
-local function setOffset(joint: Joint, value: CFrame)
-	if joint:IsA("Motor6D") then
-		joint.C0 = value
-	else
-		local attachment = (joint :: any).Attachment0 :: Attachment?
-		if attachment then
-			attachment.CFrame = value
-		end
-	end
 end
 
 local function findMotor(character: Model, joint: string): Joint?
@@ -205,6 +199,17 @@ local function findMotor(character: Model, joint: string): Joint?
 	return look(spec[1], spec[2]) or look(spec[3], spec[4])
 end
 
+local function findRoot(character: Model): Joint?
+	local root = character:FindFirstChild("HumanoidRootPart")
+	local lower = character:FindFirstChild("LowerTorso")
+	for _, candidate in { lower and lower:FindFirstChild("Root"), root and root:FindFirstChild("RootJoint") } :: { Instance? } do
+		if candidate and (candidate:IsA("Motor6D") or candidate:IsA("AnimationConstraint")) then
+			return candidate
+		end
+	end
+	return nil
+end
+
 local function ease(t: number): number
 	return 0.5 - math.cos(t * math.pi) / 2
 end
@@ -213,133 +218,183 @@ local function poseAngles(pose: Pose, joint: string): Vector3
 	return pose[joint] or Vector3.zero
 end
 
-local playing: { [Model]: () -> () } = {}
+type Active = {
+	Emote: Emote?,
+	Started: number,
+	OnDone: (() -> ())?,
+	HoldPose: Pose?,
+	HoldWeight: number,
+	Joints: { [string]: Joint },
+	Root: Joint?,
+}
+local active: { [Model]: Active } = {}
+
+local function state(character: Model): Active
+	local entry = active[character]
+	if not entry then
+		local joints = {}
+		for name in JOINTS do
+			local joint = findMotor(character, name)
+			if joint then
+				joints[name] = joint
+			end
+		end
+		entry = { Emote = nil, Started = 0, HoldWeight = 0, Joints = joints, Root = findRoot(character) }
+		active[character] = entry
+	end
+	return entry :: Active
+end
+
+-- What we added to each joint last frame. If no animation has reset the joint since, our
+-- extra turn is taken off first, so it never piles up.
+local written: { [Instance]: { Result: CFrame, Extra: CFrame } } = {}
+
+local function getTransform(joint: Joint): CFrame
+	return (joint :: any).Transform
+end
+local function setTransform(joint: Joint, value: CFrame)
+	(joint :: any).Transform = value
+end
+
+local function cleanBase(joint: Joint): CFrame
+	local current = getTransform(joint)
+	local last = written[joint]
+	if last and current:FuzzyEq(last.Result, 1e-5) then
+		return last.Extra:Inverse() * current
+	end
+	return current
+end
+
+local function applyExtra(joint: Joint, extra: CFrame, touched: { [Instance]: boolean })
+	local result = extra * cleanBase(joint)
+	setTransform(joint, result)
+	written[joint] = { Result = result, Extra = extra }
+	touched[joint] = true
+end
+
+-- Adds a turn (degrees, in the torso's space) on top of what the animation set this frame.
+local function turnJoint(joint: Joint, angles: Vector3, touched: { [Instance]: boolean })
+	local frame = jointFrame(joint).Rotation
+	local turn = CFrame.Angles(math.rad(angles.X), math.rad(angles.Y), math.rad(angles.Z))
+	applyExtra(joint, frame:Inverse() * turn * frame, touched)
+end
+
+local function step()
+	local now = os.clock()
+	local touched: { [Instance]: boolean } = {}
+	for character, entry in active do
+		if not character.Parent then
+			active[character] = nil
+			continue
+		end
+		local emote = entry.Emote
+		local angles: { [string]: Vector3 } = {}
+		local rootExtra = CFrame.identity
+		if emote then
+			local poses = emote.Poses
+			local total = emote.Beat * #poses * emote.Loops
+			local elapsed = now - entry.Started
+			if elapsed >= total + 0.25 then
+				entry.Emote = nil
+				local done = entry.OnDone
+				entry.OnDone = nil
+				if done then
+					task.spawn(done)
+				end
+			else
+				-- In and out of the emote smoothly (first and last quarter second).
+				local weight = math.clamp(math.min(elapsed, total + 0.25 - elapsed) / 0.25, 0, 1)
+				local beat = elapsed / emote.Beat
+				local index = math.floor(beat) % #poses + 1
+				local nextIndex = index % #poses + 1
+				local t = ease(beat % 1)
+				for name in entry.Joints do
+					angles[name] = poseAngles(poses[index], name):Lerp(poseAngles(poses[nextIndex], name), t) * weight
+				end
+				local bob = (emote.Bounce or 0) * math.abs(math.sin(beat * math.pi)) * weight
+				local spin = (emote.Spin or 0) * 2 * math.pi * math.clamp(elapsed / total, 0, 1)
+				rootExtra = CFrame.new(0, bob, 0) * CFrame.Angles(0, spin, 0)
+			end
+		elseif entry.HoldPose and entry.HoldWeight > 0.001 then
+			for name, value in entry.HoldPose do
+				angles[name] = value * entry.HoldWeight
+			end
+		end
+		for name, value in angles do
+			local joint = entry.Joints[name]
+			if joint and joint.Parent then
+				turnJoint(joint, value, touched)
+			end
+		end
+		local root = entry.Root
+		if root and root.Parent and rootExtra ~= CFrame.identity then
+			local frame = jointFrame(root).Rotation
+			applyExtra(root, frame:Inverse() * rootExtra * frame, touched)
+		end
+		if not entry.Emote and (not entry.HoldPose or entry.HoldWeight <= 0.001) then
+			active[character] = nil
+		end
+	end
+	-- Joints we turned before but not this frame: take our turn back off.
+	for joint in written do
+		if not touched[joint] then
+			if joint.Parent then
+				setTransform(joint, cleanBase(joint))
+			end
+			written[joint] = nil
+		end
+	end
+end
+RunService.PreSimulation:Connect(step)
 
 -- Plays an emote on a character (on this device only). Returns a function that stops it.
--- Playing another emote on the same character stops the first one.
+-- Playing another emote on the same character replaces the first one.
 function Emotes.play(character: Model, id: string, onDone: (() -> ())?): () -> ()
 	local emote = Emotes.find(id)
-	if playing[character] then
-		playing[character]()
-	end
 	if not emote then
 		return function() end
 	end
-	Emotes.hold(character, {}, 0)
-	local motors: { [string]: { Motor: Joint, Base: CFrame } } = {}
-	for joint in JOINTS do
-		local motor = findMotor(character, joint)
-		if motor then
-			motors[joint] = { Motor = motor, Base = getOffset(motor) }
+	local entry = state(character)
+	-- Joints can be rebuilt when an outfit changes, so look them up again.
+	active[character] = nil
+	entry = state(character)
+	entry.Emote = emote
+	entry.Started = os.clock()
+	entry.OnDone = onDone
+	return function()
+		local current = active[character]
+		if current and current.Emote == emote then
+			current.Emote = nil
 		end
 	end
-	local root = character:FindFirstChild("HumanoidRootPart")
-	local lower = character:FindFirstChild("LowerTorso")
-	local rootMotor: Joint? = nil
-	for _, candidate in { root and root:FindFirstChild("RootJoint"), lower and lower:FindFirstChild("Root") } :: { Instance? } do
-		if candidate and (candidate:IsA("Motor6D") or candidate:IsA("AnimationConstraint")) then
-			rootMotor = candidate
-		end
-	end
-	local rootBase = if rootMotor then getOffset(rootMotor) else CFrame.identity
-
-	local poses = emote.Poses
-	local total = emote.Beat * #poses * emote.Loops
-	local started = os.clock()
-	local connection: RBXScriptConnection? = nil
-	local stopped = false
-	local function stop()
-		if stopped then
-			return
-		end
-		stopped = true
-		if connection then
-			connection:Disconnect()
-		end
-		for _, entry in motors do
-			setOffset(entry.Motor, entry.Base)
-		end
-		if rootMotor then
-			setOffset(rootMotor, rootBase)
-		end
-		if playing[character] == stop then
-			playing[character] = nil
-		end
-	end
-	playing[character] = stop
-
-	connection = RunService.RenderStepped:Connect(function()
-		local elapsed = os.clock() - started
-		if elapsed >= total + 0.25 or not character.Parent then
-			stop()
-			if onDone then
-				onDone()
-			end
-			return
-		end
-		-- In and out of the emote smoothly (first and last quarter second).
-		local weight = math.clamp(math.min(elapsed, total + 0.25 - elapsed) / 0.25, 0, 1)
-		local beat = elapsed / emote.Beat
-		local index = math.floor(beat) % #poses + 1
-		local nextIndex = index % #poses + 1
-		local t = ease(beat % 1)
-		for joint, entry in motors do
-			local a = poseAngles(poses[index], joint):Lerp(poseAngles(poses[nextIndex], joint), t) * weight
-			local base = entry.Base
-			local turn = CFrame.Angles(math.rad(a.X), math.rad(a.Y), math.rad(a.Z))
-			-- Turn in the torso's space, around the joint.
-			setOffset(entry.Motor, CFrame.new(base.Position) * turn * base.Rotation)
-		end
-		if rootMotor then
-			local bob = (emote.Bounce or 0) * math.abs(math.sin(beat * math.pi)) * weight
-			local spin = (emote.Spin or 0) * 2 * math.pi * math.clamp(elapsed / total, 0, 1)
-			setOffset(rootMotor, rootBase * CFrame.new(0, bob, 0) * CFrame.Angles(0, spin, 0))
-		end
-	end)
-	return stop
 end
 
 -- Holds a still pose, blended in by weight (0 = normal, 1 = the full pose). Used to show
--- off the melee in the Locker. Does nothing while an emote is playing.
-local held: { [Model]: { [Joint]: CFrame } } = {}
+-- off the melee in the Locker. An emote that's playing wins over it.
 function Emotes.hold(character: Model, pose: Pose, weight: number)
-	if playing[character] then
-		return
-	end
-	local bases: { [Joint]: CFrame }? = held[character]
 	if weight <= 0.001 then
-		if bases then
-			for motor, base in bases do
-				setOffset(motor, base)
-			end
-			held[character] = nil
+		local entry = active[character]
+		if entry then
+			entry.HoldPose = nil
+			entry.HoldWeight = 0
 		end
 		return
 	end
-	local store: { [Joint]: CFrame } = bases or {}
-	held[character] = store
-	for joint, angles in pose do
-		local motor = findMotor(character, joint)
-		if motor then
-			local base = store[motor]
-			if not base then
-				base = getOffset(motor)
-				store[motor] = base
-			end
-			local a = angles * weight
-			setOffset(motor, CFrame.new(base.Position) * CFrame.Angles(math.rad(a.X), math.rad(a.Y), math.rad(a.Z)) * base.Rotation)
-		end
-	end
+	local entry = state(character)
+	entry.HoldPose = pose
+	entry.HoldWeight = weight
 end
 
 function Emotes.stop(character: Model)
-	if playing[character] then
-		playing[character]()
+	local entry = active[character]
+	if entry then
+		entry.Emote = nil
 	end
 end
 
 function Emotes.isPlaying(character: Model): boolean
-	return playing[character] ~= nil
+	local entry = active[character]
+	return entry ~= nil and entry.Emote ~= nil
 end
 
 return Emotes

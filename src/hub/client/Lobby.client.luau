@@ -1873,8 +1873,23 @@ local function placeMelee(character: Model, blend: number)
 		end
 		return
 	end
-	-- The bar's middle (first part) goes to a spot in front of the chest, level and sideways.
-	local display = root.CFrame * CFrame.new(0, 0.85, -1.5) * CFrame.Angles(0, 0, math.rad(-10)) * CFrame.Angles(0, math.rad(90), 0)
+	-- Held in both hands: the grip in the right hand, the bar running through the left hand,
+	-- the head out past it. (Falls back to a spot in front of the chest if a hand is missing.)
+	local leftHand = character:FindFirstChild("LeftHand") or character:FindFirstChild("Left Arm")
+	local display: CFrame
+	if leftHand and leftHand:IsA("BasePart") then
+		local rightAt = (hand.CFrame * CFrame.new(0, -hand.Size.Y * 0.35, 0)).Position
+		local leftAt = (leftHand.CFrame * CFrame.new(0, -leftHand.Size.Y * 0.35, 0)).Position
+		local along = leftAt - rightAt
+		if along.Magnitude < 0.2 then
+			along = -root.CFrame.RightVector
+		end
+		-- The bar's own -Z is its head end; its grip wrap sits 0.6 toward +Z from its middle.
+		local middle = rightAt + along.Unit * 0.6
+		display = CFrame.lookAt(middle, middle + along.Unit, root.CFrame.UpVector)
+	else
+		display = root.CFrame * CFrame.new(0, 0.85, -1.5) * CFrame.Angles(0, math.rad(90), 0)
+	end
 	local fromHand = hand.CFrame * meleeRest[first]
 	local middle = fromHand:Lerp(display, blend)
 	for _, child in parts do
