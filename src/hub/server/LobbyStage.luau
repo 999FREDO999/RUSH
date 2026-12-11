@@ -14,9 +14,12 @@ local STAGE_SPACING = 400
 local STAGE_HEIGHT = 300
 local PODIUM_TOP = 1.5
 
-local YELLOW = Color3.fromRGB(255, 190, 40)
-local PURPLE = Color3.fromRGB(150, 60, 230)
-local DARK = Color3.fromRGB(24, 26, 36)
+-- Calm, dark colours so the character and menu stand out.
+local FLOOR = Color3.fromRGB(34, 36, 42)
+local PANEL = Color3.fromRGB(44, 47, 56)
+local STEEL = Color3.fromRGB(70, 74, 84)
+local ACCENT = Color3.fromRGB(150, 120, 60) -- dim gold, only as thin trim
+local STRIP = Color3.fromRGB(95, 100, 115) -- soft light strips
 
 local folder: Folder
 local stages: { [number]: Vector3 } = {}
@@ -48,56 +51,36 @@ local function buildStage(slot: number): Vector3
 	stage.Name = `Stage{slot}`
 	stage.Parent = folder
 
-	box(stage, CFrame.new(origin - Vector3.new(0, 0.5, 0)), Vector3.new(140, 1, 140), DARK, Enum.Material.SmoothPlastic)
+	box(stage, CFrame.new(origin - Vector3.new(0, 0.5, 0)), Vector3.new(140, 1, 140), FLOOR, Enum.Material.Concrete)
 
-	-- Podium with a glowing ring.
-	cylinder(stage, origin + Vector3.new(0, PODIUM_TOP / 2, 0), PODIUM_TOP, 12, Color3.fromRGB(50, 52, 66), Enum.Material.Metal)
-	cylinder(stage, origin + Vector3.new(0, PODIUM_TOP / 2, 0), PODIUM_TOP - 0.2, 12.8, YELLOW, Enum.Material.Neon)
+	-- Podium with a thin trim.
+	cylinder(stage, origin + Vector3.new(0, PODIUM_TOP / 2, 0), PODIUM_TOP, 12, STEEL, Enum.Material.Metal)
+	cylinder(stage, origin + Vector3.new(0, 0.15, 0), 0.3, 12.6, ACCENT, Enum.Material.Metal)
 
-	-- Curved backdrop behind the character.
+	-- Curved backdrop behind the character, with soft light strips.
 	for i = -5, 5 do
 		local angle = math.rad(i * 13)
 		local pos = origin + Vector3.new(math.sin(angle) * 34, 14, math.cos(angle) * 34)
-		local panel = box(stage, CFrame.lookAt(pos, Vector3.new(origin.X, pos.Y, origin.Z)), Vector3.new(8, 30, 1), DARK, Enum.Material.SmoothPlastic)
+		local panel = box(stage, CFrame.lookAt(pos, Vector3.new(origin.X, pos.Y, origin.Z)), Vector3.new(8, 30, 1), PANEL, Enum.Material.SmoothPlastic)
 		if i % 2 == 0 then
-			box(stage, panel.CFrame * CFrame.new(0, 0, -0.6), Vector3.new(0.4, 30, 0.2), PURPLE, Enum.Material.Neon)
+			local strip = box(stage, panel.CFrame * CFrame.new(0, 0, -0.6), Vector3.new(0.25, 30, 0.2), STRIP, Enum.Material.Neon)
+			strip.Transparency = 0.4
 		end
 	end
 
-	-- The RUSH sign on the backdrop.
-	local sign = box(stage, CFrame.lookAt(origin + Vector3.new(0, 22, 32), origin + Vector3.new(0, 22, 0)), Vector3.new(36, 9, 0.5), DARK)
-	local gui = Instance.new("SurfaceGui")
-	gui.Face = Enum.NormalId.Front
-	gui.LightInfluence = 0
-	gui.PixelsPerStud = 40
-	gui.Parent = sign
-	local text = Instance.new("TextLabel")
-	text.Size = UDim2.fromScale(1, 1)
-	text.BackgroundTransparency = 1
-	text.Font = Enum.Font.GothamBlack
-	text.TextScaled = true
-	text.TextColor3 = YELLOW
-	text.Text = "RUSH"
-	text.Parent = gui
-
-	-- Lights.
-	for _, side in { -1, 1 } do
-		local pillar = box(stage, CFrame.new(origin + Vector3.new(side * 14, 6, 6)), Vector3.new(1.5, 12, 1.5), PURPLE, Enum.Material.Neon)
-		local light = Instance.new("PointLight")
-		light.Color = PURPLE
-		light.Range = 20
-		light.Brightness = 2
-		light.Parent = pillar
+	-- Soft lights: a warm key light from the front and a cool rim light behind.
+	local function light(position: Vector3, color: Color3, brightness: number, range: number)
+		local holder = box(stage, CFrame.new(position), Vector3.new(1, 1, 1), Color3.new(1, 1, 1))
+		holder.Transparency = 1
+		holder.CanCollide = false
+		local pointLight = Instance.new("PointLight")
+		pointLight.Color = color
+		pointLight.Brightness = brightness
+		pointLight.Range = range
+		pointLight.Parent = holder
 	end
-	local key = box(stage, CFrame.new(origin + Vector3.new(0, 14, -10)), Vector3.new(1, 1, 1), Color3.new(1, 1, 1))
-	key.Transparency = 1
-	key.CanCollide = false
-	local spot = Instance.new("SpotLight")
-	spot.Face = Enum.NormalId.Bottom
-	spot.Angle = 70
-	spot.Range = 30
-	spot.Brightness = 4
-	spot.Parent = key
+	light(origin + Vector3.new(-4, 9, -9), Color3.fromRGB(255, 236, 210), 1.2, 22)
+	light(origin + Vector3.new(0, 7, 8), Color3.fromRGB(170, 190, 255), 0.8, 16)
 
 	return origin
 end
@@ -206,7 +189,7 @@ function LobbyStage.init()
 
 	-- Characters spawn here for a moment before being moved to their stage.
 	local spawnFloor = Vector3.new(0, STAGE_HEIGHT, -600)
-	box(folder, CFrame.new(spawnFloor - Vector3.new(0, 1, 0)), Vector3.new(30, 1, 30), DARK)
+	box(folder, CFrame.new(spawnFloor - Vector3.new(0, 1, 0)), Vector3.new(30, 1, 30), FLOOR)
 	local spawn = Instance.new("SpawnLocation")
 	spawn.Name = "LobbySpawn"
 	spawn.Anchored = true

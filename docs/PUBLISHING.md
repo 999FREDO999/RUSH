@@ -3,7 +3,7 @@
 RUSH is now one experience with two places:
 
 - **Hub** (the start place): the lobby. Your character stands on a stage. The **LOCKER** tab
-  changes your outfit and Breaker look; the **PLAY** tab has the big PLAY button, and once
+  changes your outfit and Breaker look; the **HOME** tab has the big PLAY button, and once
   you're queued it shows how many players are in the queue and when the match starts.
 - **Match**: the battle royale. The queue makes a private match server, sends the group
   there together, and everyone comes back to the hub when the match ends.
@@ -15,12 +15,17 @@ So there are two kinds of test: a quick one in Studio, and the real one in the p
 
 ## Quick test in Studio (lobby only)
 
+> **Use one Studio place for each project.** Rojo adds scripts but never removes scripts from
+> a project you connected earlier. If a place was connected to the Match (34873) before,
+> it still has the match scripts, and you'd see the minimap and health bar in the lobby.
+> Always start the lobby test from a **fresh Baseplate**.
+
 1. Make sure a Rojo window is serving the **Hub** on port **34872** (`rojo serve`).
 2. In Studio, open a fresh **Baseplate**, then **Plugins > Rojo**, set the port to **34872**,
    and click **Connect**.
-3. Press **Play**. You see your character on a stage with the PLAY and LOCKER tabs.
+3. Press **Play**. You see your character on a stage with the HOME and LOCKER tabs.
 4. Try the **LOCKER**: click outfits and Breaker skins and watch your character change.
-5. Go back to **PLAY** and press **PLAY**. The queue panel shows the player count and a
+5. Go back to **HOME** and press **PLAY**. The queue panel shows the player count and a
    countdown. When it reaches 0 you see "Match found! ... Teleports only work in the
    published game". That means the queue works.
 

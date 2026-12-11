@@ -73,7 +73,7 @@ File name endings tell Rojo what to make in Studio:
 floor loot, the 7-stage dynamic storm, eliminations and a winner screen.
 **To try it, follow [docs/MATCH_PROTOTYPE.md](docs/MATCH_PROTOTYPE.md).**
 **Phase 2: lobby, queue and teleport.** The Hub place is a menu lobby (your character on a
-stage, PLAY and LOCKER tabs) with a shared Solo queue that sends players into a private
+stage, HOME and LOCKER tabs) with a shared Solo queue that sends players into a private
 match and back.
 **To publish and test it, follow [docs/PUBLISHING.md](docs/PUBLISHING.md).**
 

@@ -17,11 +17,14 @@ local joinRemote = Remotes.get("QueueJoin")
 local leaveRemote = Remotes.get("QueueLeave")
 local equipRemote = Remotes.get("Equip")
 
-local YELLOW = Color3.fromRGB(255, 190, 40)
-local PURPLE = Color3.fromRGB(150, 60, 230)
-local PANEL = Color3.fromRGB(20, 22, 32)
-local WHITE = Color3.new(1, 1, 1)
-local DARK_TEXT = Color3.fromRGB(25, 25, 30)
+-- A calm palette: dark glass panels, off-white text, one muted gold accent.
+local YELLOW = Color3.fromRGB(226, 180, 78) -- accent (PLAY button, selected items)
+local PURPLE = Color3.fromRGB(150, 156, 172) -- small headings
+local PANEL = Color3.fromRGB(14, 16, 22)
+local WHITE = Color3.fromRGB(236, 238, 242)
+local DARK_TEXT = Color3.fromRGB(20, 20, 24)
+local FONT = Enum.Font.BuilderSansBold
+local FONT_HEAVY = Enum.Font.BuilderSansExtraBold
 
 -- No hotbar, health bar or reset button in the lobby.
 task.spawn(function()
@@ -67,7 +70,7 @@ end
 local function text(props: { [string]: any }): any
 	local base: { [string]: any } = {
 		BackgroundTransparency = 1,
-		Font = Enum.Font.GothamBold,
+		Font = FONT,
 		TextColor3 = WHITE,
 		TextScaled = true,
 	}
@@ -89,7 +92,7 @@ end
 local gui = create("ScreenGui", {
 	Name = "RushLobby",
 	ResetOnSpawn = false,
-	IgnoreGuiInset = true,
+	IgnoreGuiInset = false, -- keep clear of Roblox's own buttons at the top
 	ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
 	Parent = player:WaitForChild("PlayerGui"),
 })
@@ -106,15 +109,15 @@ create("Frame", {
 	create("UIGradient", {
 		Transparency = NumberSequence.new({
 			NumberSequenceKeypoint.new(0, 1),
-			NumberSequenceKeypoint.new(1, 0.45),
+			NumberSequenceKeypoint.new(1, 0.6),
 		}),
 	}),
 })
 
 text({
-	Position = UDim2.fromOffset(28, 18),
-	Size = UDim2.fromOffset(200, 56),
-	Font = Enum.Font.GothamBlack,
+	Position = UDim2.fromOffset(28, 10),
+	Size = UDim2.fromOffset(160, 40),
+	Font = FONT_HEAVY,
 	TextColor3 = YELLOW,
 	TextXAlignment = Enum.TextXAlignment.Left,
 	Text = Config.GameName,
@@ -123,8 +126,8 @@ text({
 
 local tabBar = create("Frame", {
 	AnchorPoint = Vector2.new(0.5, 0),
-	Position = UDim2.new(0.5, 0, 0, 22),
-	Size = UDim2.fromOffset(320, 48),
+	Position = UDim2.new(0.5, 0, 0, 10),
+	Size = UDim2.fromOffset(320, 40),
 	BackgroundTransparency = 1,
 	Parent = gui,
 }, {
@@ -142,8 +145,8 @@ local function makePage(name: string): Frame
 	local page = create("Frame", {
 		Name = name,
 		AnchorPoint = Vector2.new(1, 0),
-		Position = UDim2.new(1, -28, 0, 90),
-		Size = UDim2.new(0, 400, 1, -120),
+		Position = UDim2.new(1, -28, 0, 70),
+		Size = UDim2.new(0, 380, 1, -94),
 		BackgroundTransparency = 1,
 		Visible = false,
 		Parent = gui,
@@ -156,17 +159,17 @@ local function showPage(name: string)
 	for pageName, page in pages do
 		page.Visible = pageName == name
 		local button = tabButtons[pageName]
-		button.BackgroundColor3 = if pageName == name then YELLOW else PANEL
+		button.BackgroundColor3 = if pageName == name then WHITE else PANEL
 		button.TextColor3 = if pageName == name then DARK_TEXT else WHITE
 	end
 end
 
-for _, name in { "PLAY", "LOCKER" } do
+for _, name in { "HOME", "LOCKER" } do
 	local button = create("TextButton", {
-		Size = UDim2.fromOffset(150, 44),
+		Size = UDim2.fromOffset(140, 36),
 		BackgroundColor3 = PANEL,
-		BackgroundTransparency = 0.1,
-		Font = Enum.Font.GothamBlack,
+		BackgroundTransparency = 0.25,
+		Font = FONT_HEAVY,
 		Text = name,
 		TextScaled = true,
 		TextColor3 = WHITE,
@@ -182,16 +185,16 @@ end
 -- PLAY page
 ---------------------------------------------------------------------------
 
-local playPage = makePage("PLAY")
+local playPage = makePage("HOME")
 
 local modeCard = create("Frame", {
 	Size = UDim2.new(1, 0, 0, 110),
 	BackgroundColor3 = PANEL,
-	BackgroundTransparency = 0.15,
+	BackgroundTransparency = 0.3,
 	Parent = playPage,
-}, { corner(), create("UIStroke", { Color = PURPLE, Thickness = 2 }) })
+}, { corner(), create("UIStroke", { Color = WHITE, Transparency = 0.85, Thickness = 1 }) })
 text({ Position = UDim2.fromOffset(18, 12), Size = UDim2.new(1, -36, 0, 22), Text = "MODE", TextColor3 = PURPLE, TextXAlignment = Enum.TextXAlignment.Left, Parent = modeCard })
-text({ Position = UDim2.fromOffset(18, 36), Size = UDim2.new(1, -36, 0, 36), Font = Enum.Font.GothamBlack, Text = "SOLO", TextXAlignment = Enum.TextXAlignment.Left, Parent = modeCard })
+text({ Position = UDim2.fromOffset(18, 36), Size = UDim2.new(1, -36, 0, 36), Font = FONT_HEAVY, Text = "SOLO", TextXAlignment = Enum.TextXAlignment.Left, Parent = modeCard })
 text({
 	Position = UDim2.fromOffset(18, 76),
 	Size = UDim2.new(1, -36, 0, 20),
@@ -203,14 +206,14 @@ text({
 
 local queuePanel = create("Frame", {
 	AnchorPoint = Vector2.new(0, 1),
-	Position = UDim2.new(0, 0, 1, -104),
+	Position = UDim2.new(0, 0, 1, -88),
 	Size = UDim2.new(1, 0, 0, 150),
 	BackgroundColor3 = PANEL,
-	BackgroundTransparency = 0.15,
+	BackgroundTransparency = 0.3,
 	Visible = false,
 	Parent = playPage,
-}, { corner(), create("UIStroke", { Color = YELLOW, Thickness = 2 }) })
-local queueTitle = text({ Position = UDim2.fromOffset(18, 12), Size = UDim2.new(1, -36, 0, 24), Font = Enum.Font.GothamBlack, Text = "IN QUEUE", TextColor3 = YELLOW, TextXAlignment = Enum.TextXAlignment.Left, Parent = queuePanel })
+}, { corner(), create("UIStroke", { Color = YELLOW, Transparency = 0.4, Thickness = 1 }) })
+local queueTitle = text({ Position = UDim2.fromOffset(18, 12), Size = UDim2.new(1, -36, 0, 24), Font = FONT_HEAVY, Text = "IN QUEUE", TextColor3 = YELLOW, TextXAlignment = Enum.TextXAlignment.Left, Parent = queuePanel })
 local queueCount = text({ Position = UDim2.fromOffset(18, 44), Size = UDim2.new(1, -36, 0, 30), Text = "", TextXAlignment = Enum.TextXAlignment.Left, Parent = queuePanel })
 local countBack = create("Frame", {
 	Position = UDim2.fromOffset(18, 82),
@@ -224,9 +227,9 @@ local queueTimer = text({ Position = UDim2.fromOffset(18, 104), Size = UDim2.new
 local playButton = create("TextButton", {
 	AnchorPoint = Vector2.new(0, 1),
 	Position = UDim2.fromScale(0, 1),
-	Size = UDim2.new(1, 0, 0, 88),
+	Size = UDim2.new(1, 0, 0, 72),
 	BackgroundColor3 = YELLOW,
-	Font = Enum.Font.GothamBlack,
+	Font = FONT_HEAVY,
 	Text = "PLAY",
 	TextScaled = true,
 	TextColor3 = DARK_TEXT,
@@ -250,7 +253,7 @@ local lockerPage = makePage("LOCKER")
 local lockerScroll = create("ScrollingFrame", {
 	Size = UDim2.fromScale(1, 1),
 	BackgroundColor3 = PANEL,
-	BackgroundTransparency = 0.15,
+	BackgroundTransparency = 0.3,
 	ScrollBarThickness = 6,
 	AutomaticCanvasSize = Enum.AutomaticSize.Y,
 	CanvasSize = UDim2.new(),
@@ -276,7 +279,7 @@ end
 local function section(title: string, order: number): Frame
 	text({
 		Size = UDim2.new(1, 0, 0, 24),
-		Font = Enum.Font.GothamBlack,
+		Font = FONT_HEAVY,
 		Text = title,
 		TextColor3 = PURPLE,
 		TextXAlignment = Enum.TextXAlignment.Left,
@@ -391,7 +394,7 @@ player:GetAttributeChangedSignal("QueueStartsIn"):Connect(function()
 	startsInSetAt = os.clock()
 end)
 
-showPage("PLAY")
+showPage("HOME")
 
 RunService.RenderStepped:Connect(function()
 	-- Camera: looks at your stage, drifting gently. Your character sits on the left side.
