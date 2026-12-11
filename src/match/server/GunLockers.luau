@@ -2,8 +2,9 @@
 -- Gun lockers: steel lockers you hold E on for 3 seconds to open. Each one opens once per
 -- match and gives one gun (plus ammo). You're out in the open while you open it.
 --
---   Field lockers:  8 to 10 each match, in new random spots around the map every game
---                   (one per place at most, so they're spread out). Rare or Epic gun.
+--   Hidden lockers: 8 to 10 each match, tucked inside buildings (against a ground-floor
+--                   wall, away from the door) in new random spots every game, at most one
+--                   per place so they're spread out. Rare or Epic gun.
 --   Armory lockers: 4 inside The Armory (Map/Places.luau, buildArmory). Always Epic.
 --
 -- The locker model is Kit.gunLocker in Map/Kit.luau. Guns come out as normal floor loot
@@ -19,7 +20,6 @@ local MapLayout = require(ReplicatedStorage.Shared.MapLayout)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
 local Loot = require(script.Parent.Loot)
 local Kit = require(script.Parent.Map.Kit)
-local IslandTerrain = require(script.Parent.Map.IslandTerrain)
 
 local GunLockers = {}
 
@@ -140,30 +140,41 @@ local function rearmAll(root: Instance)
 	end
 end
 
--- Looks for a free, flat, outdoor spot at ground level inside a place. Returns a CFrame
--- facing roughly toward the place's middle, or nil if none was found.
-local function findSpot(place: any, params: RaycastParams): CFrame?
-	for _ = 1, 40 do
-		local a = rng:NextNumber(0, math.pi * 2)
-		local r = place.Radius * rng:NextNumber(0.15, 0.75)
-		local x = place.Position.X + math.cos(a) * r
-		local z = place.Position.Z + math.sin(a) * r
-		local ground = (IslandTerrain.height(x, z))
-		local hit = workspace:Raycast(Vector3.new(x, ground + 120, z), Vector3.new(0, -200, 0), params)
-		if hit and hit.Normal.Y > 0.9 and math.abs(hit.Position.Y - ground) < 3 and hit.Material ~= Enum.Material.Water then
-			local yaw = math.atan2(x - place.Position.X, z - place.Position.Z) -- front (-Z) toward the middle
-			local cf = CFrame.new(hit.Position) * CFrame.Angles(0, yaw, 0)
-			-- Nothing in the way where the locker and the player opening it stand.
-			local clear = workspace:GetPartBoundsInBox(cf * CFrame.new(0, 4.5, -1.5), Vector3.new(7, 7, 7), (function()
-				local o = OverlapParams.new()
-				o.FilterType = Enum.RaycastFilterType.Exclude
-				o.FilterDescendantsInstances = { workspace.Terrain, Loot.Folder }
-				return o
-			end)())
-			-- And open sky above, so it's never under a roof or a tree.
-			local roof = workspace:Raycast(hit.Position + Vector3.new(0, 1, 0), Vector3.new(0, 60, 0), params)
-			if #clear == 0 and not roof then
-				return cf
+-- Looks for a hidden spot inside a building in this place: against the back wall of the
+-- ground floor (away from the front door), with room in front to stand and open it.
+-- Returns a CFrame (front facing into the room), or nil if none was found.
+local function findSpot(place: any, overlap: OverlapParams): CFrame?
+	local candidates = {}
+	for _, room in Kit.interiors do
+		local p = room.CFrame.Position
+		local dx, dz = p.X - place.Position.X, p.Z - place.Position.Z
+		-- Rooms big enough for a locker, inside this place (The Armory has its own).
+		if dx * dx + dz * dz < (place.Radius * 1.1) ^ 2 and room.Size.X >= 10 and room.Size.Z >= 9 and room.Size.X < 44 then
+			table.insert(candidates, room)
+		end
+	end
+	for i = #candidates, 2, -1 do
+		local j = rng:NextInteger(1, i)
+		candidates[i], candidates[j] = candidates[j], candidates[i]
+	end
+	for _, room in candidates do
+		local floor = room.CFrame * CFrame.new(0, -room.Size.Y / 2 + 1, 0)
+		-- Try the back wall, then the side walls, at a few spots along each.
+		local walls = {
+			{ Along = room.Size.X, Out = room.Size.Z / 2, Yaw = 0 },
+			{ Along = room.Size.Z, Out = room.Size.X / 2, Yaw = 90 },
+			{ Along = room.Size.Z, Out = room.Size.X / 2, Yaw = -90 },
+		}
+		for _, wall in walls do
+			for _ = 1, 4 do
+				local along = rng:NextNumber(-wall.Along / 2 + 3, wall.Along / 2 - 3)
+				-- Facing into the room; its back 2.1 studs in from the wall line.
+				local cf = floor * CFrame.Angles(0, math.rad(wall.Yaw), 0) * CFrame.new(along, 0, wall.Out - 2.1)
+				-- Room for the locker and for you standing in front of it.
+				local hits = workspace:GetPartBoundsInBox(cf * CFrame.new(0, 3.8, -1.2), Vector3.new(4.4, 6.4, 4.6), overlap)
+				if #hits == 0 then
+					return cf
+				end
 			end
 		end
 	end
@@ -179,15 +190,15 @@ local function placeField()
 	folder.Name = "GunLockers"
 	fieldFolder = folder
 
-	local params = RaycastParams.new()
-	params.FilterType = Enum.RaycastFilterType.Exclude
-	local ignore: { Instance } = { Loot.Folder }
+	local overlap = OverlapParams.new()
+	overlap.FilterType = Enum.RaycastFilterType.Exclude
+	local ignore: { Instance } = { workspace.Terrain, Loot.Folder }
 	for _, player in Players:GetPlayers() do
 		if player.Character then
 			table.insert(ignore, player.Character)
 		end
 	end
-	params.FilterDescendantsInstances = ignore
+	overlap.FilterDescendantsInstances = ignore
 
 	local places = {}
 	for _, place in MapLayout.Places do
@@ -206,9 +217,9 @@ local function placeField()
 		if #placed >= want then
 			break
 		end
-		local cf = findSpot(place, params)
+		local cf = findSpot(place, overlap)
 		if cf then
-			Kit.gunLocker(folder, cf, "Field")
+			Kit.gunLocker(folder, cf, "Hidden")
 			table.insert(placed, place.Name)
 		end
 	end
