@@ -626,7 +626,8 @@ setPieces("Crimson", "Crimson", { Main = Color3.fromRGB(110, 36, 36), Dark = Col
 ---------------------------------------------------------------------------
 
 -- Every Store item has a rarity. The rarity sets its price, so prices are all changed here.
--- Uncommon to Epic cost coins. Legendary items cost Rush Points (RP) instead.
+-- Uncommon to Epic cost coins. Legendary items cost Rush Points (RP) OR coins
+-- (LegendaryCoins), whichever the player picks.
 Cosmetics.Rarities = { "Uncommon", "Rare", "Epic", "Legendary" }
 Cosmetics.RarityColors = {
 	Uncommon = Color3.fromRGB(120, 170, 96),
@@ -645,6 +646,19 @@ Cosmetics.Prices = {
 	Chest = { Uncommon = 800, Rare = 1200, Epic = 1800, Legendary = 700 },
 	Glider = { Uncommon = 1000, Rare = 1500, Epic = 2200, Legendary = 900 },
 	GliderCamo = { Uncommon = 500, Rare = 800, Epic = 1200, Legendary = 500 },
+}
+
+-- The coin price of Legendary items (they can also be bought with the RP price above).
+Cosmetics.LegendaryCoins = {
+	Outfit = 4000,
+	Backpack = 2300,
+	GunSkin = 2700,
+	Breaker = 1800,
+	Emote = 1500,
+	Helmet = 2400,
+	Chest = 2700,
+	Glider = 3300,
+	GliderCamo = 1800,
 }
 
 -- Emotes live in Shared.Emotes (with their animations); the Locker and Store list them here.
@@ -668,6 +682,7 @@ for category, items in LISTS do
 			local price = Cosmetics.Prices[category][rarity]
 			if rarity == "Legendary" then
 				item.PricePoints = price
+				item.Price = Cosmetics.LegendaryCoins[category]
 			else
 				item.Price = price
 			end
@@ -1559,8 +1574,9 @@ function Cosmetics.applyArmor(character: Model, helmetCamo: string?, chestCamo: 
 end
 
 -- Builds a glider (shape from gliderId, colours from camoId), not parented. Its PrimaryPart
--- "Root" (invisible, 1x1x1) is where the player's hands hold the bar: weld the Root to the
--- character's upper torso with the canopy above the head. The front is -Z, about 10 studs wide.
+-- "Root" (invisible, 1x1x1) sits 0.6 below the control bar (bar at Root + (0, 0.6, -0.45)):
+-- with both arms raised, put Root about 1.9 above the upper torso's middle so the hands
+-- hold the bar, and weld it there. The canopy is about 4 studs above the bar. The front is -Z, about 10 studs wide.
 -- All parts are unanchored, massless and don't collide.
 function Cosmetics.buildGlider(gliderId: string?, camoId: string?): Model
 	local glider = (Cosmetics.find("Glider", gliderId) or Cosmetics.Gliders[1]) :: Glider
@@ -1608,7 +1624,7 @@ function Cosmetics.buildGlider(gliderId: string?, camoId: string?): Model
 	local function wing(side: number, span: number, chord: number, sweep: number, dihedral: number, height: number)
 		local base = CFrame.new(0, height, 0) * CFrame.Angles(0, math.rad(-side * sweep), 0) * CFrame.Angles(0, 0, math.rad(side * dihedral))
 		local center = base * CFrame.new(side * span / 2, 0, 0)
-		piece(Vector3.new(span, 0.08, chord), center, camo.Canopy, cloth)
+		piece(Vector3.new(span, 0.16, chord), center, camo.Canopy, cloth)
 		if pattern == "Stripe" then
 			piece(Vector3.new(span * 0.96, 0.1, chord * 0.14), center * CFrame.new(0, 0, -chord * 0.2), camo.Accent, cloth)
 		elseif pattern == "Split" then
@@ -1672,14 +1688,14 @@ function Cosmetics.buildGlider(gliderId: string?, camoId: string?): Model
 		-- Keel down the middle, then the A-frame down to the control bar in front of the hands.
 		piece(Vector3.new(0.16, 0.16, chord + 1.6), CFrame.new(0, top, 0.3), camo.Frame, METAL)
 		for _, side in { -1, 1 } do
-			local from = Vector3.new(side * 0.9, 0.6, -0.9)
+			local from = Vector3.new(side * 0.9, 0.6, -0.45)
 			local to = Vector3.new(0, top, -0.3)
 			local mid = (from + to) / 2
 			piece(Vector3.new(0.12, (to - from).Magnitude, 0.12), CFrame.lookAt(mid, to) * CFrame.Angles(math.rad(90), 0, 0), camo.Frame, METAL)
 		end
 	end
 	-- Control bar the hands hold.
-	piece(Vector3.new(2, 0.14, 0.14), CFrame.new(0, 0.6, -0.9), camo.Frame, METAL)
+	piece(Vector3.new(2, 0.14, 0.14), CFrame.new(0, 0.6, -0.45), camo.Frame, METAL)
 	return model
 end
 

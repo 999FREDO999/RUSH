@@ -63,6 +63,10 @@ local Config = {
 			{ Coins = 25000, Robux = 799, ProductId = 0 },
 		},
 
+		-- Item of the Week for Robux: one Developer Product that always gives that week's whole
+		-- set (it can also be bought with coins in the Store).
+		WeeklySetPack = { Robux = 399, ProductId = 0 },
+
 		-- Lockpicks open locked houses in matches. Bought one at a time with coins OR Rush
 		-- Points, and saved until used. (Rare ones found in a match are only for that match.)
 		Lockpick = {
