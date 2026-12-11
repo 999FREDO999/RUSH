@@ -345,7 +345,8 @@ function WeaponInput.start()
 	Players.PlayerAdded:Connect(function(other)
 		other.CharacterAdded:Connect(watchSwings)
 	end)
-	startHints()
+	-- (The "Click to punch / C to crouch" hint was removed at FREDO's request; startHints is unused.)
+	local _ = startHints
 
 	RunService.RenderStepped:Connect(function()
 		if holding then

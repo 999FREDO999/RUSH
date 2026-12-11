@@ -1,12 +1,11 @@
 --!strict
--- The match leaderboard: top left, under the chat. Replaces Roblox's player list.
+-- The match leaderboard: right side, under the minimap. Replaces Roblox's player list.
 -- Shows everyone in the match with their eliminations and the XP they've earned so far.
 -- XP comes from Shared.Progression (the same sum the server pays out at the end).
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterGui = game:GetService("StarterGui")
-local TextChatService = game:GetService("TextChatService")
 
 local player = Players.LocalPlayer
 local matchState = ReplicatedStorage:WaitForChild("MatchState")
@@ -47,6 +46,7 @@ local gui = Instance.new("ScreenGui")
 gui.Name = "RushLeaderboard"
 gui.ResetOnSpawn = false
 gui.DisplayOrder = 3
+gui.IgnoreGuiInset = true
 gui.Parent = player:WaitForChild("PlayerGui")
 
 local panel = Instance.new("Frame")
@@ -103,20 +103,10 @@ for i = 1, MAX_ROWS do
 	rows[i] = makeRow(i + 1)
 end
 
--- Sits just under the chat window (or at a safe spot if the chat size isn't known).
+-- Right side, just under the minimap (which is 190 tall, 6 from the top corner).
 local function placePanel()
-	local y = 300
-	pcall(function()
-		local window = TextChatService:FindFirstChildOfClass("ChatWindowConfiguration") :: any
-		if window and window.Enabled then
-			local pos = window.AbsolutePosition :: Vector2
-			local size = window.AbsoluteSize :: Vector2
-			if size.Y > 0 then
-				y = pos.Y + size.Y + 50
-			end
-		end
-	end)
-	panel.Position = UDim2.fromOffset(8, y)
+	panel.AnchorPoint = Vector2.new(1, 0)
+	panel.Position = UDim2.new(1, -6, 0, 6 + 190 + 8)
 end
 
 local function xpFor(p: Player, alive: number, state: string): number?

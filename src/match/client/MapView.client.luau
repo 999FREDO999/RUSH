@@ -156,6 +156,7 @@ end
 local gui = make("ScreenGui", {
 	Name = "RushMap",
 	ResetOnSpawn = false,
+	IgnoreGuiInset = true, -- lets the minimap sit right up in the corner
 	DisplayOrder = 4,
 	Parent = player:WaitForChild("PlayerGui"),
 })
@@ -165,7 +166,7 @@ local gui = make("ScreenGui", {
 local minimap = make("Frame", {
 	Name = "Minimap",
 	AnchorPoint = Vector2.new(1, 0),
-	Position = UDim2.new(1, -8, 0, 8),
+	Position = UDim2.new(1, -6, 0, 6),
 	Size = UDim2.fromOffset(MINIMAP_SIZE, MINIMAP_SIZE),
 	BackgroundColor3 = CELL_COLORS.a,
 	ClipsDescendants = true,

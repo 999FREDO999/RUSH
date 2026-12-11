@@ -211,8 +211,10 @@ local function buildLobby()
 		Tier = "low",
 		Color = Color3.fromRGB(125, 95, 70),
 	})
-	for _, offset in { Vector3.new(28, 0, -26), Vector3.new(32, 0, -22), Vector3.new(30, 4.5, -24) } do
-		Kit.crate(lobby, CFrame.new(top + offset) * CFrame.Angles(0, rng:NextNumber(0, 1), 0), 4.5)
+	-- Three crates: two side by side (with a gap) and one on top, all facing the same way.
+	local stack = CFrame.new(top + Vector3.new(30, 0, -24)) * CFrame.Angles(0, math.rad(40), 0)
+	for _, offset in { Vector3.new(-2.5, 0, 0), Vector3.new(2.5, 0, 0), Vector3.new(0, 4.55, 0) } do
+		Kit.crate(lobby, stack * CFrame.new(offset), 4.5)
 	end
 
 	-- A big sign with the game name, facing the plaza.

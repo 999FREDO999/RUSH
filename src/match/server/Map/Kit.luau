@@ -230,7 +230,9 @@ function Kit.wall(parent: Instance, cframe: CFrame, length: number, height: numb
 				Kit.box(parent, cframe * CFrame.new(o.X + sx * (o.Width / 2 - 0.12), mid, 0), Vector3.new(0.24, tall, thickness + 0.2), C.Trim)
 			end
 			Kit.ghost(Kit.box(parent, cframe * CFrame.new(o.X, mid, 0), Vector3.new(0.16, tall, thickness + 0.1), C.Trim))
-			Kit.glass(parent, cframe * CFrame.new(o.X, mid, 0), Vector3.new(o.Width - 0.4, tall, 0.2))
+			-- Slightly smaller than the hole and nudged off the centre line, so no face of the
+			-- pane lines up exactly with the frame or wall (that made it flicker).
+			Kit.glass(parent, cframe * CFrame.new(o.X, mid, -0.07), Vector3.new(o.Width - 0.5, tall - 0.12, 0.14))
 			if barred then
 				-- Iron bars on the outside: you can shoot through, but not climb in.
 				for bx = -o.Width / 2 + 0.7, o.Width / 2 - 0.6, 0.9 do
