@@ -203,7 +203,7 @@ export type Opening = {
 
 -- A straight wall along the cframe's X axis, standing on the cframe (bottom-center).
 -- Openings are holes for doors and windows.
-function Kit.wall(parent: Instance, cframe: CFrame, length: number, height: number, thickness: number, color: Color3, openings: { Opening }, material: Enum.Material?)
+function Kit.wall(parent: Instance, cframe: CFrame, length: number, height: number, thickness: number, color: Color3, openings: { Opening }, material: Enum.Material?, barred: boolean?)
 	table.sort(openings, function(a, b)
 		return a.X < b.X
 	end)
@@ -229,6 +229,13 @@ function Kit.wall(parent: Instance, cframe: CFrame, length: number, height: numb
 			end
 			Kit.ghost(Kit.box(parent, cframe * CFrame.new(o.X, mid, 0), Vector3.new(0.16, tall, thickness + 0.1), C.Trim))
 			Kit.glass(parent, cframe * CFrame.new(o.X, mid, 0), Vector3.new(o.Width - 0.4, tall, 0.2))
+			if barred then
+				-- Iron bars on the outside: you can shoot through, but not climb in.
+				for bx = -o.Width / 2 + 0.7, o.Width / 2 - 0.6, 0.9 do
+					local bar = Kit.box(parent, cframe * CFrame.new(o.X + bx, mid, -thickness / 2 - 0.25), Vector3.new(0.18, tall, 0.18), C.Metal, M.Metal)
+					bar.CanQuery = false
+				end
+			end
 		end
 		cursor = right
 	end
@@ -275,6 +282,27 @@ function Kit.door(parent: Instance, hinge: CFrame, width: number, height: number
 	return door
 end
 
+-- Makes a door locked: a padlock on the outside, and the prompt becomes "Pick lock".
+function Kit.lockDoor(door: Part)
+	door:SetAttribute("Locked", true)
+	local width, height = door.Size.X, door.Size.Y
+	local lock = Kit.box(door, door.CFrame * CFrame.new(width / 2 - 0.7, -height / 2 + 4, -0.55), Vector3.new(0.7, 0.8, 0.3), Color3.fromRGB(150, 150, 155), M.Metal)
+	Kit.ghost(lock)
+	lock.Name = "Padlock"
+	lock.Anchored = false
+	lock.Massless = true
+	local weld = Instance.new("WeldConstraint")
+	weld.Part0 = door
+	weld.Part1 = lock
+	weld.Parent = lock
+	local prompt = door:FindFirstChild("DoorPrompt") :: ProximityPrompt?
+	if prompt then
+		prompt.ActionText = "Pick lock"
+		prompt.ObjectText = "Locked door"
+		prompt.HoldDuration = 3
+	end
+end
+
 -- Evenly spaced windows along a wall, skipping the middle if a door goes there.
 local function windowRow(length: number, bottom: number, top: number, skipMiddle: boolean): { Opening }
 	local list: { Opening } = {}
@@ -306,7 +334,11 @@ export type BuildingOptions = {
 	DoorWidth: number?,
 	Material: Enum.Material?,
 	Interior: string?, -- "Home", "Shop", "Warehouse" or "None"
+	Locked: boolean?, -- locked front door (needs a lockpick), barred windows, better loot. Default: 1 in 8 homes.
 }
+
+-- Share of ordinary homes that are locked (need a lockpick, have much better loot).
+Kit.LockedChance = 0.125
 
 local WALL = 1
 
@@ -564,6 +596,17 @@ function Kit.building(parent: Instance, cframe: CFrame, opts: BuildingOptions): 
 		interior = "None"
 	end
 	Kit.addFootprint(cframe, opts.Size)
+	-- Locked houses: only homes with a normal front door and no back door.
+	local hasBackDoor = floors == 1 and w > 30
+	local locked = if opts.Locked ~= nil then opts.Locked else (interior == "Home" and doorWidth <= 8 and not hasBackDoor and rng:NextNumber() < Kit.LockedChance)
+	if doorWidth > 8 or hasBackDoor then
+		locked = false
+	end
+	local lootTier = if locked then "vault" else opts.Tier
+	if locked then
+		lootPerFloor += 1
+		m.Name = "LockedHouse"
+	end
 
 	-- Floor slab (and foundation for slopes).
 	Kit.box(m, cframe * CFrame.new(0, 0.5 - foundation / 2, 0), Vector3.new(w + 1, 1 + foundation, d + 1), C.Concrete, M.Concrete)
@@ -578,14 +621,15 @@ function Kit.building(parent: Instance, cframe: CFrame, opts: BuildingOptions): 
 		local back = if windows then windowRow(w, winBottom, winTop, false) else {}
 		local sideL = if windows then windowRow(d, winBottom, winTop, false) else {}
 		local sideR = if windows then windowRow(d, winBottom, winTop, false) else {}
-		if f == 0 and floors == 1 and w > 30 then
+		if f == 0 and hasBackDoor then
 			-- Big single-floor buildings get a back door too.
 			back = { { X = w / 4, Width = 5, Bottom = 0, Top = 8.5 } }
 		end
-		Kit.wall(m, base * CFrame.new(0, 0, -d / 2 + WALL / 2), w, h, WALL, wallColor, front, wallMaterial)
-		Kit.wall(m, base * CFrame.new(0, 0, d / 2 - WALL / 2), w, h, WALL, wallColor, back, wallMaterial)
-		Kit.wall(m, base * CFrame.new(-w / 2 + WALL / 2, 0, 0) * CFrame.Angles(0, math.rad(90), 0), d - 2 * WALL, h, WALL, wallColor, sideL, wallMaterial)
-		Kit.wall(m, base * CFrame.new(w / 2 - WALL / 2, 0, 0) * CFrame.Angles(0, math.rad(90), 0), d - 2 * WALL, h, WALL, wallColor, sideR, wallMaterial)
+		-- Walls face outward on -Z of their cframe (so barred windows get bars on the outside).
+		Kit.wall(m, base * CFrame.new(0, 0, -d / 2 + WALL / 2), w, h, WALL, wallColor, front, wallMaterial, locked)
+		Kit.wall(m, base * CFrame.new(0, 0, d / 2 - WALL / 2) * CFrame.Angles(0, math.pi, 0), w, h, WALL, wallColor, back, wallMaterial, locked)
+		Kit.wall(m, base * CFrame.new(-w / 2 + WALL / 2, 0, 0) * CFrame.Angles(0, math.rad(90), 0), d - 2 * WALL, h, WALL, wallColor, sideL, wallMaterial, locked)
+		Kit.wall(m, base * CFrame.new(w / 2 - WALL / 2, 0, 0) * CFrame.Angles(0, math.rad(-90), 0), d - 2 * WALL, h, WALL, wallColor, sideR, wallMaterial, locked)
 
 		-- Upper floor slab, with a hole over the stairs along the right wall.
 		if f < floors - 1 then
@@ -615,11 +659,11 @@ function Kit.building(parent: Instance, cframe: CFrame, opts: BuildingOptions): 
 		shuffle(surfaces)
 		for i = 1, lootPerFloor do
 			if i <= #surfaces then
-				Kit.addSpot(surfaces[i], opts.Tier)
+				Kit.addSpot(surfaces[i], lootTier)
 			else
 				local x = rng:NextNumber(-w / 2 + 3, w / 2 - 9)
 				local z = rng:NextNumber(-d / 2 + 3, d / 2 - 3)
-				Kit.addSpot((base * CFrame.new(x, 1.5, z)).Position, opts.Tier)
+				Kit.addSpot((base * CFrame.new(x, 1.5, z)).Position, lootTier)
 			end
 		end
 	end
@@ -642,7 +686,10 @@ function Kit.building(parent: Instance, cframe: CFrame, opts: BuildingOptions): 
 
 	-- A real front door on normal-sized doorways (wide warehouse/garage doors stay open).
 	if doorWidth <= 8 then
-		Kit.door(m, cframe * CFrame.new(-doorWidth / 2, 1, -d / 2 + WALL / 2), doorWidth, math.min(h - 1.5, 9))
+		local door = Kit.door(m, cframe * CFrame.new(-doorWidth / 2, 1, -d / 2 + WALL / 2), doorWidth, math.min(h - 1.5, 9))
+		if locked then
+			Kit.lockDoor(door)
+		end
 	end
 
 	-- Door step and a little awning over the door.

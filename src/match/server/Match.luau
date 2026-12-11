@@ -400,6 +400,8 @@ local function resetRound()
 		player:SetAttribute("OnCarrier", false)
 		player:SetAttribute("CarrierSlot", nil)
 		player:SetAttribute("Gliding", false)
+		player:SetAttribute("Lockpicks", 0) -- found ones only last one match
+		player:SetAttribute("LockpicksUsed", 0)
 		player:SetAttribute("Placement", nil)
 		player:SetAttribute("Kills", 0)
 		Combat.clearAttacker(player)

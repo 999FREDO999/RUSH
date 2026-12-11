@@ -148,6 +148,15 @@ Items.Defs = {
 		Color = Color3.fromRGB(110, 140, 90),
 	},
 
+	-- Very rare. Opens a locked house (see server/Doors.luau). Doesn't use a slot,
+	-- and is lost when the match ends (bought lockpicks are saved separately).
+	Lockpick = {
+		Kind = "Lockpick",
+		DisplayName = "Lockpick",
+		Size = Vector3.new(1.4, 0.4, 0.8),
+		Color = Color3.fromRGB(190, 165, 90),
+	},
+
 	Shells = {
 		Kind = "Ammo",
 		DisplayName = "Shells",
@@ -192,6 +201,11 @@ Items.LootCategories = {
 	{ Kind = "ShieldCell", Weight = 12 },
 	{ Kind = "Nothing", Weight = 6 },
 }
+
+-- Chance that a loot spot ALSO gets a lockpick (very rare), by the spot's tier.
+Items.LockpickChance = { low = 0.006, medium = 0.01, high = 0.015, vault = 0 } :: { [string]: number }
+-- The most found lockpicks you can carry in a match.
+Items.MaxFoundLockpicks = 3
 
 Items.WeaponWeights = {
 	{ Id = "Sparrow", Weight = 40 },

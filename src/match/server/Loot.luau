@@ -22,8 +22,9 @@ export type ItemData = {
 	Amount: number?, -- ammo in a pile
 }
 
-local TIER_SPAWN_CHANCE = { high = 0.95, medium = 0.8, low = 0.65 }
-local TIER_RARITY_BONUS = { high = 0.8, medium = 0.3, low = 0 }
+-- "vault" is the inside of a locked house: always loot, and much better rarity.
+local TIER_SPAWN_CHANCE = { vault = 1, high = 0.95, medium = 0.8, low = 0.65 }
+local TIER_RARITY_BONUS = { vault = 3, high = 0.8, medium = 0.3, low = 0 }
 local PICKUP_DISTANCE = 14
 
 local rng = Random.new()
@@ -301,6 +302,10 @@ function Loot.spawnFromSpots(spots: { { Position: Vector3, Tier: string } })
 				count += 1
 			end
 		end
+		if rng:NextNumber() < (Items.LockpickChance[spot.Tier] or 0) then
+			Loot.spawnItem("Lockpick", spot.Position + Vector3.new(rng:NextNumber(-1.5, 1.5), 0, rng:NextNumber(-1.5, 1.5)), {})
+			count += 1
+		end
 	end
 	print(`[RUSH] Spawned {count} loot items.`)
 end
@@ -337,6 +342,11 @@ function Loot.dropAll(player: Player, position: Vector3)
 		end
 		player:SetAttribute(key, 0)
 	end
+	-- Found lockpicks drop too (bought ones stay saved on your account).
+	for _ = 1, (player:GetAttribute("Lockpicks") :: number?) or 0 do
+		Loot.dropItem("Lockpick", scatter(), {})
+	end
+	player:SetAttribute("Lockpicks", 0)
 end
 
 ---------------------------------------------------------------------------
@@ -377,6 +387,18 @@ function pickUp(player: Player, part: BasePart)
 			part:SetAttribute("Amount", amount - added)
 			refreshLabel(part)
 		end
+		return
+	end
+
+	if def.Kind == "Lockpick" then
+		local have = (player:GetAttribute("Lockpicks") :: number?) or 0
+		if have >= Items.MaxFoundLockpicks then
+			toast(player, "You can't carry more lockpicks")
+			return
+		end
+		player:SetAttribute("Lockpicks", have + 1)
+		part:Destroy()
+		toast(player, `Found a lockpick! Use it on a locked door ({have + 1})`)
 		return
 	end
 

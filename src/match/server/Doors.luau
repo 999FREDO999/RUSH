@@ -1,17 +1,45 @@
 --!strict
 -- Front doors: walk up and press E (or tap the prompt) to open or close them.
 -- The doors themselves are built by Kit.door in Map/Kit.luau.
+--
+-- Locked doors (Kit.lockDoor) need a lockpick: hold E for 3 seconds to pick the lock.
+--   "Lockpicks"       player attribute: lockpicks found in this match (used first, lost at the end).
+--   "SavedLockpicks"  player attribute: lockpicks bought in the Store, saved on the account
+--                     (Shared.PlayerData, read when you join). At most MAX_SAVED_PER_MATCH a match.
+--   "LockpicksUsed"   player attribute: saved lockpicks used this match (reset by Match.luau).
 
+local Players = game:GetService("Players")
 local ProximityPromptService = game:GetService("ProximityPromptService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
+
+local Remotes = require(ReplicatedStorage.Shared.Remotes)
 
 local Doors = {}
 
 local SWING = TweenInfo.new(0.35, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+local MAX_SAVED_PER_MATCH = 3
 local started = false
+local busy: { [BasePart]: boolean } = {}
 
-local function toggle(door: BasePart, prompt: ProximityPrompt)
-	local open = door:GetAttribute("Open") ~= true
+-- The saved-data module comes from the lobby work. If it (or its lockpick functions)
+-- isn't there, bought lockpicks simply aren't available.
+local PlayerData: any = nil
+do
+	local module = ReplicatedStorage.Shared:FindFirstChild("PlayerData")
+	if module and module:IsA("ModuleScript") then
+		local ok, result = pcall(require, module)
+		if ok and type(result) == "table" then
+			PlayerData = result
+		end
+	end
+end
+
+local function toast(player: Player, text: string)
+	Remotes.get("Toast"):FireClient(player, text)
+end
+
+local function swing(door: BasePart, prompt: ProximityPrompt, open: boolean)
 	local target = door:GetAttribute(if open then "OpenCFrame" else "ClosedCFrame") :: CFrame?
 	if not target then
 		return
@@ -23,20 +51,95 @@ local function toggle(door: BasePart, prompt: ProximityPrompt)
 	TweenService:Create(door, SWING, { CFrame = target }):Play()
 end
 
+local function unlock(door: BasePart, prompt: ProximityPrompt)
+	door:SetAttribute("Locked", false)
+	local padlock = door:FindFirstChild("Padlock")
+	if padlock then
+		padlock:Destroy()
+	end
+	prompt.ObjectText = "Door"
+	prompt.HoldDuration = 0
+	swing(door, prompt, true)
+end
+
+-- Uses a found lockpick, or else a saved one. Returns true if the lock was picked.
+local function useLockpick(player: Player): boolean
+	local found = (player:GetAttribute("Lockpicks") :: number?) or 0
+	if found > 0 then
+		player:SetAttribute("Lockpicks", found - 1)
+		toast(player, "Lock picked! (used a found lockpick)")
+		return true
+	end
+	local saved = (player:GetAttribute("SavedLockpicks") :: number?) or 0
+	local used = (player:GetAttribute("LockpicksUsed") :: number?) or 0
+	if saved <= 0 then
+		toast(player, "Locked. You need a lockpick.")
+		return false
+	end
+	if used >= MAX_SAVED_PER_MATCH then
+		toast(player, `You've used {MAX_SAVED_PER_MATCH} of your own lockpicks this match. Find one to open more.`)
+		return false
+	end
+	if not (PlayerData and PlayerData.spendLockpickAsync) then
+		toast(player, "Your lockpicks can't be used right now.")
+		return false
+	end
+	local ok, spent = pcall(PlayerData.spendLockpickAsync, player.UserId)
+	if not (ok and spent == true) then
+		toast(player, "Couldn't use your lockpick right now. Try again.")
+		return false
+	end
+	player:SetAttribute("SavedLockpicks", math.max(0, saved - 1))
+	player:SetAttribute("LockpicksUsed", used + 1)
+	toast(player, `Lock picked! ({math.max(0, saved - 1)} lockpicks left)`)
+	return true
+end
+
+local function onTriggered(prompt: ProximityPrompt, player: Player)
+	if prompt.Name ~= "DoorPrompt" then
+		return
+	end
+	local door = prompt.Parent
+	if not (door and door:IsA("BasePart") and door.Name == "Door") or busy[door] then
+		return
+	end
+	if door:GetAttribute("Locked") == true then
+		if player:GetAttribute("Alive") ~= true then
+			toast(player, "You can pick locks during a match.")
+			return
+		end
+		busy[door] = true
+		if useLockpick(player) and door.Parent then
+			unlock(door, prompt)
+		end
+		busy[door] = nil
+		return
+	end
+	swing(door, prompt, door:GetAttribute("Open") ~= true)
+end
+
+local function loadSaved(player: Player)
+	if not (PlayerData and PlayerData.getLockpicksAsync) then
+		return
+	end
+	local ok, count = pcall(PlayerData.getLockpicksAsync, player.UserId)
+	if ok and type(count) == "number" and player.Parent then
+		player:SetAttribute("SavedLockpicks", count)
+	end
+end
+
 function Doors.init()
 	if started then
 		return
 	end
 	started = true
-	ProximityPromptService.PromptTriggered:Connect(function(prompt: ProximityPrompt, _player: Player)
-		if prompt.Name ~= "DoorPrompt" then
-			return
-		end
-		local door = prompt.Parent
-		if door and door:IsA("BasePart") and door.Name == "Door" then
-			toggle(door, prompt)
-		end
+	ProximityPromptService.PromptTriggered:Connect(onTriggered)
+	Players.PlayerAdded:Connect(function(player)
+		task.spawn(loadSaved, player)
 	end)
+	for _, player in Players:GetPlayers() do
+		task.spawn(loadSaved, player)
+	end
 end
 
 return Doors
