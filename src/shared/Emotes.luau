@@ -396,6 +396,31 @@ end
 
 -- Holds a still pose, blended in by weight (0 = normal, 1 = the full pose). Used to show
 -- off the melee in the Locker. An emote that's playing wins over it.
+-- Hanging from a glider's bar (lobby preview and matches): both arms up on the bar, flexing
+-- a little, the torso swaying and twisting, the head looking around and the legs kicking.
+-- Use it with Emotes.hold(character, Emotes.glidePose(os.clock()), weight, true) every frame
+-- (absolute, so Roblox's falling animation can't push the arms out). phase offsets the
+-- motion so several gliders don't move in step.
+function Emotes.glidePose(clock: number, phase: number?): Pose
+	local t = clock + (phase or 0)
+	local sway = math.sin(t * 2.5)
+	local swing = math.sin(t * 5)
+	return {
+		RightShoulder = Vector3.new(170 + 4 * sway, 0, -4 - 3 * sway),
+		LeftShoulder = Vector3.new(170 - 4 * sway, 0, 4 - 3 * sway),
+		RightElbow = Vector3.new(6 + 6 * math.max(0, sway), 0, 0),
+		LeftElbow = Vector3.new(6 + 6 * math.max(0, -sway), 0, 0),
+		RightWrist = Vector3.zero,
+		LeftWrist = Vector3.zero,
+		Waist = Vector3.new(6 + 5 * math.sin(t * 5 + 1), 10 * sway, 4 * math.sin(t * 1.7)),
+		Neck = Vector3.new(6 + 6 * math.sin(t * 0.8), -14 * math.sin(t * 0.6), 0),
+		RightHip = Vector3.new(10 + 28 * swing, 0, 0),
+		LeftHip = Vector3.new(10 - 28 * swing, 0, 0),
+		RightKnee = Vector3.new(-30 - 25 * math.max(0, -swing), 0, 0),
+		LeftKnee = Vector3.new(-30 - 25 * math.max(0, swing), 0, 0),
+	}
+end
+
 -- absolute: set the joints to exactly the pose instead of adding it to the animation.
 function Emotes.hold(character: Model, pose: Pose, weight: number, absolute: boolean?)
 	if weight <= 0.001 then

@@ -2261,31 +2261,9 @@ local MELEE_POSE = {
 	LeftWrist = Vector3.new(-35, 0, 0),
 	Neck = Vector3.new(-9, 0, 0),
 }
--- Hanging from a glider's bar: both arms straight up and steady on the bar, legs kicking
--- (the hips and knees are moved every frame in kickLegs). Set exactly, so Roblox's own
--- falling animation (arms out to the sides) can't fight it.
-local GLIDE_POSE = {
-	RightShoulder = Vector3.new(172, 0, -4),
-	LeftShoulder = Vector3.new(172, 0, 4),
-	RightElbow = Vector3.new(4, 0, 0),
-	LeftElbow = Vector3.new(4, 0, 0),
-	RightWrist = Vector3.new(0, 0, 0),
-	LeftWrist = Vector3.new(0, 0, 0),
-	Waist = Vector3.new(0, 0, 0),
-	RightHip = Vector3.new(0, 0, 0),
-	LeftHip = Vector3.new(0, 0, 0),
-	RightKnee = Vector3.new(0, 0, 0),
-	LeftKnee = Vector3.new(0, 0, 0),
-	Neck = Vector3.new(6, 0, 0),
-}
-local function kickLegs(clock: number)
-	local swing = math.sin(clock * 5)
-	GLIDE_POSE.RightHip = Vector3.new(10 + 28 * swing, 0, 0)
-	GLIDE_POSE.LeftHip = Vector3.new(10 - 28 * swing, 0, 0)
-	GLIDE_POSE.RightKnee = Vector3.new(-30 - 25 * math.max(0, -swing), 0, 0)
-	GLIDE_POSE.LeftKnee = Vector3.new(-30 - 25 * math.max(0, swing), 0, 0)
-end
-local GLIDE_LIFT = 3.2 -- how high your character floats while showing a glider
+-- Hanging from a glider's bar: the pose lives in Shared.Emotes (Emotes.glidePose), shared
+-- with the match so both look the same.
+local GLIDE_LIFT = 1.6 -- how high your character floats while showing a glider
 local wasShowingMelee = false
 -- While showing off, the Breaker leaves the hand's weld and is held up level in front of
 -- the chest (blended smoothly), so its whole length faces the camera.
@@ -2513,8 +2491,7 @@ RunService.RenderStepped:Connect(function()
 	end
 	if character then
 		if gliderBlend > meleeBlend then
-			kickLegs(os.clock())
-			Emotes.hold(character, GLIDE_POSE, gliderBlend, true)
+			Emotes.hold(character, Emotes.glidePose(os.clock()), gliderBlend, true)
 		else
 			Emotes.hold(character, MELEE_POSE, meleeBlend)
 		end
@@ -2557,11 +2534,11 @@ RunService.RenderStepped:Connect(function()
 		closeTarget = closeTarget:Lerp(meleeTarget, meleeBlend)
 		closeEye = closeEye:Lerp(meleeEye, meleeBlend)
 		-- Glider: further back and higher, so the whole wing fits.
-		local gliderDistance = 19
+		local gliderDistance = 23
 		local gliderShift = (0.5 - (left + right) / 2) * 2 * gliderDistance * tanHalf * aspect
 		-- (Looking slightly up, under the wing, with you floating in the air.)
-		closeTarget = closeTarget:Lerp(you + Vector3.new(-gliderShift, 7.6, 0), gliderBlend)
-		closeEye = closeEye:Lerp(you + Vector3.new(-gliderShift, 5.6, -gliderDistance), gliderBlend)
+		closeTarget = closeTarget:Lerp(you + Vector3.new(-gliderShift, 9, 0), gliderBlend)
+		closeEye = closeEye:Lerp(you + Vector3.new(-gliderShift, 7, -gliderDistance), gliderBlend)
 
 		local blend = if roomShown then 1 else lockerBlend
 		camera.CFrame = CFrame.lookAt(eye:Lerp(closeEye, blend), target:Lerp(closeTarget, blend))
