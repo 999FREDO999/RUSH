@@ -122,6 +122,13 @@ local function stormLoop(myRun: number, startingPlayers: number, getAliveCount: 
 		state.PhaseEnd = state.PhaseStart + waitTime
 		state.ToRadius = toRadius
 		state.ToCenter = pickNextCenter(state.FromCenter, state.FromRadius, toRadius)
+		-- Up to stage 4 a player on foot can always outrun the storm's edge (FREDO): stretch
+		-- the shrink if the edge would move faster than MatchConfig.StormMaxEdgeSpeed.
+		if index <= MatchConfig.StormOutrunStages then
+			local shift = Vector3.new(state.ToCenter.X - state.FromCenter.X, 0, state.ToCenter.Z - state.FromCenter.Z).Magnitude
+			local edgeTravel = (state.FromRadius - toRadius) + shift
+			shrinkTime = math.max(shrinkTime, edgeTravel / MatchConfig.StormMaxEdgeSpeed)
+		end
 		state.Damage = stage.Damage
 		state.SpedUp = spedUp
 		StormMath.write(matchState, state)

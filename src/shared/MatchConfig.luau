@@ -48,9 +48,14 @@ MatchConfig.KillCreditSeconds = 10
 ---------------------------------------------------------------------------
 
 -- Makes the whole storm run faster. 1 = normal (21 minutes to fully closed).
--- In Studio it runs 4x faster (about 5 minutes) so you can test a full match quickly.
+-- In Studio it runs 2x faster (about 11 minutes) so you can test a full match sooner.
 -- Set the Studio value to 1 to test real timing.
-MatchConfig.StormSpeed = if IS_STUDIO then 4 else 1
+MatchConfig.StormSpeed = if IS_STUDIO then 2 else 1
+
+-- For the first StormOutrunStages stages the storm's edge never moves faster than this
+-- (studs per second; you run at 16), so you can always outrun it early on.
+MatchConfig.StormMaxEdgeSpeed = 11
+MatchConfig.StormOutrunStages = 4
 
 -- Wait/Shrink are in seconds. Size is the circle's radius as a fraction of the map radius.
 -- Damage is health lost per second outside the circle. It ramps up every stage, and while a
