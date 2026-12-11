@@ -575,6 +575,10 @@ function MapBuilder.build(): { LootSpot }
 		print(`[RUSH] Using {templates} tree models from ServerStorage.TreeModels.`)
 	end
 
+	local houses = Kit.loadHouseTemplates(game:GetService("ServerStorage"):FindFirstChild("HouseModels"))
+	if houses > 0 then
+		print(`[RUSH] Using {houses} house models from ServerStorage.HouseModels.`)
+	end
 	local cars = Kit.loadCarTemplates(game:GetService("ServerStorage"):FindFirstChild("CarModels"))
 	if cars > 0 then
 		print(`[RUSH] Using {cars} car models from ServerStorage.CarModels.`)

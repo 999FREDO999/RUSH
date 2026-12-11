@@ -125,6 +125,7 @@ tables, beds and shelves rather than on the floor.
 | What | Where | What happens |
 |---|---|---|
 | Trees | ServerStorage > TreeModels | Replace the built-in trees. Name with "pine", "oak" or "birch" to replace that kind. |
+| Houses | ServerStorage > HouseModels | Replace the built-in homes (random one per home plot), turned and sized to the plot. Loot on their floors, glass windows break, door parts walk-through. Shops/warehouses stay built-in. |
 | Cars | ServerStorage > CarModels | Replace the built-in parked cars (turned, sized, set on the ground). Scenery only. |
 | Gun looks | ServerStorage > GunModels | Name exactly Sparrow, Ranger, Thumper or Breaker. Look only. |
 | Houses, props, anything | Workspace > MyBuilds | Kept in every match. Generated trees/buildings keep clear and they show on the map. A Part named `LootSpot` inside = a loot spot (optional text attribute Tier: low/medium/high/vault). |

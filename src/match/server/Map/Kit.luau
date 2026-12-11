@@ -695,6 +695,88 @@ local function zoneBlocked(zone: Rect): boolean
 	return false
 end
 
+-- Your own houses (FREDO): free house models in ServerStorage > HouseModels replace the
+-- built-in homes (a random one on each home plot). Each is turned so its long side matches
+-- the plot, sized to fill it, and set on the ground. Loot appears on its floors, glass
+-- windows break like ours, door parts can be walked through, and scripts are removed.
+local houseTemplates: { { Model: Model, Offset: CFrame, Size: Vector3 } } = {}
+
+function Kit.loadHouseTemplates(folder: Instance?): number
+	table.clear(houseTemplates)
+	local children: { Instance } = if folder then folder:GetChildren() else {}
+	for _, child in children do
+		if child:IsA("Model") then
+			local copy = child:Clone()
+			for _, d in copy:GetDescendants() do
+				if d:IsA("LuaSourceContainer") then
+					d:Destroy()
+				elseif d:IsA("BasePart") then
+					d.Anchored = true
+					local name = string.lower(d.Name)
+					if d.Material == Enum.Material.Glass or string.find(name, "window", 1, true) or string.find(name, "glass", 1, true) then
+						if d.Transparency > 0.05 or d.Material == Enum.Material.Glass then
+							d:SetAttribute("Breakable", "Glass")
+							d.CastShadow = false
+						end
+					elseif string.find(name, "door", 1, true) and not string.find(name, "frame", 1, true) then
+						d.CanCollide = false -- never locked out of a house
+					end
+				end
+			end
+			local box, size = copy:GetBoundingBox()
+			local bottom = CFrame.new(box.Position - Vector3.new(0, size.Y / 2, 0))
+			table.insert(houseTemplates, { Model = copy, Offset = bottom:ToObjectSpace(copy:GetPivot()), Size = size })
+		end
+	end
+	return #houseTemplates
+end
+
+-- Loot spots on a custom house's floors: flat, walkable parts inside it (not the roof).
+local function customHouseLoot(m: Model, count: number, tier: string?)
+	local box, size = m:GetBoundingBox()
+	local top = box.Position.Y + size.Y / 2
+	local floors: { BasePart } = {}
+	for _, d in m:GetDescendants() do
+		if d:IsA("BasePart") and d.CanCollide and d.Transparency < 0.5 then
+			local up = math.abs(d.CFrame.UpVector.Y)
+			if up > 0.98 and d.Size.Y <= 2.5 and d.Size.X >= 5 and d.Size.Z >= 5 and (d.Position.Y + d.Size.Y / 2) < top - 4 then
+				table.insert(floors, d)
+			end
+		end
+	end
+	if #floors == 0 then
+		return
+	end
+	for i = 1, count do
+		local floor = floors[(i - 1) % #floors + 1]
+		local local0 = Vector3.new(rng:NextNumber(-0.35, 0.35) * floor.Size.X, floor.Size.Y / 2 + 0.6, rng:NextNumber(-0.35, 0.35) * floor.Size.Z)
+		Kit.addSpot(floor.CFrame:PointToWorldSpace(local0), tier or "medium")
+	end
+end
+
+local function placeCustomHouse(m: Model, cframe: CFrame, w: number, d: number, opts: BuildingOptions): Model
+	local template = houseTemplates[rng:NextInteger(1, #houseTemplates)]
+	local house = template.Model:Clone()
+	local size = template.Size
+	local turn = CFrame.new()
+	if (size.X > size.Z) ~= (w > d) then
+		turn = CFrame.Angles(0, math.rad(90), 0)
+		size = Vector3.new(size.Z, size.Y, size.X)
+	end
+	local scale = math.clamp(math.min(w / size.X, d / size.Z), 0.5, 3)
+	house:ScaleTo(house:GetScale() * scale)
+	local offset = CFrame.new(template.Offset.Position * scale) * template.Offset.Rotation
+	house:PivotTo(cframe * turn * offset)
+	house.Name = "CustomHouse"
+	house.Parent = m
+	m.Name = "Building"
+	local height = size.Y * scale
+	Kit.addFootprint(cframe, Vector3.new(size.X * scale, height, size.Z * scale))
+	table.insert(Kit.interiors, { CFrame = cframe * CFrame.new(0, height / 2, 0), Size = Vector3.new(size.X * scale - 0.4, height, size.Z * scale - 0.4) })
+	customHouseLoot(house, math.ceil((opts.Loot or 2) * 1.4) * math.max(1, opts.Floors or 1), opts.Tier)
+	return m
+end
+
 -- How much bigger homes are than the sizes in the map code.
 Kit.HomeScale = 1.3
 
@@ -742,6 +824,9 @@ function Kit.building(parent: Instance, cframe: CFrame, opts: BuildingOptions): 
 		end
 		table.insert(Kit.buildingRects, rect)
 		table.insert(Kit.doorZones, doorZone(cframe, d, dw))
+	end
+	if isHomeSize and #houseTemplates > 0 then
+		return placeCustomHouse(m, cframe, w, d, opts)
 	end
 	local floors = opts.Floors or 1
 	local wallColor = opts.Color or Kit.pick(C.Walls)

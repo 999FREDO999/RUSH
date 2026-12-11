@@ -39,6 +39,10 @@
       "CarModels": {
         "$className": "Folder",
         "$ignoreUnknownInstances": true
+      },
+      "HouseModels": {
+        "$className": "Folder",
+        "$ignoreUnknownInstances": true
       }
     },
     "Workspace": {

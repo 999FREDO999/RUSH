@@ -69,6 +69,9 @@ local function show()
 		Kit.doorZones = {}
 		table.clear(Kit.toSettle)
 		Kit.loadTreeTemplates(ServerStorage:FindFirstChild("TreeModels"))
+		if Kit.loadHouseTemplates then
+			Kit.loadHouseTemplates(ServerStorage:FindFirstChild("HouseModels"))
+		end
 		if Kit.loadCarTemplates then
 			Kit.loadCarTemplates(ServerStorage:FindFirstChild("CarModels"))
 		end
