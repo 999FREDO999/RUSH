@@ -660,15 +660,16 @@ local function roundLoop()
 			end
 			updateAliveCount()
 
+			-- Bots (Studio testing) are already on the island when the airship sets off.
+			Bots.spawn(lootSpots, function()
+				updateAliveCount()
+				checkForWinner()
+			end)
 			runDrop(participants)
 
 			if getState() == "Drop" then
 				setState("Live")
 				Storm.start(startingPlayers, aliveCount)
-				Bots.spawn(lootSpots, function()
-					updateAliveCount()
-					checkForWinner()
-				end)
 				checkForWinner()
 			end
 

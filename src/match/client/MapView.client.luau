@@ -14,6 +14,7 @@ local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 
 local MapLayout = require(ReplicatedStorage.Shared.MapLayout)
+local Settings = require(script.Parent.Settings)
 local StormMath = require(ReplicatedStorage.Shared.StormMath)
 
 local player = Players.LocalPlayer
@@ -325,7 +326,7 @@ UserInputService.InputBegan:Connect(function(input, processed)
 	if processed then
 		return -- typing in chat, for example
 	end
-	if input.KeyCode == Enum.KeyCode.M then
+	if input.KeyCode == Settings.key("Map") then
 		toggleFull()
 	end
 end)

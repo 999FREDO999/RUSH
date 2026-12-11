@@ -1,8 +1,8 @@
 --!strict
 -- Bots: simple computer players so you can test a real fight on your own in Studio.
 --
--- When the match goes Live, MatchConfig.Bots bots appear around the island, away from
--- every player. Each one carries a random gun and:
+-- When the airship takes off, MatchConfig.Bots bots appear around the island (as if they
+-- had already landed), spread out across the island. Each one carries a random gun and:
 --   * wanders between houses, and heads inside the safe circle when the storm closes
 --   * spots players (and other bots) it can see, waits a moment, then strafes and shoots
 --   * misses more than a person would and hits softer (MatchConfig.BotAccuracy / BotDamage)
@@ -69,9 +69,11 @@ local function matchState(): Instance?
 	return ReplicatedStorage:FindFirstChild("MatchState")
 end
 
+-- Bots act during the drop and the match itself.
 local function isLive(): boolean
 	local state = matchState()
-	return state ~= nil and state:GetAttribute("State") == "Live"
+	local name = state and state:GetAttribute("State")
+	return name == "Drop" or name == "Live"
 end
 
 -- How many bots are still standing.
@@ -112,7 +114,8 @@ end
 local function enemiesOf(me: Bot): { Target }
 	local list = {}
 	for _, player in Players:GetPlayers() do
-		if player:GetAttribute("Alive") == true and player:GetAttribute("OnCarrier") ~= true then
+		-- Only players who have landed (not still on the airship or gliding down).
+		if player:GetAttribute("Alive") == true and player:GetAttribute("OnCarrier") ~= true and player:GetAttribute("Gliding") ~= true then
 			local t = targetFrom(player.Character)
 			if t then
 				table.insert(list, t)
@@ -210,7 +213,7 @@ local function shoot(me: Bot, target: Target)
 	end
 
 	local handle = me.Tool:FindFirstChild("Handle") :: BasePart?
-	tracerRemote:FireAllClients(if handle then handle.Position else origin, hitPoints)
+	tracerRemote:FireAllClients(if handle then handle.Position else origin, hitPoints, me.GunId)
 	for humanoid, amount in damageByHumanoid do
 		Combat.botDamage(humanoid, math.floor(amount + 0.5), me.Name, def.DisplayName)
 	end
@@ -240,7 +243,8 @@ local function pickWaypoint(me: Bot): Vector3
 	local here = me.Root.Position
 	for _ = 1, 20 do
 		local spot = spots[rng:NextInteger(1, math.max(#spots, 1))]
-		if spot then
+		-- Not inside locked houses (bots can't pick locks).
+		if spot and spot.Tier ~= "vault" then
 			local p = spot.Position
 			local flat = Vector3.new(p.X - here.X, 0, p.Z - here.Z).Magnitude
 			local safe = center == nil or not StormMath.isOutside(p, center, radius * 0.85)
@@ -466,7 +470,8 @@ local function spawnPoint(): Vector3?
 	local center, radius = stormCircle()
 	for _ = 1, 60 do
 		local spot = spots[rng:NextInteger(1, math.max(#spots, 1))]
-		if spot then
+		-- Not inside locked houses (bots can't pick locks).
+		if spot and spot.Tier ~= "vault" then
 			local p = spot.Position
 			local ok = center == nil or not StormMath.isOutside(p, center, radius * 0.9)
 			if ok then
@@ -570,11 +575,14 @@ function Bots.spawn(lootSpots: { { Position: Vector3, Tier: string } }, changed:
 	newFolder.Name = "Bots"
 	newFolder.Parent = workspace
 	folder = newFolder
-	for i = 1, MatchConfig.Bots do
-		spawnBot(i, myRun)
-	end
-	print(`[RUSH] Spawned {#bots} bots.`)
-	onChanged()
+	-- Making a body takes a moment, so do it alongside the drop instead of holding it up.
+	task.spawn(function()
+		for i = 1, MatchConfig.Bots do
+			spawnBot(i, myRun)
+		end
+		print(`[RUSH] Spawned {#bots} bots.`)
+		onChanged()
+	end)
 end
 
 -- Removes every bot (called when a round resets).

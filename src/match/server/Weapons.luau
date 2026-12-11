@@ -167,6 +167,10 @@ local function fireGun(player: Player, character: Model, head: BasePart, tool: T
 	for _ = 1, def.Pellets do
 		-- Crouching steadies your aim.
 		local spread = if character:GetAttribute("Crouching") then def.Spread * 0.65 else def.Spread
+		-- Aiming down sights tightens it a lot (see client/ShoulderCam).
+		if character:GetAttribute("Aiming") then
+			spread *= 0.4
+		end
 		local pelletDir = applySpread(direction, spread)
 		local result = Breakables.raycast(origin, pelletDir * def.Range, params)
 		local reach = if result then (result.Position - origin).Magnitude else def.Range
@@ -208,7 +212,7 @@ local function fireGun(player: Player, character: Model, head: BasePart, tool: T
 	end
 
 	local handle = tool:FindFirstChild("Handle") :: BasePart?
-	tracerRemote:FireAllClients(if handle then handle.Position else origin, hitPoints)
+	tracerRemote:FireAllClients(if handle then handle.Position else origin, hitPoints, tool:GetAttribute("ItemId"))
 	KillCam.recordShot(player, if handle then handle.Position else origin, hitPoints)
 
 	local total, eliminated = 0, false
@@ -397,6 +401,21 @@ function Weapons.init()
 	require(script.Parent.Crouch).init()
 	Lean.init()
 	KillCam.init()
+	-- Saved camera/key settings (client/Settings.luau).
+	require(script.Parent.PlayerSettings).init()
+	-- Aiming down sights (client/ShoulderCam): only counts while holding a gun.
+	local aimRemote = Instance.new("RemoteEvent")
+	aimRemote.Name = "RushAim"
+	aimRemote.Parent = ReplicatedStorage:WaitForChild("Remotes")
+	aimRemote.OnServerEvent:Connect(function(player, value)
+		local character = player.Character
+		if not character then
+			return
+		end
+		local tool = character:FindFirstChildOfClass("Tool")
+		local aiming = value == true and tool ~= nil and tool:GetAttribute("Kind") == "Gun"
+		character:SetAttribute("Aiming", if aiming then true else nil)
+	end)
 	fireRemote.OnServerEvent:Connect(onFire)
 	reloadRemote.OnServerEvent:Connect(function(player)
 		local character = player.Character

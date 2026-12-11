@@ -1,6 +1,6 @@
 --!strict
--- Shoulder peeking (see server/Lean.luau): hold Q to lean left, E to lean right while a gun
--- is out. E still picks things up when a "Pick up" / "Open" prompt is showing.
+-- Shoulder peeking (see server/Lean.luau): hold Z to lean left, X to lean right while a gun
+-- is out (change the keys in SETTINGS). On a controller: hold D-pad left / D-pad up.
 -- Draws everyone's lean (upper body tipped sideways) and moves your camera round the corner.
 
 if workspace:GetAttribute("RushPlace") == "Hub" then
@@ -13,6 +13,8 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 
+local Settings = require(script.Parent.Settings)
+
 local player = Players.LocalPlayer
 local remote = ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("RushLean") :: RemoteEvent
 
@@ -20,6 +22,7 @@ local ANGLE = math.rad(22) -- how far the upper body tips
 local CAMERA_SHIFT = 1.6
 local CAMERA_ROLL = math.rad(7)
 
+-- (E used to be peek right; it clashed with picking things up. Kept for the key check below.)
 local promptsShown = 0
 ProximityPromptService.PromptShown:Connect(function()
 	promptsShown += 1
@@ -27,6 +30,13 @@ end)
 ProximityPromptService.PromptHidden:Connect(function()
 	promptsShown = math.max(0, promptsShown - 1)
 end)
+
+local function isLeft(key: Enum.KeyCode): boolean
+	return key == Settings.key("LeanLeft") or key == Enum.KeyCode.DPadLeft
+end
+local function isRight(key: Enum.KeyCode): boolean
+	return key == Settings.key("LeanRight") or key == Enum.KeyCode.DPadUp
+end
 
 local held = { Left = false, Right = false }
 local wanted = 0
@@ -52,19 +62,19 @@ UserInputService.InputBegan:Connect(function(input, processed)
 	if processed then
 		return
 	end
-	if input.KeyCode == Enum.KeyCode.Q then
+	if isLeft(input.KeyCode) then
 		held.Left = true
 		update()
-	elseif input.KeyCode == Enum.KeyCode.E and promptsShown == 0 then
+	elseif isRight(input.KeyCode) and not (input.KeyCode == Enum.KeyCode.E and promptsShown > 0) then
 		held.Right = true
 		update()
 	end
 end)
 UserInputService.InputEnded:Connect(function(input)
-	if input.KeyCode == Enum.KeyCode.Q then
+	if isLeft(input.KeyCode) then
 		held.Left = false
 		update()
-	elseif input.KeyCode == Enum.KeyCode.E then
+	elseif isRight(input.KeyCode) then
 		held.Right = false
 		update()
 	end

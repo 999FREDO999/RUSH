@@ -3,10 +3,12 @@
 -- and draws bullet lines (tracers).
 --
 -- Controls:
---   PC:     click to fire (hold for the Ranger Rifle), R to reload, 1-8 to switch items.
+--   PC:     click to fire (hold for the Ranger Rifle), R to reload (or your key from SETTINGS),
+--           1-8 or the mouse wheel to switch items. Right click aims (ShoulderCam.client).
 --           Nothing selected (press the selected number again): click to punch.
---   Phone:  tap the screen to fire, the Reload button to reload, tap the hotbar to switch.
---   Pad:    right trigger to fire, X to reload.
+--   Phone:  the FIRE button (or tap the screen) fires at the crosshair, AIM to aim, Reload.
+--   Pad:    right trigger to fire, left trigger to aim, X to reload.
+-- With a gun out, shots always go to the crosshair in the middle of the screen.
 
 local ContextActionService = game:GetService("ContextActionService")
 local Debris = game:GetService("Debris")
@@ -19,6 +21,8 @@ local UserInputService = game:GetService("UserInputService")
 local Items = require(ReplicatedStorage.Shared.Items)
 local Gunsmith = require(ReplicatedStorage.Shared.Gunsmith)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
+local Sounds = require(ReplicatedStorage.Shared.Sounds)
+local Settings = require(script.Parent.Settings)
 
 local WeaponInput = {}
 
@@ -38,10 +42,17 @@ local tracerFolder = Instance.new("Folder")
 tracerFolder.Name = "Tracers (local)"
 tracerFolder.Parent = workspace
 
--- Where the player is aiming: the point under the mouse or finger.
+-- Where the player is aiming: the crosshair in the middle of the screen while a gun is out
+-- (or on a phone or controller), otherwise the point under the mouse.
 local function aimPoint(): Vector3
 	local camera = workspace.CurrentCamera
-	local ray = camera:ScreenPointToRay(mouse.X, mouse.Y)
+	local tool = player.Character and player.Character:FindFirstChildOfClass("Tool")
+	local centred = (tool ~= nil and tool:GetAttribute("Kind") == "Gun")
+		or UserInputService.MouseBehavior == Enum.MouseBehavior.LockCenter
+		or not UserInputService.MouseEnabled
+	local ray = if centred
+		then camera:ViewportPointToRay(camera.ViewportSize.X / 2, camera.ViewportSize.Y / 2)
+		else camera:ScreenPointToRay(mouse.X, mouse.Y)
 	local params = RaycastParams.new()
 	params.FilterType = Enum.RaycastFilterType.Exclude
 	local ignore: { Instance } = { tracerFolder }
@@ -252,9 +263,23 @@ local function onToolEquipped(tool: Tool)
 	holding = false
 	local kind = tool:GetAttribute("Kind")
 	if kind == "Gun" then
-		ContextActionService:BindAction("RushReload", onReloadAction, true, Enum.KeyCode.R, Enum.KeyCode.ButtonX)
+		ContextActionService:BindAction("RushReload", onReloadAction, true, Settings.key("Reload"), Enum.KeyCode.ButtonX)
 		ContextActionService:SetTitle("RushReload", "Reload")
 		ContextActionService:SetPosition("RushReload", UDim2.new(1, -170, 1, -150))
+		-- A big FIRE button on phones and tablets (it shoots at the crosshair).
+		if UserInputService.TouchEnabled then
+			ContextActionService:BindAction("RushFire", function(_name, state, _input)
+				if state == Enum.UserInputState.Begin then
+					holding = true
+					tryFire(true)
+				elseif state == Enum.UserInputState.End or state == Enum.UserInputState.Cancel then
+					holding = false
+				end
+				return Enum.ContextActionResult.Sink
+			end, true)
+			ContextActionService:SetTitle("RushFire", "FIRE")
+			ContextActionService:SetPosition("RushFire", UDim2.new(1, -110, 1, -250))
+		end
 	end
 	if kind == "Gun" or kind == "Melee" then
 		UserInputService.MouseIcon = "rbxasset://SystemCursors/Cross"
@@ -278,6 +303,7 @@ local function onToolUnequipped(tool: Tool)
 		end
 		table.clear(toolConnections)
 		ContextActionService:UnbindAction("RushReload")
+		ContextActionService:UnbindAction("RushFire")
 		UserInputService.MouseIcon = ""
 	end
 end
@@ -329,6 +355,78 @@ local function drawTracer(from: Vector3, to: Vector3)
 	spark.Parent = tracerFolder
 	TweenService:Create(spark, TweenInfo.new(0.2), { Transparency = 1, Size = Vector3.new(1.4, 1.4, 1.4) }):Play()
 	Debris:AddItem(spark, 0.25)
+end
+
+-- Gunshot sound at the gun's position: heard by everyone nearby, fading with distance.
+local soundTemplates = ReplicatedStorage:FindFirstChild("GunSounds")
+local function playAt(position: Vector3, id: string, volume: number, pitch: number, range: number, template: Instance?)
+	local holder = Instance.new("Part")
+	holder.Anchored = true
+	holder.CanCollide = false
+	holder.CanQuery = false
+	holder.CanTouch = false
+	holder.Transparency = 1
+	holder.Size = Vector3.new(0.2, 0.2, 0.2)
+	holder.CFrame = CFrame.new(position)
+	local sound: Sound
+	if template and template:IsA("Sound") then
+		sound = template:Clone()
+	else
+		sound = Instance.new("Sound")
+		sound.SoundId = id
+		sound.Volume = volume
+		sound.PlaybackSpeed = pitch * (0.95 + math.random() * 0.1)
+	end
+	sound.RollOffMode = Enum.RollOffMode.InverseTapered
+	sound.RollOffMinDistance = 12
+	sound.RollOffMaxDistance = range
+	sound.Parent = holder
+	holder.Parent = tracerFolder
+	sound:Play()
+	Debris:AddItem(holder, 4)
+end
+
+local function playGunSound(from: Vector3, weaponId: string)
+	local template = soundTemplates and soundTemplates:FindFirstChild(weaponId)
+	local entry = Sounds.Guns[weaponId]
+	if not template and (not entry or entry.Id == 0) then
+		return
+	end
+	playAt(from, if entry then Sounds.asset(entry.Id) else "", if entry then entry.Volume else 0.8, if entry then entry.Pitch else 1, 700, template)
+end
+
+-- Plays the reload sound when your gun starts reloading.
+local function reloadSoundWatch()
+	local watched: { [Instance]: boolean } = setmetatable({}, { __mode = "k" }) :: any
+	local function watchTool(tool: Instance)
+		if watched[tool] or not tool:IsA("Tool") or tool:GetAttribute("Kind") ~= "Gun" then
+			return
+		end
+		watched[tool] = true
+		tool:GetAttributeChangedSignal("Reloading"):Connect(function()
+			local template = soundTemplates and soundTemplates:FindFirstChild("Reload")
+			if tool:GetAttribute("Reloading") and (template or Sounds.Reload.Id ~= 0) then
+				local handle = tool:FindFirstChild("Handle") :: BasePart?
+				if handle then
+					playAt(handle.Position, Sounds.asset(Sounds.Reload.Id), Sounds.Reload.Volume, Sounds.Reload.Pitch, 60, template)
+				end
+			end
+		end)
+	end
+	local function watchContainer(container: Instance)
+		for _, child in container:GetChildren() do
+			watchTool(child)
+		end
+		container.ChildAdded:Connect(watchTool)
+	end
+	player.CharacterAdded:Connect(function(character)
+		watchContainer(character)
+		watchContainer(player:WaitForChild("Backpack"))
+	end)
+	if player.Character then
+		watchContainer(player.Character)
+		watchContainer(player:WaitForChild("Backpack"))
+	end
 end
 
 -- A small reminder above the hotbar of what clicking does right now.
@@ -416,11 +514,16 @@ function WeaponInput.start()
 		ContextActionService:SetPosition("RushPunch", UDim2.new(1, -95, 1, -150))
 	end
 
-	tracerRemote.OnClientEvent:Connect(function(from: Vector3, hits: { Vector3 })
+	tracerRemote.OnClientEvent:Connect(function(from: Vector3, hits: { Vector3 }, weaponId: string?)
 		for _, hit in hits do
 			drawTracer(from, hit)
 		end
+		if weaponId then
+			playGunSound(from, weaponId)
+		end
 	end)
+	-- Your own reload.
+	reloadSoundWatch()
 end
 
 return WeaponInput
