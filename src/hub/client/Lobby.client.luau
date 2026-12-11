@@ -392,7 +392,11 @@ local previewCamo: { Category: string, Id: string }? = nil
 local function showOff(category: string)
 	if category == "Backpack" then
 		targetYaw = math.pi -- turn round to show the back
-	elseif category == "Breaker" or category == "GunSkin" then
+	elseif category == "Breaker" then
+		-- Picking a melee camo keeps your character facing where it is (it's showing the
+		-- Breaker off in both hands).
+		heldSlot = category
+	elseif category == "GunSkin" then
 		targetYaw = -0.75 -- three-quarter view of the right hand
 		heldSlot = category
 	elseif category == "Outfit" then
