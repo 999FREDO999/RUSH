@@ -120,8 +120,8 @@ create("Frame", {
 })
 
 text({
-	Position = UDim2.fromOffset(28, 10),
-	Size = UDim2.fromOffset(160, 40),
+	Position = UDim2.fromOffset(24, 10),
+	Size = UDim2.fromOffset(110, 40),
 	Font = FONT_HEAVY,
 	TextColor3 = YELLOW,
 	TextXAlignment = Enum.TextXAlignment.Left,
@@ -130,15 +130,15 @@ text({
 })
 
 local tabBar = create("Frame", {
-	AnchorPoint = Vector2.new(0.5, 0),
-	Position = UDim2.new(0.5, 0, 0, 10),
-	Size = UDim2.fromOffset(320, 40),
+	-- Top left, next to the game name, well above your character's head.
+	Position = UDim2.fromOffset(150, 12),
+	Size = UDim2.fromOffset(320, 36),
 	BackgroundTransparency = 1,
 	Parent = gui,
 }, {
 	create("UIListLayout", {
 		FillDirection = Enum.FillDirection.Horizontal,
-		HorizontalAlignment = Enum.HorizontalAlignment.Center,
+		HorizontalAlignment = Enum.HorizontalAlignment.Left,
 		Padding = UDim.new(0, 12),
 	}),
 })
@@ -171,7 +171,7 @@ end
 
 for _, name in { "HOME", "LOCKER" } do
 	local button = create("TextButton", {
-		Size = UDim2.fromOffset(140, 36),
+		Size = UDim2.fromOffset(120, 36),
 		BackgroundColor3 = PANEL,
 		BackgroundTransparency = 0.25,
 		Font = FONT_HEAVY,
@@ -192,7 +192,10 @@ end
 
 local playPage = makePage("HOME")
 
+-- Sits just above the queue panel, low on the screen and clear of the player list.
 local modeCard = create("Frame", {
+	AnchorPoint = Vector2.new(0, 1),
+	Position = UDim2.new(0, 0, 1, -250),
 	Size = UDim2.new(1, 0, 0, 110),
 	BackgroundColor3 = PANEL,
 	BackgroundTransparency = 0.3,
@@ -408,8 +411,9 @@ RunService.RenderStepped:Connect(function()
 	if stage then
 		local t = os.clock()
 		camera.CameraType = Enum.CameraType.Scriptable
-		local target = stage + Vector3.new(-2.6, 3.4, 0)
-		local eye = stage + Vector3.new(-2.6 + math.sin(t * 0.25) * 0.8, 4.2 + math.sin(t * 0.4) * 0.25, -14)
+		-- Aimed a little above the head, so your character sits lower and the menu text stays clear.
+		local target = stage + Vector3.new(-3.2, 4.8, 0)
+		local eye = stage + Vector3.new(-3.2 + math.sin(t * 0.25) * 0.8, 5.2 + math.sin(t * 0.4) * 0.25, -17)
 		camera.CFrame = CFrame.lookAt(eye, target)
 		camera.FieldOfView = 50
 	end

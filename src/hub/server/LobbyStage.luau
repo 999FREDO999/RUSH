@@ -12,7 +12,7 @@ local LobbyStage = {}
 
 local STAGE_SPACING = 400
 local STAGE_HEIGHT = 300
-local PODIUM_TOP = 1.5
+local PODIUM_TOP = 1.5 -- top of the two podium steps
 
 -- Calm, dark colours so the character and menu stand out.
 local FLOOR = Color3.fromRGB(34, 36, 42)
@@ -45,26 +45,32 @@ local function cylinder(parent: Instance, position: Vector3, height: number, dia
 end
 
 -- Builds one stage. The character stands at `origin` facing -Z, toward the camera.
+-- Kept small and round: a soft disc floor, a low stepped podium and a smooth curved wall.
 local function buildStage(slot: number): Vector3
 	local origin = Vector3.new(slot * STAGE_SPACING, STAGE_HEIGHT, 0)
 	local stage = Instance.new("Model")
 	stage.Name = `Stage{slot}`
 	stage.Parent = folder
 
-	box(stage, CFrame.new(origin - Vector3.new(0, 0.5, 0)), Vector3.new(140, 1, 140), FLOOR, Enum.Material.Concrete)
+	-- Round floor with a slightly lighter rim.
+	cylinder(stage, origin - Vector3.new(0, 0.5, 0), 1, 44, FLOOR, Enum.Material.SmoothPlastic)
+	cylinder(stage, origin - Vector3.new(0, 0.55, 0), 0.9, 45, PANEL, Enum.Material.SmoothPlastic)
 
-	-- Podium with a thin trim.
-	cylinder(stage, origin + Vector3.new(0, PODIUM_TOP / 2, 0), PODIUM_TOP, 12, STEEL, Enum.Material.Metal)
-	cylinder(stage, origin + Vector3.new(0, 0.15, 0), 0.3, 12.6, ACCENT, Enum.Material.Metal)
+	-- Low podium in two soft steps, with a thin trim.
+	cylinder(stage, origin + Vector3.new(0, 0.4, 0), 0.8, 9, PANEL, Enum.Material.SmoothPlastic)
+	cylinder(stage, origin + Vector3.new(0, 1.1, 0), 0.8, 7.5, STEEL, Enum.Material.SmoothPlastic)
+	cylinder(stage, origin + Vector3.new(0, 0.82, 0), 0.06, 9.1, ACCENT, Enum.Material.SmoothPlastic)
 
-	-- Curved backdrop behind the character, with soft light strips.
-	for i = -5, 5 do
-		local angle = math.rad(i * 13)
-		local pos = origin + Vector3.new(math.sin(angle) * 34, 14, math.cos(angle) * 34)
-		local panel = box(stage, CFrame.lookAt(pos, Vector3.new(origin.X, pos.Y, origin.Z)), Vector3.new(8, 30, 1), PANEL, Enum.Material.SmoothPlastic)
-		if i % 2 == 0 then
-			local strip = box(stage, panel.CFrame * CFrame.new(0, 0, -0.6), Vector3.new(0.25, 30, 0.2), STRIP, Enum.Material.Neon)
-			strip.Transparency = 0.4
+	-- Curved wall behind the character: many thin panels so the curve looks smooth.
+	local radius = 20
+	for i = -16, 16 do
+		local angle = math.rad(i * 3.2)
+		local pos = origin + Vector3.new(math.sin(angle) * radius, 9, math.cos(angle) * radius)
+		local panel = box(stage, CFrame.lookAt(pos, Vector3.new(origin.X, pos.Y, origin.Z)), Vector3.new(1.2, 18, 0.6), PANEL, Enum.Material.SmoothPlastic)
+		panel.CastShadow = false
+		if i % 8 == 0 then
+			local strip = box(stage, panel.CFrame * CFrame.new(0, 0, -0.35), Vector3.new(0.15, 18, 0.1), STRIP, Enum.Material.Neon)
+			strip.Transparency = 0.5
 		end
 	end
 
@@ -97,26 +103,6 @@ local function freeSlot(): number
 	return slot
 end
 
-local function giveBreaker(player: Player, character: Model)
-	local old = character:FindFirstChild("LobbyBreaker") or (player:FindFirstChildOfClass("Backpack") and (player:FindFirstChildOfClass("Backpack") :: Backpack):FindFirstChild("LobbyBreaker"))
-	if old then
-		old:Destroy()
-	end
-	local skin = Cosmetics.getBreakerSkin(player:GetAttribute("EquippedBreaker") :: string?)
-	local tool = Instance.new("Tool")
-	tool.Name = "LobbyBreaker"
-	tool.CanBeDropped = false
-	local handle = Instance.new("Part")
-	handle.Name = "Handle"
-	handle.Size = Vector3.new(0.4, 0.4, 3)
-	handle.Color = skin.Color
-	handle.Material = skin.Material
-	handle.CanCollide = false
-	handle.Massless = true
-	handle.Parent = tool
-	tool.Parent = character
-end
-
 -- Puts a character on its player's stage and holds it still.
 function LobbyStage.place(player: Player, character: Model)
 	local slot = slotOf[player]
@@ -142,9 +128,6 @@ function LobbyStage.place(player: Player, character: Model)
 
 	task.spawn(function()
 		Cosmetics.applyOutfit(player, humanoid, player:GetAttribute("EquippedOutfit") :: string?)
-		if character.Parent then
-			giveBreaker(player, character)
-		end
 	end)
 end
 
@@ -159,15 +142,10 @@ function LobbyStage.equip(player: Player, slotName: any, id: any)
 		player:SetAttribute("EquippedOutfit", id)
 		if humanoid then
 			Cosmetics.applyOutfit(player, humanoid, id)
-			if character then
-				giveBreaker(player, character)
-			end
 		end
 	elseif slotName == "Breaker" and Cosmetics.getBreakerSkin(id).Id == id then
+		-- Saved for the match only: the lobby character stays empty-handed.
 		player:SetAttribute("EquippedBreaker", id)
-		if character then
-			giveBreaker(player, character)
-		end
 	end
 end
 
