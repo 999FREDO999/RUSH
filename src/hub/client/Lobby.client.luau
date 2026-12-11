@@ -2261,18 +2261,30 @@ local MELEE_POSE = {
 	LeftWrist = Vector3.new(-35, 0, 0),
 	Neck = Vector3.new(-9, 0, 0),
 }
--- Hanging from a glider's bar: both arms straight up, legs trailing a little.
+-- Hanging from a glider's bar: both arms straight up and steady on the bar, legs kicking
+-- (the hips and knees are moved every frame in kickLegs). Set exactly, so Roblox's own
+-- falling animation (arms out to the sides) can't fight it.
 local GLIDE_POSE = {
-	RightShoulder = Vector3.new(168, 0, -6),
-	LeftShoulder = Vector3.new(168, 0, 6),
-	RightElbow = Vector3.new(8, 0, 0),
-	LeftElbow = Vector3.new(8, 0, 0),
-	RightHip = Vector3.new(-12, 0, 0),
-	LeftHip = Vector3.new(4, 0, 0),
-	RightKnee = Vector3.new(-30, 0, 0),
-	LeftKnee = Vector3.new(-18, 0, 0),
-	Neck = Vector3.new(8, 0, 0),
+	RightShoulder = Vector3.new(172, 0, -4),
+	LeftShoulder = Vector3.new(172, 0, 4),
+	RightElbow = Vector3.new(4, 0, 0),
+	LeftElbow = Vector3.new(4, 0, 0),
+	RightWrist = Vector3.new(0, 0, 0),
+	LeftWrist = Vector3.new(0, 0, 0),
+	Waist = Vector3.new(0, 0, 0),
+	RightHip = Vector3.new(0, 0, 0),
+	LeftHip = Vector3.new(0, 0, 0),
+	RightKnee = Vector3.new(0, 0, 0),
+	LeftKnee = Vector3.new(0, 0, 0),
+	Neck = Vector3.new(6, 0, 0),
 }
+local function kickLegs(clock: number)
+	local swing = math.sin(clock * 5)
+	GLIDE_POSE.RightHip = Vector3.new(10 + 28 * swing, 0, 0)
+	GLIDE_POSE.LeftHip = Vector3.new(10 - 28 * swing, 0, 0)
+	GLIDE_POSE.RightKnee = Vector3.new(-30 - 25 * math.max(0, -swing), 0, 0)
+	GLIDE_POSE.LeftKnee = Vector3.new(-30 - 25 * math.max(0, swing), 0, 0)
+end
 local GLIDE_LIFT = 3.2 -- how high your character floats while showing a glider
 local wasShowingMelee = false
 -- While showing off, the Breaker leaves the hand's weld and is held up level in front of
@@ -2501,7 +2513,8 @@ RunService.RenderStepped:Connect(function()
 	end
 	if character then
 		if gliderBlend > meleeBlend then
-			Emotes.hold(character, GLIDE_POSE, gliderBlend)
+			kickLegs(os.clock())
+			Emotes.hold(character, GLIDE_POSE, gliderBlend, true)
 		else
 			Emotes.hold(character, MELEE_POSE, meleeBlend)
 		end

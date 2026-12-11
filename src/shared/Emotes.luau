@@ -227,6 +227,7 @@ type Active = {
 	OnDone: (() -> ())?,
 	HoldPose: Pose?,
 	HoldWeight: number,
+	HoldAbsolute: boolean?,
 	Joints: { [string]: Joint },
 	Root: Joint?,
 }
@@ -282,6 +283,18 @@ local function turnJoint(joint: Joint, angles: Vector3, touched: { [Instance]: b
 	applyExtra(joint, frame:Inverse() * turn * frame, touched)
 end
 
+-- Sets the joint to exactly this pose (ignoring what the animation did), blended by weight.
+-- Used where Roblox's own animation would fight the pose (like the falling animation while
+-- hanging from a glider).
+local function setJoint(joint: Joint, angles: Vector3, weight: number, touched: { [Instance]: boolean })
+	local frame = jointFrame(joint).Rotation
+	local turn = CFrame.Angles(math.rad(angles.X), math.rad(angles.Y), math.rad(angles.Z))
+	local target = frame:Inverse() * turn * frame
+	local base = cleanBase(joint)
+	local wanted = base:Lerp(target, weight)
+	applyExtra(joint, wanted * base:Inverse(), touched)
+end
+
 local function step()
 	local now = os.clock()
 	local touched: { [Instance]: boolean } = {}
@@ -319,8 +332,17 @@ local function step()
 				rootExtra = CFrame.new(0, bob, 0) * CFrame.Angles(0, spin, 0)
 			end
 		elseif entry.HoldPose and entry.HoldWeight > 0.001 then
-			for name, value in entry.HoldPose do
-				angles[name] = value * entry.HoldWeight
+			if entry.HoldAbsolute then
+				for name, value in entry.HoldPose do
+					local joint = entry.Joints[name]
+					if joint and joint.Parent then
+						setJoint(joint, value, entry.HoldWeight, touched)
+					end
+				end
+			else
+				for name, value in entry.HoldPose do
+					angles[name] = value * entry.HoldWeight
+				end
 			end
 		end
 		for name, value in angles do
@@ -374,18 +396,21 @@ end
 
 -- Holds a still pose, blended in by weight (0 = normal, 1 = the full pose). Used to show
 -- off the melee in the Locker. An emote that's playing wins over it.
-function Emotes.hold(character: Model, pose: Pose, weight: number)
+-- absolute: set the joints to exactly the pose instead of adding it to the animation.
+function Emotes.hold(character: Model, pose: Pose, weight: number, absolute: boolean?)
 	if weight <= 0.001 then
 		local entry = active[character]
 		if entry then
 			entry.HoldPose = nil
 			entry.HoldWeight = 0
+			entry.HoldAbsolute = nil
 		end
 		return
 	end
 	local entry = state(character)
 	entry.HoldPose = pose
 	entry.HoldWeight = weight
+	entry.HoldAbsolute = absolute
 end
 
 function Emotes.stop(character: Model)
