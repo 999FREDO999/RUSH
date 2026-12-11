@@ -318,7 +318,7 @@ function Wilds.build(parent: Instance)
 		local yaw = Kit.anyYaw()
 		if rng:NextNumber() < 0.35 then
 			Kit.building(buildings, CFrame.new(p) * yaw, {
-				Size = Vector3.new(rng:NextInteger(18, 24), 11, rng:NextInteger(16, 20)),
+				Size = Vector3.new(rng:NextInteger(22, 26), 12, rng:NextInteger(20, 24)),
 				Loot = 2,
 				Tier = "low",
 				Color = Color3.fromRGB(rng:NextInteger(120, 175), rng:NextInteger(95, 130), rng:NextInteger(70, 100)),
@@ -341,12 +341,12 @@ function Wilds.build(parent: Instance)
 		local yaw = Kit.anyYaw()
 		for i = 1, houses do
 			local a = (i / houses) * math.pi * 2
-			local offset = Vector3.new(math.cos(a) * 34, 0, math.sin(a) * 34)
+			local offset = Vector3.new(math.cos(a) * 38, 0, math.sin(a) * 38)
 			local pos = p + offset
 			local h = groundAt(pos.X, pos.Z)
 			local face = CFrame.lookAt(Vector3.new(pos.X, h, pos.Z), Vector3.new(p.X, h, p.Z))
 			Kit.building(m, face, {
-				Size = Vector3.new(rng:NextInteger(20, 26), 11, rng:NextInteger(22, 25)),
+				Size = Vector3.new(rng:NextInteger(24, 28), 12, rng:NextInteger(24, 28)),
 				Floors = if rng:NextNumber() < 0.5 then 2 else 1,
 				Loot = 2,
 				Tier = "low",

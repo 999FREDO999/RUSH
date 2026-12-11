@@ -38,7 +38,8 @@ local rng = Random.new()
 local lootSpots: { { Position: Vector3, Tier: string } } = {}
 local startingPlayers = 0
 local lastEliminated: Player? = nil
-local carrierWelds: { [Player]: WeldConstraint } = {}
+-- Players riding the airship (they walk around its deck; see client/Airship.client.luau).
+local carrierRiders: { [Player]: boolean } = {}
 
 local function now(): number
 	return workspace:GetServerTimeNow()
@@ -238,7 +239,7 @@ local function onPlayerAdded(player: Player)
 end
 
 local function onPlayerRemoving(player: Player)
-	carrierWelds[player] = nil
+	carrierRiders[player] = nil
 	if player:GetAttribute("Alive") == true then
 		eliminate(player, rootPosition(player), "left the match")
 	end
@@ -270,13 +271,12 @@ local function stopGlideWhenLanded(player: Player, character: Model, humanoid: H
 end
 
 local function jumpOut(player: Player)
-	local weld = carrierWelds[player]
-	if not weld then
+	if not carrierRiders[player] then
 		return
 	end
-	carrierWelds[player] = nil
-	weld:Destroy()
+	carrierRiders[player] = nil
 	player:SetAttribute("OnCarrier", false)
+	player:SetAttribute("CarrierSlot", nil)
 
 	local character = player.Character
 	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
@@ -285,7 +285,7 @@ local function jumpOut(player: Player)
 		return
 	end
 
-	root.CFrame = root.CFrame - Vector3.new(0, 8, 0)
+	-- The rider's own client moves them just under the airship (it sees OnCarrier turn off).
 	root.AssemblyLinearVelocity = Vector3.zero
 	pcall(function()
 		root:SetNetworkOwner(player)
@@ -326,43 +326,49 @@ local function runDrop(participants: { Player })
 	local startPos = MapLayout.Center + side - dir * MapLayout.Radius * 0.95 + height
 	local endPos = MapLayout.Center + side + dir * MapLayout.Radius * 0.95 + height
 
+	-- Each player's own screen flies the airship along this line (smooth, no lag) using the
+	-- attributes below, and carries them with it while they walk around the deck.
 	local carrier = makeCarrier()
 	carrier.CFrame = CFrame.lookAt(startPos, endPos)
+	local startTime = workspace:GetServerTimeNow()
+	carrier:SetAttribute("StartPos", startPos)
+	carrier:SetAttribute("EndPos", endPos)
+	carrier:SetAttribute("StartTime", startTime)
+	carrier:SetAttribute("Duration", MatchConfig.FlyoverSeconds)
 
-	-- Put everyone on top of the flyover, held in place with a weld.
+	-- Give everyone a spot on the deck. They stay on board until they press Jump.
 	for index, player in participants do
 		local character = player.Character
 		local root = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
 		if root then
 			local row = (index - 1) // 4
 			local col = (index - 1) % 4
-			root.CFrame = carrier.CFrame * CFrame.new(-9 + col * 6, 7, -25 + (row % 9) * 6)
+			local slot = Vector3.new(-9 + col * 6, 7.5, -22 + (row % 8) * 6)
+			root.CFrame = carrier.CFrame * CFrame.new(slot)
 			root.AssemblyLinearVelocity = Vector3.zero
-			local weld = Instance.new("WeldConstraint")
-			weld.Part0 = carrier
-			weld.Part1 = root
-			weld.Parent = carrier
-			carrierWelds[player] = weld
+			carrierRiders[player] = true
+			player:SetAttribute("CarrierSlot", slot)
 			player:SetAttribute("OnCarrier", true)
 		end
 	end
-	announce("Jump when you're ready! (Space, or the Jump button)", 4)
+	announce("Walk around the deck. Press Jump (Space) to drop!", 4)
 
-	local started = os.clock()
 	while true do
-		local alpha = (os.clock() - started) / MatchConfig.FlyoverSeconds
+		local alpha = (workspace:GetServerTimeNow() - startTime) / MatchConfig.FlyoverSeconds
 		if alpha >= 1 or getState() ~= "Drop" then
 			break
 		end
-		carrier.CFrame = CFrame.lookAt(startPos:Lerp(endPos, alpha), endPos)
 		RunService.Heartbeat:Wait()
 	end
 
 	-- Anyone still on board is dropped at the end of the line.
-	for player in carrierWelds do
+	for player in carrierRiders do
 		jumpOut(player)
 	end
-	carrier:Destroy()
+	-- Give everyone's screen a moment to drop the last riders before the airship goes.
+	task.delay(1, function()
+		carrier:Destroy()
+	end)
 end
 
 ---------------------------------------------------------------------------
@@ -383,7 +389,7 @@ end
 local function resetRound()
 	Storm.stop()
 	Loot.clearAll()
-	carrierWelds = {}
+	carrierRiders = {}
 	lastEliminated = nil
 	startingPlayers = 0
 	matchState:SetAttribute("WinnerName", nil)
@@ -392,6 +398,7 @@ local function resetRound()
 		player:SetAttribute("Alive", false)
 		player:SetAttribute("InMatch", false)
 		player:SetAttribute("OnCarrier", false)
+		player:SetAttribute("CarrierSlot", nil)
 		player:SetAttribute("Gliding", false)
 		player:SetAttribute("Placement", nil)
 		player:SetAttribute("Kills", 0)

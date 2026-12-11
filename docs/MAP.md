@@ -68,3 +68,9 @@ tables, beds and shelves rather than on the floor.
 - `src/match/server/MapBuilder.luau`: lighting (time of day, haze, colour grading).
 - `src/match/client/MapView.client.luau`: the minimap and the M map.
 - `src/match/server/Breakables.luau`: breaking glass.
+
+## Doors, stairs, warm-up island and airship (Dec 2026)
+- Normal doorways (8 studs wide or less) get a real door: walk up and press E to open or close it (server/Doors.luau, Kit.door). Open doors don't collide.
+- Stairs are 1 up / 1.1 along, so they take less room. Homes are a bit bigger (Old Town 20x22, Maple Grove 28-32 wide, cabins and hamlet houses larger).
+- Warm-up island: terrain only below the grass, plus an invisible SafetyFloor, so nobody spawns in rock or falls through.
+- Airship: players walk around the deck (solid, with invisible walls) and only leave by pressing Jump. Each client flies the airship from its StartPos/EndPos/StartTime attributes and carries its own character (client/Airship.client.luau).

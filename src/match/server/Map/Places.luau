@@ -139,17 +139,18 @@ local function houseRow(m: Instance, block: CFrame, tier: string)
 	box(m, block * CFrame.new(0, 0.15, 0), Vector3.new(LOT_HALF * 2, 0.3, LOT_HALF * 2), LAWN, M.Grass)
 	for _, side in { "N", "S", "W", "E" } do
 		for _, along in { -12, 12 } do
-			local lot = sideFrame(block, side, along, LOT_HALF - 5 - 10)
+			-- Houses are 22 deep (the front stays where it was; they reach further back).
+			local lot = sideFrame(block, side, along, LOT_HALF - 5 - 11)
 			local tall = rng:NextNumber() < 0.6
 			Kit.building(m, lot, {
-				Size = Vector3.new(20, 11, 20),
+				Size = Vector3.new(20, 12, 22),
 				Floors = if tall then 2 else 1,
 				Loot = 2,
 				Tier = tier,
 				Roof = "Gable",
 			})
 			-- Front garden: path to the door, a low fence with a gap for the gate, a bush.
-			local front = lot * CFrame.new(0, 0, -10)
+			local front = lot * CFrame.new(0, 0, -11)
 			box(m, front * CFrame.new(0, 0.32, -2.5), Vector3.new(3, 0.1, 5), PAVEMENT, M.Concrete)
 			Kit.fence(m, (front * CFrame.new(-10, 0, -4.6)).Position, (front * CFrame.new(-2, 0, -4.6)).Position, Color3.fromRGB(230, 228, 220))
 			Kit.fence(m, (front * CFrame.new(2, 0, -4.6)).Position, (front * CFrame.new(10, 0, -4.6)).Position, Color3.fromRGB(230, 228, 220))
@@ -865,7 +866,7 @@ local function buildSuburb(place: Place)
 		local x, z = math.cos(a) * 125, math.sin(a) * 125
 		local cf = at(place, x, z, faceToward(x, z, 0, 0))
 		Kit.building(m, cf, {
-			Size = Vector3.new(rng:NextInteger(24, 28), 11, rng:NextInteger(24, 26)),
+			Size = Vector3.new(rng:NextInteger(28, 32), 12, rng:NextInteger(26, 30)),
 			Floors = if i % 3 == 0 then 1 else 2,
 			Loot = 2,
 			Tier = place.Tier,
@@ -875,8 +876,8 @@ local function buildSuburb(place: Place)
 		local back2 = (cf * CFrame.new(18, 0, 24)).Position
 		Kit.fence(m, back1, back2, Color3.fromRGB(245, 245, 245))
 		Kit.tree(m, (cf * CFrame.new(rng:NextNumber(-14, 14), 0, 36)).Position, "Oak")
-		Kit.car(m, cf * CFrame.new(16, 0, -10))
-		Kit.bush(m, (cf * CFrame.new(-10, 0, -16)).Position)
+		Kit.car(m, cf * CFrame.new(21, 0, -21))
+		Kit.bush(m, (cf * CFrame.new(-10, 0, -18)).Position)
 		box(m, cf * CFrame.new(-6, 1.8, -22), Vector3.new(0.4, 3.6, 0.4), C.DarkWood, M.Wood)
 		box(m, cf * CFrame.new(-6, 3.8, -22), Vector3.new(1.2, 1, 2), Color3.fromHSV(rng:NextNumber(), 0.35, 0.6), M.Metal) -- mailbox
 	end

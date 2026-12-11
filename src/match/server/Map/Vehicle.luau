@@ -1,9 +1,10 @@
 --!strict
 -- The airship that carries everyone across the island for the drop.
 --
--- Match.luau moves an invisible, anchored "Base" part (26 x 8 x 60, players stand on its top
--- at +4) and welds players to it. Everything you see is welded to that Base, so it all moves
--- together and is destroyed with it. Nothing visible can collide, so riders are never pushed.
+-- An invisible, anchored "Base" part (26 x 8 x 60) is the solid deck: players stand on its top
+-- at +4 and walk around. Invisible walls round the edge stop anyone walking off; you only leave
+-- by pressing Jump. Each player's screen moves the airship (see client/Airship.client.luau).
+-- Everything you see is welded to the Base, so it all moves together and is destroyed with it.
 
 local Vehicle = {}
 
@@ -55,12 +56,27 @@ function Vehicle.buildCarrier(): Part
 	local base = Instance.new("Part")
 	base.Name = "Flyover"
 	base.Anchored = true
-	base.CanCollide = false
-	base.CanQuery = false
+	base.CanCollide = true
+	base.CanQuery = true
 	base.CanTouch = false
 	base.Transparency = 1
 	base.Size = Vector3.new(26, 8, 60)
 	base.CFrame = CFrame.new(0, 2000, 0)
+
+	-- Invisible walls round the deck (and a lid), so nobody falls off by walking.
+	local function wall(offset: CFrame, size: Vector3)
+		local w = piece(base, offset, size, DECK, M.SmoothPlastic)
+		w.Transparency = 1
+		w.CanCollide = true
+		w.Name = "DeckWall"
+	end
+	for _, x in { -13.2, 13.2 } do
+		wall(CFrame.new(x, 12, 0), Vector3.new(1, 16, 62))
+	end
+	for _, z in { -30.5, 30.5 } do
+		wall(CFrame.new(0, 12, z), Vector3.new(27, 16, 1))
+	end
+	wall(CFrame.new(0, 20.5, 0), Vector3.new(27, 1, 62))
 
 	-- Deck where everyone stands (front of the ship is -Z).
 	piece(base, CFrame.new(0, 3.5, 0), Vector3.new(26, 1, 60), DECK, M.WoodPlanks)

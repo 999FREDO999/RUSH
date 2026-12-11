@@ -235,6 +235,46 @@ function Kit.wall(parent: Instance, cframe: CFrame, length: number, height: numb
 	piece(cursor, length / 2, 0, height)
 end
 
+-- A hinged front door that opens with E (see server/Doors.luau). hinge is the bottom of
+-- the hinge edge, in the middle of the wall; the door runs along hinge +X and swings to +Z.
+function Kit.door(parent: Instance, hinge: CFrame, width: number, height: number): Part
+	local closed = hinge * CFrame.new(width / 2, height / 2, 0)
+	local open = hinge * CFrame.Angles(0, math.rad(-95), 0) * CFrame.new(width / 2, height / 2, 0)
+	local door = Kit.box(parent, closed, Vector3.new(width - 0.15, height - 0.1, 0.4), C.DarkWood, M.Wood)
+	door.Name = "Door"
+	door:SetAttribute("ClosedCFrame", closed)
+	door:SetAttribute("OpenCFrame", open)
+	door:SetAttribute("Open", false)
+	-- Panels and a handle on both sides (welded, so they swing with the door).
+	local function stuck(offset: CFrame, size: Vector3, color: Color3, material: Enum.Material)
+		local p = Kit.ghost(Kit.box(parent, closed * offset, size, color, material))
+		p.Anchored = false
+		p.Massless = true
+		local weld = Instance.new("WeldConstraint")
+		weld.Part0 = door
+		weld.Part1 = p
+		weld.Parent = p
+		p.Parent = door
+	end
+	for _, side in { -1, 1 } do
+		for _, y in { -height * 0.22, height * 0.22 } do
+			stuck(CFrame.new(0, y, side * 0.22), Vector3.new(width * 0.62, height * 0.32, 0.08), C.DarkWood:Lerp(Color3.new(0, 0, 0), 0.15), M.Wood)
+		end
+		stuck(CFrame.new(width / 2 - 0.7, -height / 2 + 4, side * 0.3), Vector3.new(0.5, 0.25, 0.25), Color3.fromRGB(150, 130, 80), M.Metal)
+	end
+	local prompt = Instance.new("ProximityPrompt")
+	prompt.Name = "DoorPrompt"
+	prompt.ActionText = "Open"
+	prompt.ObjectText = "Door"
+	prompt.KeyboardKeyCode = Enum.KeyCode.E
+	prompt.GamepadKeyCode = Enum.KeyCode.ButtonX
+	prompt.HoldDuration = 0
+	prompt.MaxActivationDistance = 9
+	prompt.RequiresLineOfSight = false
+	prompt.Parent = door
+	return door
+end
+
 -- Evenly spaced windows along a wall, skipping the middle if a door goes there.
 local function windowRow(length: number, bottom: number, top: number, skipMiddle: boolean): { Opening }
 	local list: { Opening } = {}
@@ -552,7 +592,8 @@ function Kit.building(parent: Instance, cframe: CFrame, opts: BuildingOptions): 
 			local holeW = 6
 			local slabY = h - 0.5
 			local inner = d - 2 * WALL
-			local stepDepth = math.min(1.6, (inner - 3) / h)
+			-- Steep-ish stairs (1 up, 1.1 along), so they don't eat half the house.
+			local stepDepth = math.min(1.1, (inner - 3) / h)
 			local run = stepDepth * h
 			local z0 = -d / 2 + WALL + 0.5
 			local stairX = w / 2 - WALL - holeW / 2
@@ -597,6 +638,11 @@ function Kit.building(parent: Instance, cframe: CFrame, opts: BuildingOptions): 
 		end
 		-- An air-con box on top.
 		Kit.box(m, cframe * CFrame.new(rng:NextNumber(-w / 4, w / 4), top + 2.5, rng:NextNumber(-d / 4, d / 4)), Vector3.new(4, 3, 3), C.Metal, M.Metal)
+	end
+
+	-- A real front door on normal-sized doorways (wide warehouse/garage doors stay open).
+	if doorWidth <= 8 then
+		Kit.door(m, cframe * CFrame.new(-doorWidth / 2, 1, -d / 2 + WALL / 2), doorWidth, math.min(h - 1.5, 9))
 	end
 
 	-- Door step and a little awning over the door.
