@@ -17,6 +17,7 @@ local Remotes = require(ReplicatedStorage.Shared.Remotes)
 local Combat = require(script.Parent.Combat)
 local Loot = require(script.Parent.Loot)
 local Breakables = require(script.Parent.Breakables)
+local Doors = require(script.Parent.Doors)
 
 local Weapons = {}
 
@@ -233,6 +234,10 @@ local function swingMelee(player: Player, character: Model, head: BasePart, root
 	end
 	for _, dir in directions do
 		local result = workspace:Raycast(origin, dir * def.Range, params)
+		if result and result.Instance:IsA("BasePart") and Doors.bash(result.Instance, player, def.DisplayName) then
+			playSound(result.Instance, HIT_SOUND, 0.7, 0.4)
+			return
+		end
 		if result and Breakables.isBreakable(result.Instance) then
 			Breakables.shatter(result.Instance :: BasePart, result.Position, dir)
 			return
