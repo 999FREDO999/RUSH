@@ -35,7 +35,6 @@ matchState.Name = "MatchState"
 matchState.Parent = ReplicatedStorage
 
 local rng = Random.new()
-local lastFlyoverAngle = -100
 local lootSpots: { { Position: Vector3, Tier: string } } = {}
 local startingPlayers = 0
 local lastEliminated: Player? = nil
@@ -315,6 +314,9 @@ local function makeCarrier(): Part
 	-- The airship model lives in Map/Vehicle.luau; this is its invisible Base part.
 	return require(script.Parent.Map.Vehicle).buildCarrier()
 end
+
+-- The airship's direction last round, so the next one comes from somewhere else.
+local lastFlyoverAngle = -100
 
 local function runDrop(participants: { Player })
 	setState("Drop", MatchConfig.FlyoverSeconds)
