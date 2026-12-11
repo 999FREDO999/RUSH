@@ -9,6 +9,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Items = require(ReplicatedStorage.Shared.Items)
 local Emotes = require(ReplicatedStorage.Shared.Emotes)
+local GunLooks = require(ReplicatedStorage.Shared.GunLooks)
 
 local Cosmetics = {}
 
@@ -1193,6 +1194,34 @@ function Cosmetics.applyOutfit(player: Player, humanoid: Humanoid, outfitId: str
 	end
 end
 
+-- Puts FREDO's own model for `itemId` (if there is one) into `holder`, welded to the hand.
+-- Its parts become direct children of `holder`, because the Locker's melee pose moves those.
+local function holdCustom(holder: Model, hand: BasePart, itemId: string, length: number, frame: CFrame, paint: ((Model) -> ())?): boolean
+	local custom = GunLooks.place(itemId, length, frame)
+	if not custom then
+		return false
+	end
+	if paint then
+		paint(custom)
+	end
+	for _, d in custom:GetDescendants() do
+		if d:IsA("BasePart") then
+			d.Parent = holder
+		end
+	end
+	custom:Destroy()
+	for _, child in holder:GetChildren() do
+		if child:IsA("BasePart") then
+			child.Anchored = false
+			local weld = Instance.new("WeldConstraint")
+			weld.Part0 = hand
+			weld.Part1 = child
+			weld.Parent = child
+		end
+	end
+	return true
+end
+
 -- Puts a Breaker in the character's right hand, for the Locker preview (lobby client only,
 -- so nobody else sees it). The bar takes the skin's colour; the head, hook and grip match the
 -- match's Breaker. Returns the model so it can be removed again.
@@ -1209,6 +1238,14 @@ function Cosmetics.holdBreaker(character: Model, skinId: string?): Model?
 	-- low and a little forward, with the grip in the hand.
 	local gripAt = if isR6 then CFrame.new(0, -hand.Size.Y * 0.45, 0) else CFrame.new(0, -0.05, 0)
 	local base = hand.CFrame * gripAt * CFrame.Angles(math.rad(-75), 0, 0) * CFrame.new(0, 0, -0.85)
+	-- FREDO's own Breaker model, painted with the camo (the default Classic keeps its look).
+	local isDefault = skin == Cosmetics.BreakerSkins[1]
+	if holdCustom(model, hand, "Breaker", 2.9, base, if isDefault then nil else function(custom: Model)
+		Cosmetics.paintWeapon(custom, skin.Color, skin.Color:Lerp(Color3.new(0, 0, 0), 0.35), skin.Material)
+	end) then
+		model.Parent = character
+		return model
+	end
 	local STEEL = Color3.fromRGB(150, 154, 160)
 	local function piece(at: CFrame, size: Vector3, color: Color3, material: Enum.Material)
 		return { At = at, Size = size, Color = color, Material = material }
@@ -1284,6 +1321,13 @@ function Cosmetics.holdGun(character: Model, skinId: string?): Model?
 	-- Held at the hip, muzzle (-Z) pointing forward and a little down.
 	local gripAt = if isR6 then CFrame.new(0, -hand.Size.Y * 0.45, 0) else CFrame.new(0, -0.05, 0)
 	local base = hand.CFrame * gripAt * CFrame.Angles(math.rad(-25), 0, 0)
+	-- FREDO's own Ranger model, if there is one, painted with the camo.
+	if holdCustom(model, hand, "Ranger", 2.9, base * CFrame.new(0, 0.3, -0.6), if skin.Primary then function(custom: Model)
+		Cosmetics.paintWeapon(custom, main, second, material)
+	end else nil) then
+		model.Parent = character
+		return model
+	end
 	local function piece(at: CFrame, size: Vector3, color: Color3, mat: Enum.Material, round: boolean?)
 		return { At = at, Size = size, Color = color, Material = mat, Round = round == true }
 	end
@@ -1322,17 +1366,15 @@ function Cosmetics.holdGun(character: Model, skinId: string?): Model?
 	return model
 end
 
--- Recolours a gun tool with a gun skin (server, in matches). The rarity stripe, glass,
--- glow and tiny details keep their colours; the body takes the skin's main colour and
--- the bigger parts its second colour.
-function Cosmetics.skinGun(tool: Tool, skinId: string?)
-	local skin = Cosmetics.find("GunSkin", skinId) :: GunSkin?
-	if not skin or not skin.Primary then
-		return
-	end
+-- Paints a weapon with camo colours. The rarity stripe, glass, glow, fabric and tiny details
+-- keep their colours; the main part (the biggest, unless one is given) takes `primary` and
+-- the other bigger parts `secondary`. Painted parts lose their own textures (MeshPart
+-- TextureID, SurfaceAppearance, Textures and Decals), or the camo colour wouldn't show on
+-- textured models like FREDO's free gun models.
+function Cosmetics.paintWeapon(root: Instance, primary: Color3, secondary: Color3?, material: Enum.Material?, mainPart: BasePart?)
 	local rarityColors = {}
 	for _, rarity in Items.Rarities do
-		table.insert(rarityColors, rarity.Color)
+		rarityColors[rarity.Color:ToHex()] = true
 	end
 	local keep = {
 		[Enum.Material.Glass] = true,
@@ -1340,21 +1382,45 @@ function Cosmetics.skinGun(tool: Tool, skinId: string?)
 		[Enum.Material.Rubber] = true,
 		[Enum.Material.Fabric] = true,
 	}
-	for _, part in tool:GetDescendants() do
-		if part:IsA("BasePart") and not keep[part.Material] then
-			local isRarity = false
-			for _, color in rarityColors do
-				if part.Color == color then
-					isRarity = true
-				end
-			end
+	local painted: { BasePart } = {}
+	local biggest, biggestVolume = nil, -1
+	for _, part in root:GetDescendants() do
+		if part:IsA("BasePart") and part.Transparency < 1 and not keep[part.Material] and not rarityColors[part.Color:ToHex()] then
 			local volume = part.Size.X * part.Size.Y * part.Size.Z
-			if not isRarity and (part.Name == "Handle" or volume >= 0.015) then
-				part.Color = if part.Name == "Handle" then skin.Primary :: Color3 else skin.Secondary or skin.Primary :: Color3
-				part.Material = skin.Material or part.Material
+			if part == mainPart or volume >= 0.015 then
+				table.insert(painted, part)
+				if volume > biggestVolume then
+					biggest, biggestVolume = part, volume
+				end
 			end
 		end
 	end
+	local main = if mainPart and mainPart.Transparency < 1 then mainPart else biggest
+	for _, part in painted do
+		part.Color = if part == main then primary else secondary or primary
+		if material then
+			part.Material = material
+		end
+		if part:IsA("MeshPart") then
+			part.TextureID = ""
+		end
+		for _, child in part:GetChildren() do
+			if child:IsA("SurfaceAppearance") or child:IsA("Decal") then -- Texture is a kind of Decal
+				child:Destroy()
+			end
+		end
+	end
+end
+
+-- Recolours a gun tool with a gun skin (server, in matches): the Handle (or, on a custom
+-- model, its biggest part) takes the main colour and the bigger parts the second colour.
+function Cosmetics.skinGun(tool: Tool, skinId: string?)
+	local skin = Cosmetics.find("GunSkin", skinId) :: GunSkin?
+	if not skin or not skin.Primary then
+		return
+	end
+	local handle = tool:FindFirstChild("Handle")
+	Cosmetics.paintWeapon(tool, skin.Primary, skin.Secondary, skin.Material, if handle and handle:IsA("BasePart") then handle else nil)
 end
 
 return Cosmetics
