@@ -1850,10 +1850,13 @@ local benchShown = false
 local meleeBlend = 0
 -- Both hands forward, holding the Breaker level across the chest.
 local MELEE_POSE = {
-	RightShoulder = Vector3.new(48, 0, -13),
-	LeftShoulder = Vector3.new(48, 0, 13),
-	RightElbow = Vector3.new(42, 0, 0),
-	LeftElbow = Vector3.new(42, 0, 0),
+	-- Upper arms forward, forearms nearly level, and the wrists bent so the hands wrap the bar.
+	RightShoulder = Vector3.new(52, 0, -10),
+	LeftShoulder = Vector3.new(52, 0, 10),
+	RightElbow = Vector3.new(30, 0, 0),
+	LeftElbow = Vector3.new(30, 0, 0),
+	RightWrist = Vector3.new(-35, 0, 0),
+	LeftWrist = Vector3.new(-35, 0, 0),
 	Neck = Vector3.new(-9, 0, 0),
 }
 local wasShowingMelee = false
@@ -1903,7 +1906,8 @@ local function placeMelee(character: Model, blend: number)
 		-- Through the middle of each fist (R6 arms: their lower end).
 		local function fist(part: BasePart): Vector3
 			if part.Name == "RightHand" or part.Name == "LeftHand" then
-				return part.Position
+				-- A little below the middle of the hand, where the fingers close.
+				return part.Position - part.CFrame.UpVector * part.Size.Y * 0.15
 			end
 			return (part.CFrame * CFrame.new(0, -part.Size.Y * 0.4, 0)).Position
 		end

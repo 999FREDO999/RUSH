@@ -690,7 +690,9 @@ local function buildGear(character: Model, folder: Model, gear: Gear)
 		for _, side in { "Left", "Right" } do
 			local hand = bodyPart(character, `{side}Hand`)
 			if hand then
-				addPart(folder, hand, hand.Size * 1.15, CFrame.new(), gear)
+				-- Colour the hand itself, so it keeps its shape (no blocky box over it).
+				hand.Color = gear.Color
+				hand.Material = gear.Material or FABRIC
 			else
 				local arm = bodyPart(character, `{side} Arm`)
 				if arm then
