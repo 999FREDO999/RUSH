@@ -149,6 +149,49 @@ local function buyAttachment(player: Player, gunId: any, id: any)
 	busy[player] = nil
 end
 
+-- Gunsmith: buys every attachment the player previewed on one gun at once (one per slot),
+-- for their total price, and fits them all. All or nothing.
+local function buyAttachments(player: Player, gunId: any, ids: any)
+	local data = PlayerData.get(player)
+	if not data or busy[player] or not Gunsmith.isGun(gunId) or type(ids) ~= "table" or #ids > #Gunsmith.Slots then
+		return
+	end
+	local toBuy = {}
+	local slots: { [string]: boolean } = {}
+	local total = 0
+	for _, id in ids do
+		local attachment = Gunsmith.find(id)
+		if not attachment or slots[attachment.Slot] then
+			return
+		end
+		slots[attachment.Slot] = true
+		if not Gunsmith.unlocked(data.GunUnlocks, data.Mastery, gunId, attachment.Id) then
+			table.insert(toBuy, attachment)
+			total += attachment.Coins
+		end
+	end
+	if #toBuy == 0 then
+		return
+	end
+	if data.Coins < total then
+		toast(player, `You need {total - data.Coins} more coins.`)
+		return
+	end
+	data.Coins -= total
+	local build: { [string]: string } = data.Builds[gunId] or {}
+	for _, attachment in toBuy do
+		data.GunUnlocks[`{gunId}:{attachment.Id}`] = true
+		build[attachment.Slot] = attachment.Id
+	end
+	data.Builds[gunId] = build
+	changed(player)
+	toast(player, if #toBuy == 1 then `{toBuy[1].Name} unlocked and fitted.` else `{#toBuy} attachments unlocked and fitted.`)
+	busy[player] = true
+	PlayerData.save(player)
+	dirty[player] = nil
+	busy[player] = nil
+end
+
 -- Buys one lockpick with coins, or with Rush Points.
 local function buyLockpick(player: Player, withPoints: any)
 	local data = PlayerData.get(player)
@@ -264,6 +307,7 @@ function Shop.init()
 	Remotes.get("Favourite").OnServerEvent:Connect(favourite)
 	Remotes.get("SetAttachment").OnServerEvent:Connect(setAttachment)
 	Remotes.get("BuyAttachment").OnServerEvent:Connect(buyAttachment)
+	Remotes.get("BuyAttachments").OnServerEvent:Connect(buyAttachments)
 	MarketplaceService.ProcessReceipt = processReceipt
 
 	Players.PlayerRemoving:Connect(function(player)
