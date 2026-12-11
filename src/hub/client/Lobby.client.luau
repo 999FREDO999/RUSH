@@ -102,13 +102,35 @@ end
 -- Screen layout
 ---------------------------------------------------------------------------
 
-local gui = create("ScreenGui", {
+local screenGui = create("ScreenGui", {
 	Name = "RushLobby",
 	ResetOnSpawn = false,
 	IgnoreGuiInset = false, -- keep clear of Roblox's own buttons at the top
 	ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
 	Parent = player:WaitForChild("PlayerGui"),
 })
+
+-- Everything sits on a canvas that shrinks on small screens (phones, tablets), so the menus
+-- keep the same layout as on PC instead of covering the screen. UI_SCALE is the current size.
+local uiScale = create("UIScale", { Scale = 1 })
+local gui = create("Frame", {
+	Name = "Canvas",
+	Size = UDim2.fromScale(1, 1),
+	BackgroundTransparency = 1,
+	Parent = screenGui,
+}, { uiScale })
+local function fitCanvas()
+	local size = screenGui.AbsoluteSize
+	if size.X < 1 or size.Y < 1 then
+		return
+	end
+	-- Designed for about 1400 x 800 or bigger; smaller screens shrink everything evenly.
+	local scale = math.clamp(math.min(size.Y / 800, size.X / 1400), 0.5, 1)
+	uiScale.Scale = scale
+	gui.Size = UDim2.fromScale(1 / scale, 1 / scale)
+end
+screenGui:GetPropertyChangedSignal("AbsoluteSize"):Connect(fitCanvas)
+fitCanvas()
 
 -- Soft dark fade on the right where the menu panels sit.
 create("Frame", {
@@ -710,6 +732,7 @@ local benchPanel = create("Frame", {
 	create("UIPadding", { PaddingLeft = UDim.new(0, 4), PaddingRight = UDim.new(0, 4), PaddingTop = UDim.new(0, 6), PaddingBottom = UDim.new(0, 6) }),
 	create("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 2) }),
 })
+local benchScale = create("UIScale", { Scale = 1, Parent = benchPanel })
 
 local function fillStats(parent: Instance, gunId: string, build: { [string]: string })
 	-- The gun's numbers with this whole build, next to stock, and an overall change.
@@ -1869,9 +1892,12 @@ end
 
 local dragging: InputObject? = nil
 local lastDragX = 0
+local function menuWidth(): number
+	return MENU_WIDTH * uiScale.Scale
+end
 local function overCharacterArea(position: Vector3): boolean
 	local viewport = workspace.CurrentCamera.ViewportSize
-	return position.X < viewport.X - MENU_WIDTH
+	return position.X < viewport.X - menuWidth()
 end
 UserInputService.InputBegan:Connect(function(input: InputObject, processed: boolean)
 	if processed or (currentPage ~= "LOCKER" and currentPage ~= "STORE") then
@@ -2119,6 +2145,7 @@ end
 -- Moving between your character and the bench: the camera pushes in and blurs, then the
 -- other scene eases in from a little further back.
 local TRANSITION_TIME = 0.8
+local lobbyAmbient: Color3? = nil
 local transitionTo: boolean? = nil
 local transitionTime = 0
 local blur = Instance.new("BlurEffect")
@@ -2207,6 +2234,16 @@ RunService.RenderStepped:Connect(function()
 			end
 		end
 	end
+	-- The workshop is a closed room the sun can't reach (and phones draw fewer lamps), so lift
+	-- the ambient light while it shows. It swaps in the middle of the blur, so it isn't seen.
+	local lighting = game:GetService("Lighting")
+	if benchShown and not lobbyAmbient then
+		lobbyAmbient = lighting.Ambient
+		lighting.Ambient = Color3.fromRGB(96, 92, 88)
+	elseif not benchShown and lobbyAmbient then
+		lighting.Ambient = lobbyAmbient
+		lobbyAmbient = nil
+	end
 	fade.BackgroundTransparency = 1 - 0.75 * haze
 	blur.Size = 22 * haze
 	if blur.Parent ~= camera then
@@ -2238,7 +2275,7 @@ RunService.RenderStepped:Connect(function()
 
 	local viewport = camera.ViewportSize
 	turnBar.Visible = inLocker and stage ~= nil and not benchShown
-	turnBar.Position = UDim2.new(0, math.max(viewport.X - MENU_WIDTH, 300) / 2, 1, -22)
+	turnBar.Position = UDim2.new(0, math.max(viewport.X - menuWidth(), 300) / 2 / uiScale.Scale, 1, -22)
 
 	if stage then
 		camera.CameraType = Enum.CameraType.Scriptable
@@ -2247,7 +2284,7 @@ RunService.RenderStepped:Connect(function()
 		local aspect = viewport.X / math.max(viewport.Y, 1)
 		local tanHalf = math.tan(math.rad(FIELD_OF_VIEW / 2))
 		local left = 0.03
-		local right = math.clamp((viewport.X - MENU_WIDTH) / math.max(viewport.X, 1), 0.4, 0.9)
+		local right = math.clamp((viewport.X - menuWidth()) / math.max(viewport.X, 1), 0.4, 0.9)
 		local distance = math.clamp(PODIUM_SPAN / ((right - left) * 2 * tanHalf * aspect), 13, 27)
 		local visibleWidth = 2 * distance * tanHalf * aspect
 		local shift = (0.5 - (left + right) / 2) * visibleWidth
@@ -2286,9 +2323,16 @@ RunService.RenderStepped:Connect(function()
 			Workbench.show(stage, gunsmithGun, skinId, build)
 			Workbench.update()
 			-- The gun sits in the middle of the space right of the stats card and left of the menu.
-			local benchWidth = 2 * Workbench.Distance * tanHalf * aspect
-			local benchLeft = math.clamp(500 / math.max(viewport.X, 1), 0, 0.45)
-			camera.CFrame = Workbench.camera((0.5 - (benchLeft + right) / 2) * benchWidth)
+			-- The stats card shrinks to fit the screen's height.
+			local available = (screenGui.AbsoluteSize.Y / uiScale.Scale) - 80
+			local natural = benchPanel.AbsoluteSize.Y / math.max(uiScale.Scale * benchScale.Scale, 0.01)
+			benchScale.Scale = math.clamp(available / math.max(natural, 1), 0.5, 1)
+			local benchLeft = math.clamp((benchPanel.AbsolutePosition.X + benchPanel.AbsoluteSize.X + 10) / math.max(viewport.X, 1), 0, 0.6)
+			-- Pull the camera back on narrow screens so the whole gun fits between the card and the menu.
+			local free = math.max(right - benchLeft, 0.2)
+			local benchDistance = math.clamp(Workbench.Distance * (0.51 * 16 / 9) / (free * aspect), Workbench.Distance, 12)
+			local benchWidth = 2 * benchDistance * tanHalf * aspect
+			camera.CFrame = Workbench.camera((0.5 - (benchLeft + right) / 2) * benchWidth, benchDistance)
 		end
 		if push ~= 0 then
 			camera.CFrame = camera.CFrame * CFrame.new(0, 0, -push)

@@ -238,8 +238,8 @@ local function buildRoom(stage: Vector3)
 	local key = Instance.new("SpotLight")
 	key.Face = Enum.NormalId.Front
 	key.Angle = 50
-	key.Range = 12
-	key.Brightness = 2.6
+	key.Range = 16
+	key.Brightness = 5
 	key.Color = Color3.fromRGB(255, 232, 200)
 	key.Shadows = true
 	key.Parent = armBulb
@@ -249,8 +249,8 @@ local function buildRoom(stage: Vector3)
 	local rim = Instance.new("SpotLight")
 	rim.Face = Enum.NormalId.Front
 	rim.Angle = 45
-	rim.Range = 10
-	rim.Brightness = 3
+	rim.Range = 12
+	rim.Brightness = 4
 	rim.Color = Color3.fromRGB(170, 192, 255)
 	rim.Shadows = false
 	rim.Parent = rimHolder
@@ -264,14 +264,14 @@ local function buildRoom(stage: Vector3)
 	local spot = Instance.new("SpotLight")
 	spot.Face = Enum.NormalId.Bottom
 	spot.Angle = 80
-	spot.Range = 14
-	spot.Brightness = 1.4
+	spot.Range = 18
+	spot.Brightness = 3
 	spot.Color = Color3.fromRGB(255, 236, 205)
 	spot.Shadows = true
 	spot.Parent = bulb
 	local fill = Instance.new("PointLight")
-	fill.Range = 16
-	fill.Brightness = 0.45
+	fill.Range = 22
+	fill.Brightness = 1.4
 	fill.Color = Color3.fromRGB(200, 210, 230)
 	local fillPart = part(model, Vector3.new(0.2, 0.2, 0.2), o * CFrame.new(0, TABLE_TOP + 2.5, -5), DARK, PLASTIC)
 	fillPart.Transparency = 1
@@ -544,7 +544,7 @@ function Workbench.update()
 		p.CFrame = if offset and k > 0 then sway * at * CFrame.new(offset * k) else sway * at
 	end
 	if lampLight then
-		lampLight.Brightness = 1.4 + 0.05 * math.sin(now * 23) * math.sin(now * 3.1)
+		lampLight.Brightness = 3 + 0.1 * math.sin(now * 23) * math.sin(now * 3.1)
 	end
 	if lampPart and lampBulb then
 		local swing = CFrame.new(origin + Vector3.new(0, TABLE_TOP + 10.3, 0.4)) * CFrame.Angles(math.rad(1.2 * math.sin(now * 0.9)), 0, math.rad(1.5 * math.sin(now * 0.6)))
@@ -555,10 +555,12 @@ end
 
 -- Where the camera should be to look at the gun. shift moves the view sideways (studs) so
 -- the gun sits in the middle of the space left of the menu.
-function Workbench.camera(shift: number): CFrame
+-- distance: how far back the camera sits (further on narrow screens so the whole gun fits).
+function Workbench.camera(shift: number, distance: number?): CFrame
+	local d = distance or Workbench.Distance
 	local center = origin + GUN_CENTER
 	local target = center + Vector3.new(-shift, -0.35, 0)
-	local eye = center + Vector3.new(-shift, 1.3, -5.6)
+	local eye = center + Vector3.new(-shift, 1.3 * d / Workbench.Distance, -d)
 	return CFrame.lookAt(eye, target)
 end
 
