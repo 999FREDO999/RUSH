@@ -517,8 +517,11 @@ local function attachGlider(player: Player, root: BasePart): Model?
 		return nil
 	end
 	glider.PrimaryPart = base
-	-- Hands' bar just above the head: lobby gliders have it ~0.6 above Root, the plain one 0.2.
-	glider:PivotTo(root.CFrame * CFrame.new(0, if model then 2.8 else 3.2, 0))
+	-- Hands on the bar with arms raised (client GlidePose): lobby gliders put Root about 1.9
+	-- above the upper torso (bar at Root + (0, 0.6, -0.45)); the plain one's bar is 0.2 up.
+	local torso = (root.Parent and (root.Parent:FindFirstChild("UpperTorso") or root.Parent:FindFirstChild("Torso"))) :: BasePart?
+	local torsoUp = if torso then root.CFrame:PointToObjectSpace(torso.Position).Y else 0.2
+	glider:PivotTo(root.CFrame * if model then CFrame.new(0, torsoUp + 1.9, 0.45) else CFrame.new(0, torsoUp + 2.3, 0.3))
 	for _, d in glider:GetDescendants() do
 		if d:IsA("BasePart") then
 			d.Anchored = false
