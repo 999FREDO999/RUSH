@@ -416,7 +416,7 @@ local lockerJumpButtons: { [string]: TextButton } = {}
 local lockerLit = ""
 local lockerForced: string? = nil
 local lockerForcedAt = 0
-local SORTS = { "EQUIPPED FIRST", "A TO Z", "STORE ITEMS FIRST" }
+local SORTS = { "EQUIPPED FIRST", "FAVOURITES FIRST", "A TO Z", "STORE ITEMS FIRST" }
 local sortIndex = 1
 local rebuildLocker: () -> ()
 
@@ -526,8 +526,26 @@ sortButton.Activated:Connect(function()
 	rebuildLocker()
 end)
 
+-- Your starred items ("Category:Id" = true), as the server publishes them.
+local function favouriteSet(): { [string]: boolean }
+	local raw = player:GetAttribute("FavouriteItems")
+	if type(raw) == "string" then
+		local ok, decoded = pcall(function()
+			return HttpService:JSONDecode(raw)
+		end)
+		if ok and type(decoded) == "table" then
+			return decoded
+		end
+	end
+	return {}
+end
+
 -- Puts a slot's owned items in the chosen order.
 local function sortedItems(category: string, items: { any }): { any }
+	local favourites = favouriteSet()
+	local isFavourite = function(item: any): boolean
+		return favourites[`{category}:{item.Id}`] == true
+	end
 	local equipped = player:GetAttribute(`Equipped{category}`)
 	local listOrder: { [string]: number } = {}
 	for index, item in Cosmetics.list(category) do
@@ -542,16 +560,26 @@ local function sortedItems(category: string, items: { any }): { any }
 		if mode == "EQUIPPED FIRST" and (a.Id == equipped) ~= (b.Id == equipped) then
 			return a.Id == equipped
 		end
+		if mode == "FAVOURITES FIRST" and isFavourite(a) ~= isFavourite(b) then
+			return isFavourite(a)
+		end
 		if mode == "STORE ITEMS FIRST" and isStoreItem(a) ~= isStoreItem(b) then
 			return isStoreItem(a)
 		end
-		if mode == "A TO Z" or mode == "STORE ITEMS FIRST" then
+		if mode == "A TO Z" or mode == "STORE ITEMS FIRST" or mode == "FAVOURITES FIRST" then
 			return a.Name < b.Name
 		end
 		return listOrder[a.Id] < listOrder[b.Id]
 	end)
 	return result
 end
+
+local lockerSpacer: Frame? = nil
+lockerScroll:GetPropertyChangedSignal("AbsoluteWindowSize"):Connect(function()
+	if lockerSpacer then
+		lockerSpacer.Size = UDim2.new(1, 0, 0, math.max(0, lockerScroll.AbsoluteWindowSize.Y - 220))
+	end
+end)
 
 rebuildLocker = function()
 	for _, child in lockerScroll:GetChildren() do
@@ -560,6 +588,7 @@ rebuildLocker = function()
 		end
 	end
 	local owned = ownedSet()
+	local favourites = favouriteSet()
 	table.clear(lockerAnchors)
 	for index, category in LOCKER_ORDER do
 		lockerAnchors[category] = heading(lockerScroll, Cosmetics.StoreSectionNames[category], index * 2)
@@ -594,6 +623,24 @@ rebuildLocker = function()
 					equipRemote:FireServer(category, item.Id)
 					showOff(category)
 				end)
+				-- Star to favourite it.
+				local starred = favourites[`{category}:{item.Id}`] == true
+				local star = create("TextButton", {
+					AnchorPoint = Vector2.new(1, 0),
+					Position = UDim2.new(1, -4, 0, 4),
+					Size = UDim2.fromOffset(30, 30),
+					BackgroundColor3 = PANEL,
+					BackgroundTransparency = 0.2,
+					Font = FONT_HEAVY,
+					Text = if starred then "★" else "☆",
+					TextSize = 22,
+					TextColor3 = if starred then YELLOW else WHITE,
+					ZIndex = 3,
+					Parent = button,
+				}, { create("UICorner", { CornerRadius = UDim.new(0.5, 0) }) })
+				star.Activated:Connect(function()
+					Remotes.get("Favourite"):FireServer(category, item.Id)
+				end)
 			end
 		end
 	end
@@ -609,7 +656,7 @@ rebuildLocker = function()
 		Parent = lockerScroll,
 	})
 	-- Room at the end so the last sections can scroll up to the top too.
-	create("Frame", {
+	lockerSpacer = create("Frame", {
 		Size = UDim2.new(1, 0, 0, math.max(0, lockerScroll.AbsoluteWindowSize.Y - 220)),
 		BackgroundTransparency = 1,
 		LayoutOrder = 9999,
@@ -975,6 +1022,13 @@ local function robuxPack(parent: Instance, order: number, amount: string, robux:
 	button.Activated:Connect(onBuy)
 end
 
+local storeSpacer: Frame? = nil
+storeScroll:GetPropertyChangedSignal("AbsoluteWindowSize"):Connect(function()
+	if storeSpacer then
+		storeSpacer.Size = UDim2.new(1, 0, 0, math.max(0, storeScroll.AbsoluteWindowSize.Y - 140))
+	end
+end)
+
 local function rebuildStore()
 	for _, child in storeScroll:GetChildren() do
 		if not child:IsA("UIComponent") and not child:IsA("UIListLayout") then
@@ -1022,8 +1076,16 @@ local function rebuildStore()
 	local deal = Config.Economy.Lockpick
 	local have = (player:GetAttribute("SavedLockpicks") :: number?) or 0
 	sectionAnchors.Lockpick = heading(storeScroll, "LOCKPICKS", order)
-	smallNote(storeScroll, `Open a locked house in a match. Saved until you use one (up to {deal.MaxOwned}, and 3 per match). You have {have}.`, order + 1)
-	local lockpickRow = grid(storeScroll, order + 2, Vector2.new(165, 84))
+	smallNote(storeScroll, `Open a locked house (better loot) in a match. Saved until you use one. Up to {deal.MaxOwned}, and 3 per match.`, order + 1)
+	local haveCard = create("Frame", {
+		Size = UDim2.new(1, 0, 0, 64),
+		BackgroundColor3 = Color3.fromRGB(34, 36, 48),
+		LayoutOrder = order + 2,
+		Parent = storeScroll,
+	}, { corner(12), create("UIStroke", { Color = Color3.fromRGB(60, 62, 76), Thickness = 1 }) })
+	text({ Position = UDim2.fromOffset(16, 10), Size = UDim2.new(0.5, -16, 0, 44), Text = "YOU HAVE", TextColor3 = GREY_TEXT, TextXAlignment = Enum.TextXAlignment.Left, Parent = haveCard })
+	text({ AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -16, 0, 8), Size = UDim2.new(0.5, -16, 0, 48), Font = FONT_HEAVY, Text = `{have} / {deal.MaxOwned}`, TextXAlignment = Enum.TextXAlignment.Right, Parent = haveCard })
+	local lockpickRow = grid(storeScroll, order + 3, Vector2.new(165, 100))
 	robuxLikeButton(lockpickRow, 1, "1 LOCKPICK", `{deal.Coins} coins`, COIN, function()
 		confirmBuy("1 lockpick", `{deal.Coins} coins`, COIN, function()
 			Remotes.get("BuyLockpick"):FireServer(false)
@@ -1055,8 +1117,9 @@ local function rebuildStore()
 		end)
 	end
 	-- Room at the end so the last sections can scroll up to the top too.
-	create("Frame", {
-		Size = UDim2.new(1, 0, 0, math.max(0, storeScroll.AbsoluteWindowSize.Y - 260)),
+	storeSpacer = create("Frame", {
+		Name = "Spacer",
+		Size = UDim2.new(1, 0, 0, math.max(0, storeScroll.AbsoluteWindowSize.Y - 140)),
 		BackgroundTransparency = 1,
 		LayoutOrder = 9999,
 		Parent = storeScroll,
@@ -1118,6 +1181,9 @@ end
 
 player:GetAttributeChangedSignal("Coins"):Connect(refreshWallet)
 player:GetAttributeChangedSignal("Points"):Connect(refreshWallet)
+player:GetAttributeChangedSignal("FavouriteItems"):Connect(function()
+	rebuildLocker()
+end)
 player:GetAttributeChangedSignal("SavedLockpicks"):Connect(function()
 	rebuildStore()
 end)
@@ -1350,7 +1416,6 @@ RunService.RenderStepped:Connect(function()
 	turnBar.Position = UDim2.new(0, math.max(viewport.X - MENU_WIDTH, 300) / 2, 1, -22)
 
 	if stage then
-		local t = os.clock()
 		camera.CameraType = Enum.CameraType.Scriptable
 		-- Fits all four podiums into the space left of the menu, as close as the screen allows.
 		-- The camera looks along +Z, so moving it toward -X slides the podiums left on screen.
@@ -1362,7 +1427,8 @@ RunService.RenderStepped:Connect(function()
 		local visibleWidth = 2 * distance * tanHalf * aspect
 		local shift = (0.5 - (left + right) / 2) * visibleWidth
 		local target = stage + Vector3.new(-shift, 4.4, 0)
-		local eye = stage + Vector3.new(-shift + math.sin(t * 0.25) * 0.6, 5.2 + math.sin(t * 0.4) * 0.2, -distance)
+		-- The camera holds still: any drift makes the thin bright strips on the wall shimmer.
+		local eye = stage + Vector3.new(-shift, 5.2, -distance)
 
 		-- Locker close-up: just you, in the middle of the space left of the menu.
 		local closeDistance = 10.5
@@ -1370,7 +1436,7 @@ RunService.RenderStepped:Connect(function()
 		local closeShift = (0.5 - (left + right) / 2) * closeWidth
 		local you = stage + OWN_PODIUM
 		local closeTarget = you + Vector3.new(-closeShift, 4.1, 0)
-		local closeEye = you + Vector3.new(-closeShift + math.sin(t * 0.25) * 0.2, 4.6, -closeDistance)
+		local closeEye = you + Vector3.new(-closeShift, 4.6, -closeDistance)
 
 		local blend = lockerBlend
 		camera.CFrame = CFrame.lookAt(eye:Lerp(closeEye, blend), target:Lerp(closeTarget, blend))

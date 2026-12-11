@@ -25,6 +25,7 @@ export type Data = {
 	XP: number, -- total XP ever earned; the level comes from it (Shared.Progression)
 	Owned: { [string]: boolean }, -- "Category:Id" = true
 	Equipped: { [string]: string }, -- Category = Id
+	Favourites: { [string]: boolean }, -- "Category:Id" = true, starred in the Locker
 	Receipts: { [string]: boolean }, -- Robux purchases already given (so none count twice)
 }
 
@@ -49,7 +50,7 @@ local function default(): Data
 	for category, id in Cosmetics.Defaults :: { [string]: string } do
 		equipped[category] = id
 	end
-	return { Coins = 0, Points = 0, XP = 0, Lockpicks = 0, Owned = {}, Equipped = equipped, Receipts = {} }
+	return { Coins = 0, Points = 0, XP = 0, Lockpicks = 0, Owned = {}, Equipped = equipped, Favourites = {}, Receipts = {} }
 end
 
 -- Turns whatever was saved into a full, valid Data table.
@@ -66,6 +67,13 @@ local function clean(raw: any): Data
 		for itemKey, value in raw.Owned do
 			if type(itemKey) == "string" and value == true then
 				data.Owned[itemKey] = true
+			end
+		end
+	end
+	if type(raw.Favourites) == "table" then
+		for itemKey, value in raw.Favourites do
+			if type(itemKey) == "string" and value == true then
+				data.Favourites[itemKey] = true
 			end
 		end
 	end
@@ -116,6 +124,7 @@ function PlayerData.publish(player: Player)
 	player:SetAttribute("XP", data.XP)
 	player:SetAttribute("SavedLockpicks", data.Lockpicks)
 	player:SetAttribute("OwnedItems", HttpService:JSONEncode(data.Owned))
+	player:SetAttribute("FavouriteItems", HttpService:JSONEncode(data.Favourites))
 	for _, category in Cosmetics.Categories do
 		player:SetAttribute(`Equipped{category}`, data.Equipped[category])
 	end

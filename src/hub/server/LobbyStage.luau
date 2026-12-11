@@ -91,10 +91,10 @@ local function buildStage(slot: number): Vector3
 	-- Glowing ring where the floor meets the wall: one smooth neon disc with the floor
 	-- laid over it, so only a thin unbroken edge shows.
 	-- It sits a little in front of the wall so the wall panels can't chop it into dashes.
-	local ring = cylinder(stage, origin + Vector3.new(0, 0.08, 0), 0.16, radius * 2 - 2, GLOW, Enum.Material.Neon)
-	ring.Transparency = 0.8 -- dimmer than the strips: it's long and close to the camera
+	-- A wide, soft band (not a thin bright line, which shimmers).
+	local ring = cylinder(stage, origin + Vector3.new(0, 0.08, 0), 0.16, radius * 2 - 2, Color3.fromRGB(150, 154, 164), Enum.Material.SmoothPlastic)
 	ring.CastShadow = false
-	cylinder(stage, origin + Vector3.new(0, 0.1, 0), 0.2, radius * 2 - 2.6, FLOOR, Enum.Material.SmoothPlastic)
+	cylinder(stage, origin + Vector3.new(0, 0.1, 0), 0.2, radius * 2 - 4, FLOOR, Enum.Material.SmoothPlastic)
 
 	-- The wall: 120 thin panels make a smooth circle. Every tenth has a softly glowing strip.
 	local count = 120
@@ -107,8 +107,8 @@ local function buildStage(slot: number): Vector3
 		panel.CastShadow = false
 		if i % 10 == 0 then
 			-- Wide enough not to flicker into dashes at a distance.
-			local strip = box(stage, facing * CFrame.new(0, wallHeight / 2, -0.45), Vector3.new(0.35, wallHeight, 0.1), GLOW, Enum.Material.Neon)
-			strip.Transparency = GLOW_TRANSPARENCY
+			-- Wide, and soft-white plastic rather than neon: thin glowing lines shimmer.
+			local strip = box(stage, facing * CFrame.new(0, wallHeight / 2, -0.5), Vector3.new(0.7, wallHeight, 0.15), Color3.fromRGB(196, 200, 210), Enum.Material.SmoothPlastic)
 			strip.CastShadow = false
 		end
 	end

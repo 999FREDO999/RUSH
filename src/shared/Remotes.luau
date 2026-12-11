@@ -17,6 +17,7 @@ local NAMES = {
 	"Buy", -- (category: string, id: string) buy a Store item
 	"BuyCoins", -- (pack: number) buy coins with Robux (Config.Economy.CoinPacks)
 	"PreviewLook", -- (category: "Outfit" | "Backpack" | nil, id: string?) try on a Store item on your stage; nil stops
+	"Favourite", -- (category: string, id: string) star or unstar an owned item in the Locker
 	"BuyLockpick", -- (withPoints: boolean) buy one lockpick with coins, or with Rush Points
 	"BuyPoints", -- (pack: number) buy Rush Points with Robux (Config.Economy.PointPacks)
 

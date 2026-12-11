@@ -79,6 +79,24 @@ local function buy(player: Player, category: any, id: any)
 	busy[player] = nil
 end
 
+-- Stars or unstars an item you own (Locker favourites).
+local function favourite(player: Player, category: any, id: any)
+	local data = PlayerData.get(player)
+	if not data or type(category) ~= "string" or type(id) ~= "string" then
+		return
+	end
+	if not Cosmetics.find(category, id) or not Cosmetics.owns(data.Owned, category, id) then
+		return
+	end
+	local itemKey = `{category}:{id}`
+	if data.Favourites[itemKey] then
+		data.Favourites[itemKey] = nil
+	else
+		data.Favourites[itemKey] = true
+	end
+	changed(player)
+end
+
 -- Buys one lockpick with coins, or with Rush Points.
 local function buyLockpick(player: Player, withPoints: any)
 	local data = PlayerData.get(player)
@@ -191,6 +209,7 @@ function Shop.init()
 	Remotes.get("BuyCoins").OnServerEvent:Connect(buyCoins)
 	Remotes.get("BuyPoints").OnServerEvent:Connect(buyPoints)
 	Remotes.get("BuyLockpick").OnServerEvent:Connect(buyLockpick)
+	Remotes.get("Favourite").OnServerEvent:Connect(favourite)
 	MarketplaceService.ProcessReceipt = processReceipt
 
 	Players.PlayerRemoving:Connect(function(player)
