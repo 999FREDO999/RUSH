@@ -77,7 +77,7 @@ tables, beds and shelves rather than on the floor.
 
 ## Gun lockers and The Armory
 
-- **Field gun lockers** (server/GunLockers.luau, model Kit.gunLocker): 8 to 10 each game, put in new random outdoor spots (at most one per place, never at Mirror Lake). Hold E for 3 seconds to open; each opens once and drops one Rare (65%) or Epic (35%) gun plus ammo. Tunables at the top of GunLockers.luau.
+- **Hidden gun lockers** (server/GunLockers.luau, model Kit.gunLocker): 8 to 10 each game, inside buildings against a ground-floor wall, new random spots each game (at most one per place). Hold E for 3 seconds to open; each opens once and drops one Rare (65%) or Epic (35%) gun plus ammo. Tunables at the top of GunLockers.luau.
 - **The Armory** (MapLayout place, Places.buildArmory): concrete bunker on the hill between Old Town and Volt Station. Four armory lockers inside, always Epic. Re-armed each round.
 - Locker guns are normal floor loot, so the player's Gunsmith build applies when picked up.
 - Locked houses are now rolled fresh every game (Kit.freshRng); the island layout itself stays the same (Kit.rng seed).
