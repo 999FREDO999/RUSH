@@ -21,6 +21,7 @@ local Cosmetics = require(ReplicatedStorage.Shared.Cosmetics)
 local Gunsmith = require(ReplicatedStorage.Shared.Gunsmith)
 local Items = require(ReplicatedStorage.Shared.Items)
 local Workbench = require(script.Parent:WaitForChild("Workbench"))
+local Emotes = require(ReplicatedStorage.Shared.Emotes)
 local Progression = require(ReplicatedStorage.Shared.Progression)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
 
@@ -403,8 +404,8 @@ end
 -- Your picks are saved and go with you into every match.
 lockerScroll:Destroy()
 lockerScroll = scrollPage(lockerPage)
-lockerScroll.Position = UDim2.fromOffset(0, 46)
-lockerScroll.Size = UDim2.new(1, 0, 1, -46)
+lockerScroll.Position = UDim2.fromOffset(0, 88)
+lockerScroll.Size = UDim2.new(1, 0, 1, -88)
 
 -- Locker section buttons (like the Store's) and a sort button.
 local LOCKER_JUMPS = {
@@ -412,9 +413,10 @@ local LOCKER_JUMPS = {
 	{ "BACKPACKS", "Backpack" },
 	{ "MELEE", "Breaker" },
 	{ "GUNS", "GunSkin" },
+	{ "EMOTES", "Emote" },
 	{ "GUNSMITH", "Gunsmith" },
 }
-local LOCKER_ORDER = { "Outfit", "Backpack", "Breaker", "GunSkin" }
+local LOCKER_ORDER = { "Outfit", "Backpack", "Breaker", "GunSkin", "Emote" }
 local lockerAnchors: { [string]: GuiObject } = {}
 local lockerJumpButtons: { [string]: TextButton } = {}
 local lockerLit = ""
@@ -426,12 +428,12 @@ local rebuildLocker: () -> ()
 
 local lockerJumpBar = create("Frame", {
 	Position = UDim2.fromOffset(0, -38),
-	Size = UDim2.new(1, 0, 0, 38),
+	Size = UDim2.new(1, 0, 0, 80),
 	BackgroundTransparency = 1,
 	Parent = lockerPage,
 }, {
 	create("UIGridLayout", {
-		CellSize = UDim2.new(1 / 5, -5, 0, 38),
+		CellSize = UDim2.new(1 / 3, -5, 0, 38),
 		CellPadding = UDim2.fromOffset(6, 4),
 		SortOrder = Enum.SortOrder.LayoutOrder,
 	}),
@@ -505,7 +507,7 @@ for order, jump in LOCKER_JUMPS do
 end
 
 local sortButton = create("TextButton", {
-	Position = UDim2.fromOffset(0, 6),
+	Position = UDim2.fromOffset(0, 48),
 	Size = UDim2.new(1, 0, 0, 32),
 	BackgroundColor3 = PANEL,
 	BackgroundTransparency = 0.25,
@@ -634,7 +636,7 @@ end
 -- with stock, and an overall change.
 local benchPanel = create("Frame", {
 	Position = UDim2.fromOffset(20, 70),
-	Size = UDim2.fromOffset(380, 0),
+	Size = UDim2.fromOffset(470, 0),
 	AutomaticSize = Enum.AutomaticSize.Y,
 	BackgroundColor3 = PANEL,
 	BackgroundTransparency = 0.15,
@@ -680,8 +682,8 @@ local function fillStats(parent: Instance, gunId: string, build: { [string]: str
 		local change = if before ~= 0 then (after - before) / before else 0
 		local better = if higherBetter then change else -change
 		overall += better
-		local row = create("Frame", { Size = UDim2.new(1, 0, 0, 22), BackgroundTransparency = 1, LayoutOrder = index, Parent = statsBox })
-		text({ Size = UDim2.new(0.28, 0, 1, 0), TextScaled = false, TextSize = 15, Font = FONT_HEAVY, Text = stat[1] :: string, TextColor3 = GREY_TEXT, TextXAlignment = Enum.TextXAlignment.Left, Parent = row })
+		local row = create("Frame", { Size = UDim2.new(1, 0, 0, 28), BackgroundTransparency = 1, LayoutOrder = index, Parent = statsBox })
+		text({ Size = UDim2.new(0.28, 0, 1, 0), TextScaled = false, TextSize = 19, Font = FONT_HEAVY, Text = stat[1] :: string, TextColor3 = GREY_TEXT, TextXAlignment = Enum.TextXAlignment.Left, Parent = row })
 		-- Bar: grey = stock, coloured end = what the build adds or takes away.
 		local barFrame = create("Frame", { Position = UDim2.new(0.28, 0, 0.5, -4), Size = UDim2.new(0.44, 0, 0, 8), BackgroundColor3 = Color3.fromRGB(44, 46, 58), Parent = row }, { corner(4) })
 		local maxValue = stat[5] :: number
@@ -698,13 +700,13 @@ local function fillStats(parent: Instance, gunId: string, build: { [string]: str
 		if math.abs(b - a) > 0.001 then
 			create("Frame", { Position = UDim2.fromScale(math.min(a, b), 0), Size = UDim2.fromScale(math.abs(b - a), 1), BackgroundColor3 = if b > a then GOOD else BAD, Parent = barFrame }, { corner(4) })
 		end
-		text({ Position = UDim2.fromScale(0.74, 0), Size = UDim2.new(0.12, 0, 1, 0), TextScaled = false, TextSize = 15, Text = show(after), TextXAlignment = Enum.TextXAlignment.Right, Parent = row })
+		text({ Position = UDim2.fromScale(0.74, 0), Size = UDim2.new(0.12, 0, 1, 0), TextScaled = false, TextSize = 19, Text = show(after), TextXAlignment = Enum.TextXAlignment.Right, Parent = row })
 		local percent = math.floor(math.abs(better) * 100 + 0.5)
 		text({
 			Position = UDim2.fromScale(0.87, 0),
 			Size = UDim2.new(0.13, 0, 1, 0),
 			TextScaled = false,
-			TextSize = 15,
+			TextSize = 19,
 			Font = FONT_HEAVY,
 			Text = if percent == 0 then "" elseif better > 0 then `+{percent}%` else `-{percent}%`,
 			TextColor3 = if better > 0 then GOOD else BAD,
@@ -714,9 +716,9 @@ local function fillStats(parent: Instance, gunId: string, build: { [string]: str
 	end
 	local overallPercent = math.floor(math.abs(overall) * 100 + 0.5)
 	text({
-		Size = UDim2.new(1, 0, 0, 24),
+		Size = UDim2.new(1, 0, 0, 30),
 		TextScaled = false,
-		TextSize = 17,
+		TextSize = 22,
 		Font = FONT_HEAVY,
 		Text = if overallPercent == 0 then "OVERALL: STOCK BALANCE" elseif overall > 0 then `OVERALL: +{overallPercent}%` else `OVERALL: -{overallPercent}%`,
 		TextColor3 = if overallPercent == 0 then WHITE elseif overall > 0 then GOOD else BAD,
@@ -743,20 +745,20 @@ refreshBenchPanel = function()
 		end
 	end
 	text({
-		Size = UDim2.new(1, -16, 0, 26),
+		Size = UDim2.new(1, -16, 0, 32),
 		Position = UDim2.fromOffset(8, 0),
 		Font = FONT_HEAVY,
 		Text = string.upper(Items.Defs[gunsmithGun].DisplayName),
 		TextXAlignment = Enum.TextXAlignment.Left,
 		LayoutOrder = 1,
-		Parent = create("Frame", { Size = UDim2.new(1, 0, 0, 26), BackgroundTransparency = 1, LayoutOrder = 1, Parent = benchPanel }, {
+		Parent = create("Frame", { Size = UDim2.new(1, 0, 0, 32), BackgroundTransparency = 1, LayoutOrder = 1, Parent = benchPanel }, {
 			create("UIPadding", { PaddingLeft = UDim.new(0, 12) }),
 		}),
 	})
 	text({
 		Size = UDim2.new(1, 0, 0, 18),
 		TextScaled = false,
-		TextSize = 14,
+		TextSize = 18,
 		TextWrapped = true,
 		AutomaticSize = Enum.AutomaticSize.Y,
 		Text = if #names > 0 then table.concat(names, "  ·  ") else "Stock build",
@@ -934,6 +936,9 @@ rebuildLocker = function()
 				text({ Position = UDim2.new(0, 6, 1, -32), Size = UDim2.new(1, -12, 0, 24), Text = item.Name, Parent = button })
 				button.Activated:Connect(function()
 					equipRemote:FireServer(category, item.Id)
+					if category == "Emote" and player.Character then
+						Emotes.play(player.Character, item.Id)
+					end
 					showOff(category)
 				end)
 				-- Star to favourite it.
@@ -1006,8 +1011,9 @@ local SECTION_INFO = {
 	Backpack = "Sits on your back in the lobby and in matches.",
 	Breaker = "Paints your Breaker, the melee you always carry. Tap the colours to try one.",
 	GunSkin = "Paints every gun you pick up in a match. Tap the colours to try one.",
+	Emote = "Dance, cheer or show off in the lobby. Tap one to see it.",
 }
-local STORE_ORDER = { "Outfit", "Backpack", "Breaker", "GunSkin" }
+local STORE_ORDER = { "Outfit", "Backpack", "Breaker", "GunSkin", "Emote" }
 
 -- Section buttons above the Store: tap one to jump to it.
 local jumpBar = create("Frame", {
@@ -1027,6 +1033,7 @@ local JUMPS = {
 	{ "BACKPACKS", "Backpack" },
 	{ "MELEE", "Breaker" },
 	{ "GUNS", "GunSkin" },
+	{ "EMOTES", "Emote" },
 	{ "LOCKPICKS", "Lockpick" },
 	{ "GET RP", "Points" },
 	{ "GET COINS", "Coins" },
@@ -1125,7 +1132,11 @@ end
 local previewRemote = Remotes.get("PreviewLook")
 local lookPreviewOn = false
 local function tryOn(category: string, id: string)
-	if category == "GunSkin" or category == "Breaker" then
+	if category == "Emote" then
+		if player.Character then
+			Emotes.play(player.Character, id)
+		end
+	elseif category == "GunSkin" or category == "Breaker" then
 		previewCamo = { Category = category :: string, Id = id }
 	else
 		previewRemote:FireServer(category, id)
@@ -1687,12 +1698,107 @@ local function updateHeldItem()
 	end
 end
 
+
+---------------------------------------------------------------------------
+-- EMOTE button (bottom left, or press G): pick one of your emotes to play.
+---------------------------------------------------------------------------
+
+local emoteButton = create("TextButton", {
+	AnchorPoint = Vector2.new(0, 1),
+	Position = UDim2.new(0, 20, 1, -20),
+	Size = UDim2.fromOffset(120, 44),
+	BackgroundColor3 = PANEL,
+	BackgroundTransparency = 0.15,
+	AutoButtonColor = true,
+	Font = FONT_HEAVY,
+	Text = "EMOTE (G)",
+	TextScaled = true,
+	TextColor3 = WHITE,
+	Parent = gui,
+}, {
+	create("UICorner", { CornerRadius = UDim.new(0.5, 0) }),
+	create("UIStroke", { Color = WHITE, Transparency = 0.8, Thickness = 1, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }),
+	create("UIPadding", { PaddingTop = UDim.new(0, 10), PaddingBottom = UDim.new(0, 10), PaddingLeft = UDim.new(0, 8), PaddingRight = UDim.new(0, 8) }),
+})
+local emoteMenu = create("Frame", {
+	AnchorPoint = Vector2.new(0, 1),
+	Position = UDim2.new(0, 20, 1, -72),
+	Size = UDim2.fromOffset(300, 0),
+	AutomaticSize = Enum.AutomaticSize.Y,
+	BackgroundColor3 = PANEL,
+	BackgroundTransparency = 0.1,
+	Visible = false,
+	Parent = gui,
+}, {
+	corner(14),
+	create("UIPadding", { PaddingLeft = UDim.new(0, 10), PaddingRight = UDim.new(0, 10), PaddingTop = UDim.new(0, 10), PaddingBottom = UDim.new(0, 10) }),
+	create("UIGridLayout", { CellSize = UDim2.new(0.5, -5, 0, 40), CellPadding = UDim2.fromOffset(10, 8), SortOrder = Enum.SortOrder.LayoutOrder }),
+})
+local function rebuildEmoteMenu()
+	for _, child in emoteMenu:GetChildren() do
+		if child:IsA("TextButton") then
+			child:Destroy()
+		end
+	end
+	local owned = ownedSet()
+	for order, emote in Cosmetics.Emotes do
+		if Cosmetics.owns(owned, "Emote", emote.Id) then
+			local color = Cosmetics.RarityColors[emote.Rarity] or Color3.fromRGB(60, 62, 76)
+			local button = create("TextButton", {
+				BackgroundColor3 = Color3.fromRGB(34, 36, 48),
+				AutoButtonColor = true,
+				Font = FONT_HEAVY,
+				Text = emote.Name,
+				TextScaled = true,
+				TextColor3 = WHITE,
+				LayoutOrder = order,
+				Parent = emoteMenu,
+			}, {
+				create("UICorner", { CornerRadius = UDim.new(0.5, 0) }),
+				create("UIStroke", { Color = color, Thickness = 2, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }),
+				create("UIPadding", { PaddingTop = UDim.new(0, 9), PaddingBottom = UDim.new(0, 9), PaddingLeft = UDim.new(0, 8), PaddingRight = UDim.new(0, 8) }),
+			})
+			button.Activated:Connect(function()
+				emoteMenu.Visible = false
+				if player.Character then
+					Emotes.play(player.Character, emote.Id)
+				end
+			end)
+		end
+	end
+end
+local function toggleEmoteMenu()
+	if not emoteMenu.Visible then
+		rebuildEmoteMenu()
+	end
+	emoteMenu.Visible = not emoteMenu.Visible
+end
+emoteButton.Activated:Connect(toggleEmoteMenu)
+UserInputService.InputBegan:Connect(function(input: InputObject, processed: boolean)
+	if not processed and input.KeyCode == Enum.KeyCode.G then
+		toggleEmoteMenu()
+	end
+end)
+
 local lockerBlend = 0 -- 0 = the whole stage, 1 = close up on you (Locker)
 -- Gun camos and the Gunsmith show the gun on a workbench instead of your character.
 -- Switching there and back fades through black.
 local benchShown = false
-local fadeLevel = 0
-local fadeTo: boolean? = nil
+-- Showing off the melee: your character lifts the Breaker and the camera moves in on it.
+local meleeBlend = 0
+local MELEE_POSE = {
+	RightShoulder = Vector3.new(80, 0, 18),
+	RightElbow = Vector3.new(55, 0, 0),
+	Neck = Vector3.new(-8, -20, 0),
+}
+-- Moving between your character and the bench: the camera pushes in and blurs, then the
+-- other scene eases in from a little further back.
+local TRANSITION_TIME = 0.8
+local transitionTo: boolean? = nil
+local transitionTime = 0
+local blur = Instance.new("BlurEffect")
+blur.Size = 0
+blur.Parent = workspace.CurrentCamera
 local fade = create("Frame", {
 	Size = UDim2.fromScale(1, 1),
 	BackgroundColor3 = Color3.new(0, 0, 0),
@@ -1739,20 +1845,54 @@ RunService.RenderStepped:Connect(function()
 
 	-- Workbench: when the Locker is showing gun camos or the Gunsmith.
 	local benchWanted = stage ~= nil and currentPage == "LOCKER" and (lockerLit == "GunSkin" or lockerLit == "Gunsmith")
-	if benchWanted ~= benchShown and fadeTo == nil then
-		fadeTo = benchWanted
+	if benchWanted ~= benchShown and transitionTo == nil then
+		transitionTo = benchWanted
+		transitionTime = 0
 	end
-	if fadeTo ~= nil then
-		fadeLevel = math.min(1, fadeLevel + dt * 8)
-		if fadeLevel >= 1 then
-			benchShown = fadeTo :: boolean
-			fadeTo = nil
+	-- push > 0: the old scene moving in; push < 0: the new scene settling.
+	local push = 0
+	local haze = 0
+	if transitionTo ~= nil then
+		transitionTime += dt
+		local half = TRANSITION_TIME / 2
+		if transitionTime < half then
+			local k = transitionTime / half
+			k = k * k
+			push = 3 * k
+			haze = k
+		else
+			if benchShown ~= transitionTo then
+				benchShown = transitionTo :: boolean
+			end
+			local k = 1 - math.clamp((transitionTime - half) / half, 0, 1)
+			k = 1 - (1 - k) * (1 - k)
+			push = -2.5 * k
+			haze = k
+			if transitionTime >= TRANSITION_TIME then
+				transitionTo = nil
+			end
 		end
-	else
-		fadeLevel = math.max(0, fadeLevel - dt * 6)
 	end
-	fade.BackgroundTransparency = 1 - fadeLevel
+	fade.BackgroundTransparency = 1 - 0.75 * haze
+	blur.Size = 22 * haze
+	if blur.Parent ~= camera then
+		blur.Parent = camera
+	end
 	benchPanel.Visible = benchShown
+	emoteButton.Visible = not benchShown and currentPage ~= "STORE"
+	if not emoteButton.Visible then
+		emoteMenu.Visible = false
+	end
+
+	local showMelee = currentPage == "LOCKER" and lockerLit == "Breaker" and not benchShown
+	if showMelee then
+		heldSlot = "Breaker"
+		targetYaw = -0.55
+	end
+	meleeBlend += ((if showMelee then 1 else 0) - meleeBlend) * math.min(1, dt * 5)
+	if character then
+		Emotes.hold(character, MELEE_POSE, meleeBlend)
+	end
 
 	local viewport = camera.ViewportSize
 	turnBar.Visible = inLocker and stage ~= nil and not benchShown
@@ -1781,6 +1921,15 @@ RunService.RenderStepped:Connect(function()
 		local closeTarget = you + Vector3.new(-closeShift, 4.1, 0)
 		local closeEye = you + Vector3.new(-closeShift, 4.6, -closeDistance)
 
+		-- Melee close-up: nearer, and aimed at the Breaker in your hand.
+		local meleeDistance = 6.5
+		local meleeWidth = 2 * meleeDistance * tanHalf * aspect
+		local meleeShift = (0.5 - (left + right) / 2) * meleeWidth
+		local meleeTarget = you + Vector3.new(-meleeShift - 0.6, 4.9, 0)
+		local meleeEye = you + Vector3.new(-meleeShift - 0.6, 5.3, -meleeDistance)
+		closeTarget = closeTarget:Lerp(meleeTarget, meleeBlend)
+		closeEye = closeEye:Lerp(meleeEye, meleeBlend)
+
 		local blend = lockerBlend
 		camera.CFrame = CFrame.lookAt(eye:Lerp(closeEye, blend), target:Lerp(closeTarget, blend))
 		camera.FieldOfView = FIELD_OF_VIEW
@@ -1789,10 +1938,14 @@ RunService.RenderStepped:Connect(function()
 			local builds = decodeAttribute("GunBuilds")
 			local build = if type(builds[gunsmithGun]) == "table" then builds[gunsmithGun] else {}
 			Workbench.show(stage, gunsmithGun, player:GetAttribute("EquippedGunSkin") :: string?, build)
+			Workbench.update()
 			-- The gun sits in the middle of the space right of the stats card and left of the menu.
 			local benchWidth = 2 * Workbench.Distance * tanHalf * aspect
-			local benchLeft = math.clamp(420 / math.max(viewport.X, 1), 0, 0.4)
+			local benchLeft = math.clamp(500 / math.max(viewport.X, 1), 0, 0.45)
 			camera.CFrame = Workbench.camera((0.5 - (benchLeft + right) / 2) * benchWidth)
+		end
+		if push ~= 0 then
+			camera.CFrame = camera.CFrame * CFrame.new(0, 0, -push)
 		end
 	end
 

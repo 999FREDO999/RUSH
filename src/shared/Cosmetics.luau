@@ -8,6 +8,7 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Items = require(ReplicatedStorage.Shared.Items)
+local Emotes = require(ReplicatedStorage.Shared.Emotes)
 
 local Cosmetics = {}
 
@@ -406,13 +407,18 @@ Cosmetics.Prices = {
 	Backpack = { Uncommon = 600, Rare = 1000, Epic = 1500, Legendary = 500 },
 	GunSkin = { Uncommon = 800, Rare = 1200, Epic = 1800, Legendary = 700 },
 	Breaker = { Uncommon = 500, Rare = 800, Epic = 1200, Legendary = 400 },
+	Emote = { Uncommon = 400, Rare = 700, Epic = 1000, Legendary = 400 },
 }
+
+-- Emotes live in Shared.Emotes (with their animations); the Locker and Store list them here.
+Cosmetics.Emotes = Emotes.List
 
 local LISTS = {
 	Outfit = Cosmetics.Outfits,
 	Backpack = Cosmetics.Backpacks,
 	GunSkin = Cosmetics.GunSkins,
 	Breaker = Cosmetics.BreakerSkins,
+	Emote = Cosmetics.Emotes,
 }
 for category, items in LISTS do
 	for _, item in items :: { any } do
@@ -438,11 +444,11 @@ end
 ---------------------------------------------------------------------------
 
 -- The four Locker slots. Each player's pick is saved as player attribute Equipped<Slot>.
-Cosmetics.Categories = { "Outfit", "Backpack", "GunSkin", "Breaker" }
-Cosmetics.CategoryNames = { Outfit = "OUTFIT", Backpack = "BACKPACK", GunSkin = "GUN CAMO", Breaker = "MELEE CAMO" }
+Cosmetics.Categories = { "Outfit", "Backpack", "GunSkin", "Breaker", "Emote" }
+Cosmetics.CategoryNames = { Outfit = "OUTFIT", Backpack = "BACKPACK", GunSkin = "GUN CAMO", Breaker = "MELEE CAMO", Emote = "EMOTE" }
 -- Section titles in the Store.
-Cosmetics.StoreSectionNames = { Outfit = "OUTFITS", Backpack = "BACKPACKS", GunSkin = "GUN CAMOS", Breaker = "MELEE CAMOS" }
-Cosmetics.Defaults = { Outfit = "Avatar", Backpack = "None", GunSkin = "Factory", Breaker = "Classic" }
+Cosmetics.StoreSectionNames = { Outfit = "OUTFITS", Backpack = "BACKPACKS", GunSkin = "GUN CAMOS", Breaker = "MELEE CAMOS", Emote = "EMOTES" }
+Cosmetics.Defaults = { Outfit = "Avatar", Backpack = "None", GunSkin = "Factory", Breaker = "Classic", Emote = "Wave" }
 
 -- How many items of each kind are in the Store each day, and how often they change.
 Cosmetics.ShopPerCategory = 3
@@ -457,6 +463,8 @@ function Cosmetics.list(category: string): { any }
 		return Cosmetics.GunSkins
 	elseif category == "Breaker" then
 		return Cosmetics.BreakerSkins
+	elseif category == "Emote" then
+		return Cosmetics.Emotes
 	end
 	return {}
 end
@@ -491,6 +499,8 @@ function Cosmetics.swatch(category: string, item: any): { Color3 }
 		return if item.Gear then { item.Gear.Color } else { Color3.fromRGB(50, 52, 60) }
 	elseif category == "GunSkin" then
 		return if item.Primary then { item.Primary, item.Secondary } else { Color3.fromRGB(46, 48, 52), Color3.fromRGB(88, 92, 98) }
+	elseif category == "Emote" then
+		return { Cosmetics.RarityColors[item.Rarity] or Color3.fromRGB(90, 92, 104) }
 	end
 	return { item.Color }
 end
