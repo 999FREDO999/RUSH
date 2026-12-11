@@ -8,18 +8,27 @@
 -- Live:    the storm runs. Last one standing wins.
 -- Ended:   the winner screen shows, then a fresh round starts.
 --
--- In this prototype the whole loop stays inside the Match place. Sending players back to
--- the hub comes in Phase 2.
+-- In the published game each match runs in its own private (reserved) server made by the
+-- hub's queue. When it ends, everyone is sent back to the hub. In Studio, or in a server
+-- that wasn't made by the queue, rounds simply repeat so you can keep testing.
 
+local HttpService = game:GetService("HttpService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
+local Config = require(ReplicatedStorage.Shared.Config)
+local Cosmetics = require(ReplicatedStorage.Shared.Cosmetics)
+local Gunsmith = require(ReplicatedStorage.Shared.Gunsmith)
 local MapLayout = require(ReplicatedStorage.Shared.MapLayout)
 local MatchConfig = require(ReplicatedStorage.Shared.MatchConfig)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
+local PlayerData = require(ReplicatedStorage.Shared.PlayerData)
+local Progression = require(ReplicatedStorage.Shared.Progression)
+local TeleportHelper = require(ReplicatedStorage.Shared.TeleportHelper)
 local Combat = require(script.Parent.Combat)
 local Loot = require(script.Parent.Loot)
+local GunLockers = require(script.Parent.GunLockers)
 local Storm = require(script.Parent.Storm)
 
 local Match = {}
@@ -27,6 +36,7 @@ local Match = {}
 local announceRemote = Remotes.get("Announce")
 local killFeedRemote = Remotes.get("KillFeed")
 local resultRemote = Remotes.get("MatchResult")
+local toastRemote = Remotes.get("Toast")
 local dropJumpRemote = Remotes.get("DropJump")
 
 -- Everyone's device reads the match's state from attributes on this folder.
@@ -35,10 +45,21 @@ matchState.Name = "MatchState"
 matchState.Parent = ReplicatedStorage
 
 local rng = Random.new()
+local applyLoadout: (Player, Humanoid) -> ()
+
+-- True when this server was made by the hub's queue for one match.
+local IS_RESERVED = game.PrivateServerId ~= "" and game.PrivateServerOwnerId == 0
+-- True when players can be sent back to the hub from here.
+local HUB_PLACE_ID = if IS_RESERVED then TeleportHelper.resolvePlaceId(Config.PlaceIds.Hub) else Config.PlaceIds.Hub
+local HUB_AVAILABLE = IS_RESERVED and (TeleportHelper.canTeleport(HUB_PLACE_ID))
+-- In a queued match the warm-up starts as soon as the first player arrives,
+-- and the others load in during it.
+local MIN_PLAYERS = if IS_RESERVED then 1 else MatchConfig.MinPlayers
 local lootSpots: { { Position: Vector3, Tier: string } } = {}
 local startingPlayers = 0
 local lastEliminated: Player? = nil
-local carrierWelds: { [Player]: WeldConstraint } = {}
+-- Players riding the airship (they walk around its deck; see client/Airship.client.luau).
+local carrierRiders: { [Player]: boolean } = {}
 
 local function now(): number
 	return workspace:GetServerTimeNow()
@@ -89,18 +110,48 @@ local function readyPlayers(): { Player }
 	return list
 end
 
--- Coins a player would earn (design doc, "Earning"). Saving coins comes in Phase 3,
--- so for now this number is only shown on the results screen.
+-- Coins a player earns for one match (amounts in Config.Economy), plus a bonus for
+-- finishing near the top.
 local function coinsFor(placement: number, kills: number, won: boolean): number
-	local coins = 5 + kills * 3
+	local economy = Config.Economy
+	local coins = economy.PlayCoins + kills * economy.EliminationCoins
 	if won then
-		coins += 100
+		coins += economy.WinCoins
 	elseif placement <= 10 then
 		coins += 25
 	elseif placement <= 25 then
 		coins += 10
 	end
 	return coins
+end
+
+-- Gunsmith mastery points earned this match: [player][gunId] = points.
+local matchMastery: { [Player]: { [string]: number } } = {}
+local function addMastery(player: Player, gunId: string?, points: number)
+	if not gunId or not Gunsmith.isGun(gunId) then
+		return
+	end
+	local mine = matchMastery[player] or {}
+	mine[gunId] = (mine[gunId] or 0) + points
+	matchMastery[player] = mine
+end
+Players.PlayerRemoving:Connect(function(player)
+	matchMastery[player] = nil
+end)
+
+-- Saves the coins, XP and gun mastery straight away, so they're waiting in the lobby.
+local function payOut(player: Player, coins: number, xp: number)
+	if player:GetAttribute("Paid") == true then
+		return
+	end
+	player:SetAttribute("Paid", true)
+	local mastery = matchMastery[player]
+	matchMastery[player] = nil
+	task.spawn(function()
+		if PlayerData.addRewardsAsync(player.UserId, coins, xp, mastery) then
+			toastRemote:FireClient(player, `+{coins} coins and +{xp} XP saved`)
+		end
+	end)
 end
 
 local function rootPosition(player: Player): Vector3?
@@ -124,13 +175,28 @@ local function endMatch(winner: Player?)
 	if winner then
 		local kills = (winner:GetAttribute("Kills") :: number?) or 0
 		winner:SetAttribute("Placement", 1)
+		-- Every gun type you're holding when you win earns mastery.
+		local held: { [string]: boolean } = {}
+		for _, container in { winner:FindFirstChildOfClass("Backpack"), winner.Character } :: { Instance? } do
+			if container then
+				for _, tool in container:GetChildren() do
+					local gunId = tool:IsA("Tool") and tool:GetAttribute("ItemId")
+					if type(gunId) == "string" and not held[gunId] then
+						held[gunId] = true
+						addMastery(winner, gunId, Gunsmith.MasteryForWin)
+					end
+				end
+			end
+		end
 		resultRemote:FireClient(winner, {
 			Placement = 1,
 			Kills = kills,
 			Won = true,
 			WinnerName = winner.DisplayName,
 			Coins = coinsFor(1, kills, true),
+			XP = Progression.matchXP(1, kills, true),
 		})
+		payOut(winner, coinsFor(1, kills, true), Progression.matchXP(1, kills, true))
 		announce(`{winner.DisplayName} is the last one standing!`, 6)
 	else
 		announce("Match over", 4)
@@ -164,6 +230,7 @@ local function eliminate(player: Player, position: Vector3?, how: string?)
 	local killer, weapon = Combat.getKiller(player)
 	if killer then
 		killer:SetAttribute("Kills", ((killer:GetAttribute("Kills") :: number?) or 0) + 1)
+		addMastery(killer, Gunsmith.gunFromName(weapon), Gunsmith.MasteryPerElimination)
 		killFeedRemote:FireAllClients(`{killer.DisplayName} eliminated {player.DisplayName} ({weapon})`)
 	elseif how then
 		killFeedRemote:FireAllClients(`{player.DisplayName} {how}`)
@@ -182,8 +249,10 @@ local function eliminate(player: Player, position: Vector3?, how: string?)
 		Won = false,
 		WinnerName = nil,
 		Coins = coinsFor(placement, kills, false),
+		XP = Progression.matchXP(placement, kills, false),
 		KilledBy = if killer then killer.DisplayName else nil,
 	})
+	payOut(player, coinsFor(placement, kills, false), Progression.matchXP(placement, kills, false))
 
 	updateAliveCount()
 	checkForWinner()
@@ -193,6 +262,101 @@ end
 -- Spawning
 ---------------------------------------------------------------------------
 
+-- Shows the looks the player picked in the lobby Locker (they arrive with the teleport).
+function applyLoadout(player: Player, humanoid: Humanoid)
+	local backpack = player:FindFirstChildOfClass("Backpack")
+	local breaker = backpack and backpack:FindFirstChild("Breaker")
+	local handle = breaker and breaker:FindFirstChild("Handle")
+	if handle and handle:IsA("BasePart") then
+		local skin = Cosmetics.getBreakerSkin(player:GetAttribute("EquippedBreaker") :: string?)
+		handle.Color = skin.Color
+		handle.Material = skin.Material
+	end
+	local outfit = player:GetAttribute("EquippedOutfit") :: string?
+	local pack = player:GetAttribute("EquippedBackpack") :: string?
+	if (outfit and outfit ~= "Avatar") or (pack and pack ~= "None") then
+		task.spawn(Cosmetics.applyOutfit, player, humanoid, outfit, pack)
+	end
+end
+
+-- The Gunsmith build (as Gunsmith.encode text) this player has for one gun type.
+local function buildFor(player: Player, gunId: string): string
+	local raw = player:GetAttribute("GunBuilds")
+	if type(raw) ~= "string" then
+		return ""
+	end
+	local ok, builds = pcall(function()
+		return HttpService:JSONDecode(raw)
+	end)
+	if not ok or type(builds) ~= "table" or type(builds[gunId]) ~= "table" then
+		return ""
+	end
+	return Gunsmith.encode(builds[gunId])
+end
+
+-- Paints every gun the player picks up with their gun skin, and fits their Gunsmith build.
+local function watchGunSkins(player: Player, character: Model)
+	local function onTool(child: Instance)
+		if not (child:IsA("Tool") and child:GetAttribute("Kind") == "Gun") then
+			return
+		end
+		if child:GetAttribute("Skin") == nil then
+			local skin = player:GetAttribute("EquippedGunSkin") :: string?
+			child:SetAttribute("Skin", skin or "Factory")
+			Cosmetics.skinGun(child, skin)
+		end
+		-- The build follows whoever holds the gun, so a looted gun gets your attachments.
+		if child:GetAttribute("BuildOwner") ~= player.UserId then
+			child:SetAttribute("BuildOwner", player.UserId)
+			child:SetAttribute("Build", buildFor(player, child:GetAttribute("ItemId") :: string))
+			local def = Gunsmith.defFor(child)
+			local mag = (child:GetAttribute("Mag") :: number?) or 0
+			if def and mag > def.MagSize then
+				-- A smaller mag: the extra bullets go back in your pockets.
+				child:SetAttribute("Mag", def.MagSize)
+				local key = `Ammo_{def.AmmoType}`
+				player:SetAttribute(key, ((player:GetAttribute(key) :: number?) or 0) + (mag - def.MagSize))
+			end
+		end
+	end
+	local backpack = player:FindFirstChildOfClass("Backpack")
+	if backpack then
+		backpack.ChildAdded:Connect(onTool)
+		for _, child in backpack:GetChildren() do
+			onTool(child)
+		end
+	end
+	character.ChildAdded:Connect(onTool)
+end
+
+-- The looks the player picked in the Locker. Queued players bring them in the teleport;
+-- otherwise (testing the Match place in Studio) they're read from the saved data.
+local function readLoadout(player: Player)
+	local ok, joinData = pcall(function()
+		return player:GetJoinData()
+	end)
+	local data = if ok and joinData then (joinData :: any).TeleportData else nil
+	local loadouts = type(data) == "table" and data.Loadouts
+	local mine = type(loadouts) == "table" and loadouts[tostring(player.UserId)]
+	if type(mine) ~= "table" then
+		local saved = PlayerData.readAsync(player.UserId)
+		mine = if saved then table.clone(saved.Equipped) :: any else nil
+		if mine and saved then
+			mine.Builds = HttpService:JSONEncode(saved.Builds)
+		end
+	end
+	if type(mine) == "table" and type(mine.Builds) == "string" then
+		player:SetAttribute("GunBuilds", mine.Builds)
+	end
+	if type(mine) == "table" then
+		for _, category in Cosmetics.Categories do
+			if type(mine[category]) == "string" and Cosmetics.find(category, mine[category]) then
+				player:SetAttribute(`Equipped{category}`, mine[category])
+			end
+		end
+	end
+end
+
 local function onCharacterAdded(player: Player, character: Model)
 	local humanoid = character:WaitForChild("Humanoid") :: Humanoid
 	humanoid.MaxHealth = 100
@@ -200,6 +364,8 @@ local function onCharacterAdded(player: Player, character: Model)
 	humanoid.WalkSpeed = MatchConfig.WalkSpeed
 	player:SetAttribute("Shield", 0)
 	Loot.giveStarter(player)
+	applyLoadout(player, humanoid)
+	watchGunSkins(player, character)
 
 	humanoid.Died:Connect(function()
 		local state = getState()
@@ -223,10 +389,28 @@ local function onCharacterAdded(player: Player, character: Model)
 	end)
 end
 
+local function sendToHub(players: { Player })
+	if #players > 0 then
+		task.spawn(TeleportHelper.teleport, HUB_PLACE_ID, players)
+	end
+end
+
 local function onPlayerAdded(player: Player)
+	-- Someone opened the Match place directly in the published game: send them to the hub.
+	if not IS_RESERVED and not MatchConfig.IsStudio then
+		task.spawn(TeleportHelper.teleport, TeleportHelper.resolvePlaceId(Config.PlaceIds.Hub), { player })
+		return
+	end
+	-- Arrived after this match finished: straight back to the hub.
+	if HUB_AVAILABLE and (getState() == "Ended" or getState() == "Returning") then
+		sendToHub({ player })
+		return
+	end
 	player:SetAttribute("Alive", false)
 	player:SetAttribute("InMatch", false)
 	player:SetAttribute("Kills", 0)
+	player:SetAttribute("Paid", false)
+	readLoadout(player)
 	player.CharacterAdded:Connect(function(character)
 		onCharacterAdded(player, character)
 	end)
@@ -238,7 +422,7 @@ local function onPlayerAdded(player: Player)
 end
 
 local function onPlayerRemoving(player: Player)
-	carrierWelds[player] = nil
+	carrierRiders[player] = nil
 	if player:GetAttribute("Alive") == true then
 		eliminate(player, rootPosition(player), "left the match")
 	end
@@ -270,13 +454,12 @@ local function stopGlideWhenLanded(player: Player, character: Model, humanoid: H
 end
 
 local function jumpOut(player: Player)
-	local weld = carrierWelds[player]
-	if not weld then
+	if not carrierRiders[player] then
 		return
 	end
-	carrierWelds[player] = nil
-	weld:Destroy()
+	carrierRiders[player] = nil
 	player:SetAttribute("OnCarrier", false)
+	player:SetAttribute("CarrierSlot", nil)
 
 	local character = player.Character
 	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
@@ -285,7 +468,7 @@ local function jumpOut(player: Player)
 		return
 	end
 
-	root.CFrame = root.CFrame - Vector3.new(0, 8, 0)
+	-- The rider's own client moves them just under the airship (it sees OnCarrier turn off).
 	root.AssemblyLinearVelocity = Vector3.zero
 	pcall(function()
 		root:SetNetworkOwner(player)
@@ -311,66 +494,75 @@ local function jumpOut(player: Player)
 end
 
 local function makeCarrier(): Part
-	local carrier = Instance.new("Part")
-	carrier.Name = "Flyover"
-	carrier.Anchored = true
-	carrier.CanCollide = false
-	carrier.CanQuery = false
-	carrier.Size = Vector3.new(26, 8, 60)
-	carrier.Color = Color3.fromRGB(255, 190, 40)
-	carrier.Material = Enum.Material.SmoothPlastic
-	carrier.Parent = workspace
-	return carrier
+	-- The airship model lives in Map/Vehicle.luau; this is its invisible Base part.
+	return require(script.Parent.Map.Vehicle).buildCarrier()
 end
+
+-- The airship's direction last round, so the next one comes from somewhere else.
+local lastFlyoverAngle = -100
 
 local function runDrop(participants: { Player })
 	setState("Drop", MatchConfig.FlyoverSeconds)
 
-	-- A random straight line across the island.
+	-- A random straight line across the island, from a clearly different direction each round.
 	local angle = rng:NextNumber(0, math.pi * 2)
+	for _ = 1, 10 do
+		local diff = math.abs((angle - lastFlyoverAngle + math.pi) % (math.pi * 2) - math.pi)
+		if diff > math.rad(70) then
+			break
+		end
+		angle = rng:NextNumber(0, math.pi * 2)
+	end
+	lastFlyoverAngle = angle
 	local dir = Vector3.new(math.cos(angle), 0, math.sin(angle))
 	local side = Vector3.new(-dir.Z, 0, dir.X) * rng:NextNumber(-0.35, 0.35) * MapLayout.Radius
 	local height = Vector3.new(0, MatchConfig.FlyoverHeight, 0)
 	local startPos = MapLayout.Center + side - dir * MapLayout.Radius * 0.95 + height
 	local endPos = MapLayout.Center + side + dir * MapLayout.Radius * 0.95 + height
 
+	-- Each player's own screen flies the airship along this line (smooth, no lag) using the
+	-- attributes below, and carries them with it while they walk around the deck.
 	local carrier = makeCarrier()
 	carrier.CFrame = CFrame.lookAt(startPos, endPos)
+	local startTime = workspace:GetServerTimeNow()
+	carrier:SetAttribute("StartPos", startPos)
+	carrier:SetAttribute("EndPos", endPos)
+	carrier:SetAttribute("StartTime", startTime)
+	carrier:SetAttribute("Duration", MatchConfig.FlyoverSeconds)
 
-	-- Put everyone on top of the flyover, held in place with a weld.
+	-- Give everyone a spot on the deck. They stay on board until they press Jump.
 	for index, player in participants do
 		local character = player.Character
 		local root = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
 		if root then
 			local row = (index - 1) // 4
 			local col = (index - 1) % 4
-			root.CFrame = carrier.CFrame * CFrame.new(-9 + col * 6, 7, -25 + (row % 9) * 6)
+			local slot = Vector3.new(-9 + col * 6, 7.5, -22 + (row % 8) * 6)
+			root.CFrame = carrier.CFrame * CFrame.new(slot)
 			root.AssemblyLinearVelocity = Vector3.zero
-			local weld = Instance.new("WeldConstraint")
-			weld.Part0 = carrier
-			weld.Part1 = root
-			weld.Parent = carrier
-			carrierWelds[player] = weld
+			carrierRiders[player] = true
+			player:SetAttribute("CarrierSlot", slot)
 			player:SetAttribute("OnCarrier", true)
 		end
 	end
-	announce("Jump when you're ready! (Space, or the Jump button)", 4)
+	announce("Walk around the deck. Press Jump (Space) to drop!", 4)
 
-	local started = os.clock()
 	while true do
-		local alpha = (os.clock() - started) / MatchConfig.FlyoverSeconds
+		local alpha = (workspace:GetServerTimeNow() - startTime) / MatchConfig.FlyoverSeconds
 		if alpha >= 1 or getState() ~= "Drop" then
 			break
 		end
-		carrier.CFrame = CFrame.lookAt(startPos:Lerp(endPos, alpha), endPos)
 		RunService.Heartbeat:Wait()
 	end
 
 	-- Anyone still on board is dropped at the end of the line.
-	for player in carrierWelds do
+	for player in carrierRiders do
 		jumpOut(player)
 	end
-	carrier:Destroy()
+	-- Give everyone's screen a moment to drop the last riders before the airship goes.
+	task.delay(1, function()
+		carrier:Destroy()
+	end)
 end
 
 ---------------------------------------------------------------------------
@@ -391,7 +583,7 @@ end
 local function resetRound()
 	Storm.stop()
 	Loot.clearAll()
-	carrierWelds = {}
+	carrierRiders = {}
 	lastEliminated = nil
 	startingPlayers = 0
 	matchState:SetAttribute("WinnerName", nil)
@@ -400,9 +592,13 @@ local function resetRound()
 		player:SetAttribute("Alive", false)
 		player:SetAttribute("InMatch", false)
 		player:SetAttribute("OnCarrier", false)
+		player:SetAttribute("CarrierSlot", nil)
 		player:SetAttribute("Gliding", false)
+		player:SetAttribute("Lockpicks", 0) -- found ones only last one match
+		player:SetAttribute("LockpicksUsed", 0)
 		player:SetAttribute("Placement", nil)
 		player:SetAttribute("Kills", 0)
+		player:SetAttribute("Paid", false)
 		Combat.clearAttacker(player)
 		task.spawn(function()
 			player:LoadCharacter()
@@ -414,15 +610,16 @@ end
 local function roundLoop()
 	while true do
 		setState("Waiting")
-		while #readyPlayers() < MatchConfig.MinPlayers do
+		while #readyPlayers() < MIN_PLAYERS do
 			task.wait(1)
 		end
 
 		setState("Warmup", MatchConfig.WarmupSeconds)
 		Loot.clearAll()
 		Loot.spawnFromSpots(lootSpots)
+		GunLockers.reset() -- new random gun locker spots, Armory re-armed
 		local warmedUp = waitForState(MatchConfig.WarmupSeconds, function()
-			return #readyPlayers() >= MatchConfig.MinPlayers
+			return #readyPlayers() >= MIN_PLAYERS
 		end)
 
 		if warmedUp then
@@ -436,6 +633,7 @@ local function roundLoop()
 				player:SetAttribute("Alive", true)
 				player:SetAttribute("InMatch", true)
 				player:SetAttribute("Kills", 0)
+				player:SetAttribute("Paid", false)
 				player:SetAttribute("Placement", nil)
 				Combat.clearAttacker(player)
 			end
@@ -453,6 +651,15 @@ local function roundLoop()
 				task.wait(0.5)
 			end
 			task.wait(MatchConfig.ResultsSeconds)
+			if HUB_AVAILABLE then
+				setState("Returning")
+				announce("Heading back to the hub...", 5)
+				-- Keep trying for anyone whose teleport didn't go through.
+				while true do
+					sendToHub(Players:GetPlayers())
+					task.wait(10)
+				end
+			end
 			resetRound()
 		end
 	end
@@ -465,6 +672,7 @@ function Match.start(spots: { { Position: Vector3, Tier: string } })
 	Storm.init(matchState, announce)
 	matchState:SetAttribute("AliveCount", 0)
 	matchState:SetAttribute("StartingPlayers", 0)
+	matchState:SetAttribute("HubAvailable", HUB_AVAILABLE)
 
 	Players.CharacterAutoLoads = false
 	Players.PlayerAdded:Connect(onPlayerAdded)
@@ -472,6 +680,13 @@ function Match.start(spots: { { Position: Vector3, Tier: string } })
 	for _, player in Players:GetPlayers() do
 		task.spawn(onPlayerAdded, player)
 	end
+
+	-- Eliminated players can go back to the hub early (they keep what they earned).
+	Remotes.get("ReturnToHub").OnServerEvent:Connect(function(player)
+		if HUB_AVAILABLE and player:GetAttribute("Alive") ~= true then
+			sendToHub({ player })
+		end
+	end)
 
 	dropJumpRemote.OnServerEvent:Connect(function(player)
 		if getState() == "Drop" then

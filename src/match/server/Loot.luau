@@ -10,6 +10,7 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Items = require(ReplicatedStorage.Shared.Items)
+local WeaponModels = require(script.Parent.WeaponModels)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
 
 local Loot = {}
@@ -21,8 +22,9 @@ export type ItemData = {
 	Amount: number?, -- ammo in a pile
 }
 
-local TIER_SPAWN_CHANCE = { high = 0.95, medium = 0.8, low = 0.65 }
-local TIER_RARITY_BONUS = { high = 0.8, medium = 0.3, low = 0 }
+-- "vault" is the inside of a locked house: always loot, and much better rarity.
+local TIER_SPAWN_CHANCE = { vault = 1, high = 0.93, medium = 0.85, low = 0.72 }
+local TIER_RARITY_BONUS = { vault = 3, high = 0.8, medium = 0.3, low = 0 }
 local PICKUP_DISTANCE = 14
 
 local rng = Random.new()
@@ -95,7 +97,12 @@ function Loot.makeTool(itemId: string, data: ItemData): Tool
 	handle.Material = Enum.Material.SmoothPlastic
 	handle.CanCollide = false
 	handle.Massless = true
+	WeaponModels.dressHandle(handle, itemId, Items.getRarity(rarity).Color)
 	handle.Parent = tool
+	if itemId == "Breaker" then
+		-- Roll the bar over so the head and hook point at the ground, not up at your face.
+		tool.Grip = CFrame.Angles(0, 0, math.pi)
+	end
 	return tool
 end
 
@@ -181,6 +188,7 @@ function Loot.spawnItem(itemId: string, position: Vector3, data: ItemData): Base
 	part.Color = itemColor(def, rarity)
 	part.Material = if def.Kind == "Gun" then Enum.Material.Neon else Enum.Material.SmoothPlastic
 	part.CFrame = CFrame.new(position) * CFrame.Angles(0, rng:NextNumber(0, math.pi * 2), 0)
+	WeaponModels.dressFloorItem(part, itemId, Items.getRarity(rarity).Color, def.Kind == "Gun")
 	part:SetAttribute("ItemId", itemId)
 	part:SetAttribute("Rarity", rarity)
 	if data.Mag then
@@ -281,8 +289,10 @@ function Loot.spawnFromSpots(spots: { { Position: Vector3, Tier: string } })
 			if category == "Weapon" then
 				local weaponId = Items.pickWeighted(Items.WeaponWeights, rng).Id
 				local def = Items.Defs[weaponId]
-				Loot.spawnItem(weaponId, spot.Position, { Rarity = Items.rollRarity(rng, bonus), Mag = def.MagSize })
-				-- A weapon always comes with some matching ammo next to it.
+				local gun = Loot.spawnItem(weaponId, spot.Position, { Rarity = Items.rollRarity(rng, bonus), Mag = def.MagSize })
+				-- Fresh guns hand over spare ammo when first picked up (see pickUp).
+				gun:SetAttribute("SpareAmmo", def.MagSize * Items.SpareMagsWithGun)
+				-- And a weapon always comes with a pile of matching ammo next to it.
 				local ammoId = Items.AmmoPickupFor[def.AmmoType]
 				Loot.spawnItem(ammoId, spot.Position + Vector3.new(rng:NextNumber(-2, 2), 0, rng:NextNumber(-2, 2)), { Amount = Items.Defs[ammoId].Amount })
 				count += 2
@@ -295,6 +305,10 @@ function Loot.spawnFromSpots(spots: { { Position: Vector3, Tier: string } })
 				Loot.spawnItem(category, spot.Position, { Count = Items.Defs[category].PickupCount })
 				count += 1
 			end
+		end
+		if rng:NextNumber() < (Items.LockpickChance[spot.Tier] or 0) then
+			Loot.spawnItem("Lockpick", spot.Position + Vector3.new(rng:NextNumber(-1.5, 1.5), 0, rng:NextNumber(-1.5, 1.5)), {})
+			count += 1
 		end
 	end
 	print(`[RUSH] Spawned {count} loot items.`)
@@ -332,6 +346,11 @@ function Loot.dropAll(player: Player, position: Vector3)
 		end
 		player:SetAttribute(key, 0)
 	end
+	-- Found lockpicks drop too (bought ones stay saved on your account).
+	for _ = 1, (player:GetAttribute("Lockpicks") :: number?) or 0 do
+		Loot.dropItem("Lockpick", scatter(), {})
+	end
+	player:SetAttribute("Lockpicks", 0)
 end
 
 ---------------------------------------------------------------------------
@@ -372,6 +391,18 @@ function pickUp(player: Player, part: BasePart)
 			part:SetAttribute("Amount", amount - added)
 			refreshLabel(part)
 		end
+		return
+	end
+
+	if def.Kind == "Lockpick" then
+		local have = (player:GetAttribute("Lockpicks") :: number?) or 0
+		if have >= Items.MaxFoundLockpicks then
+			toast(player, "You can't carry more lockpicks")
+			return
+		end
+		player:SetAttribute("Lockpicks", have + 1)
+		part:Destroy()
+		toast(player, `Found a lockpick! Use it on a locked door ({have + 1})`)
 		return
 	end
 
@@ -421,6 +452,13 @@ function pickUp(player: Player, part: BasePart)
 		Mag = part:GetAttribute("Mag") :: number?,
 		Count = part:GetAttribute("Count") :: number?,
 	})
+	local spare = (part:GetAttribute("SpareAmmo") :: number?) or 0
+	if def.Kind == "Gun" and spare > 0 then
+		local added = addAmmo(player, def.AmmoType, spare)
+		if added > 0 then
+			toast(player, `+{added} {def.AmmoType} ammo`)
+		end
+	end
 	part:Destroy()
 	local backpack = player:FindFirstChildOfClass("Backpack")
 	tool.Parent = backpack

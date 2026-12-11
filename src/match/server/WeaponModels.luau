@@ -1,0 +1,265 @@
+--!strict
+-- Gives every item a proper-looking model made of parts (no Creator Store assets):
+-- slides, barrels, magazines, stocks, scopes, wooden pumps, and a stripe in the rarity colour.
+--
+-- The same model is used for the tool in your hand and for the item lying on the floor.
+-- Guns point along their Handle's front (-Z), which is "forward" when held.
+
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Items = require(ReplicatedStorage.Shared.Items)
+
+local WeaponModels = {}
+
+local M = Enum.Material
+
+local GUNMETAL = Color3.fromRGB(46, 48, 52)
+local STEEL = Color3.fromRGB(88, 92, 98)
+local POLYMER = Color3.fromRGB(58, 56, 54)
+local WOOD = Color3.fromRGB(112, 76, 50)
+local TAN = Color3.fromRGB(150, 134, 104)
+
+-- One piece of a model: offset from the Handle's center, size, look.
+type Piece = {
+	Offset: CFrame,
+	Size: Vector3,
+	Color: Color3?, -- nil = rarity colour
+	Material: Enum.Material?,
+	Shape: Enum.PartType?,
+}
+
+local function cyl(offset: CFrame, length: number, diameter: number, color: Color3?, material: Enum.Material?): Piece
+	-- Cylinders lie along X; turn them to lie along Z (the gun's length).
+	return {
+		Offset = offset * CFrame.Angles(0, math.rad(90), 0),
+		Size = Vector3.new(length, diameter, diameter),
+		Color = color,
+		Material = material,
+		Shape = Enum.PartType.Cylinder,
+	}
+end
+
+local function block(offset: CFrame, size: Vector3, color: Color3?, material: Enum.Material?): Piece
+	return { Offset = offset, Size = size, Color = color, Material = material }
+end
+
+type Design = {
+	Handle: Vector3, -- size of the Handle (the main body)
+	HandleColor: Color3,
+	HandleMaterial: Enum.Material,
+	Pieces: { Piece },
+}
+
+local DESIGNS: { [string]: Design } = {
+	-- Pistol: slide on top, angled grip, small sights, rarity stripe on the grip.
+	Sparrow = {
+		Handle = Vector3.new(0.32, 0.42, 1.5),
+		HandleColor = GUNMETAL,
+		HandleMaterial = M.Metal,
+		Pieces = {
+			block(CFrame.new(0, -0.32, 0.05), Vector3.new(0.3, 0.24, 1.3), POLYMER, M.SmoothPlastic), -- frame
+			block(CFrame.new(0, -0.72, 0.5) * CFrame.Angles(math.rad(-14), 0, 0), Vector3.new(0.3, 0.85, 0.45), POLYMER, M.SmoothPlastic), -- grip
+			block(CFrame.new(0, -0.72, 0.5) * CFrame.Angles(math.rad(-14), 0, 0), Vector3.new(0.32, 0.5, 0.2)), -- rarity grip panel
+			cyl(CFrame.new(0, 0.02, -0.82), 0.16, 0.2, Color3.fromRGB(25, 25, 28), M.Metal), -- muzzle
+			block(CFrame.new(0, -0.5, -0.08), Vector3.new(0.08, 0.26, 0.5), GUNMETAL, M.Metal), -- trigger guard
+			block(CFrame.new(0, 0.26, -0.64), Vector3.new(0.08, 0.1, 0.08), Color3.fromRGB(240, 240, 240)), -- front sight
+			block(CFrame.new(0, 0.26, 0.64), Vector3.new(0.22, 0.1, 0.08), GUNMETAL, M.Metal), -- rear sight
+			block(CFrame.new(0.165, 0.06, 0.4), Vector3.new(0.02, 0.18, 0.5), STEEL, M.Metal), -- slide grooves
+		},
+	},
+
+	-- Assault rifle: receiver, handguard, barrel, curved magazine, stock, small scope.
+	Ranger = {
+		Handle = Vector3.new(0.36, 0.5, 1.5),
+		HandleColor = GUNMETAL,
+		HandleMaterial = M.Metal,
+		Pieces = {
+			block(CFrame.new(0, 0, -1.25), Vector3.new(0.4, 0.42, 1.1), TAN, M.SmoothPlastic), -- handguard
+			cyl(CFrame.new(0, 0.05, -2.2), 0.9, 0.14, Color3.fromRGB(30, 30, 33), M.Metal), -- barrel
+			cyl(CFrame.new(0, 0.05, -2.62), 0.22, 0.2, Color3.fromRGB(25, 25, 28), M.Metal), -- muzzle brake
+			block(CFrame.new(0, -0.58, -0.25) * CFrame.Angles(math.rad(12), 0, 0), Vector3.new(0.26, 0.8, 0.4), POLYMER, M.SmoothPlastic), -- magazine
+			block(CFrame.new(0, -0.55, 0.5) * CFrame.Angles(math.rad(-16), 0, 0), Vector3.new(0.28, 0.7, 0.36), POLYMER, M.SmoothPlastic), -- grip
+			block(CFrame.new(0, -0.05, 1.3), Vector3.new(0.3, 0.42, 1.1), TAN, M.SmoothPlastic), -- stock
+			block(CFrame.new(0, -0.08, 1.88), Vector3.new(0.32, 0.6, 0.12), POLYMER, M.SmoothPlastic), -- butt pad
+			block(CFrame.new(0, 0.29, 0), Vector3.new(0.18, 0.08, 1.4), STEEL, M.Metal), -- top rail
+			cyl(CFrame.new(0, 0.48, 0.05), 0.8, 0.22, GUNMETAL, M.Metal), -- scope tube
+			cyl(CFrame.new(0, 0.48, -0.38), 0.12, 0.3, GUNMETAL, M.Metal), -- scope front
+			cyl(CFrame.new(0, 0.48, 0.48), 0.12, 0.28, GUNMETAL, M.Metal), -- scope back
+			block(CFrame.new(0, 0.05, 1.3), Vector3.new(0.32, 0.12, 0.7)), -- rarity stripe on the stock
+		},
+	},
+
+	-- Pump shotgun: long barrel, wooden pump under it, wooden stock.
+	Thumper = {
+		Handle = Vector3.new(0.4, 0.5, 1.2),
+		HandleColor = GUNMETAL,
+		HandleMaterial = M.Metal,
+		Pieces = {
+			cyl(CFrame.new(0, 0.1, -1.6), 2.1, 0.24, Color3.fromRGB(35, 35, 38), M.Metal), -- barrel
+			cyl(CFrame.new(0, -0.14, -1.3), 1.5, 0.2, STEEL, M.Metal), -- magazine tube
+			cyl(CFrame.new(0, -0.15, -1.25), 0.8, 0.34, WOOD, M.Wood), -- pump
+			block(CFrame.new(0, -0.5, 0.45) * CFrame.Angles(math.rad(-18), 0, 0), Vector3.new(0.3, 0.6, 0.36), WOOD, M.Wood), -- grip
+			block(CFrame.new(0, -0.2, 1.2) * CFrame.Angles(math.rad(-6), 0, 0), Vector3.new(0.34, 0.5, 1.3), WOOD, M.Wood), -- stock
+			block(CFrame.new(0, -0.28, 1.88) * CFrame.Angles(math.rad(-6), 0, 0), Vector3.new(0.36, 0.68, 0.1), Color3.fromRGB(30, 30, 30), M.Rubber), -- recoil pad
+			block(CFrame.new(0, 0.27, -2.55), Vector3.new(0.06, 0.08, 0.06), Color3.fromRGB(230, 200, 90), M.Metal), -- bead sight
+			block(CFrame.new(0.205, 0, 0.1), Vector3.new(0.02, 0.22, 0.6)), -- rarity stripe on the receiver
+			block(CFrame.new(-0.205, 0, 0.1), Vector3.new(0.02, 0.22, 0.6)),
+		},
+	},
+
+	-- Melee: a heavy breaker bar with a hooked steel head and a taped grip.
+	Breaker = {
+		Handle = Vector3.new(0.3, 0.3, 2.6),
+		HandleColor = Color3.fromRGB(70, 74, 80),
+		HandleMaterial = M.Metal,
+		Pieces = {
+			block(CFrame.new(0, 0, 0.6), Vector3.new(0.36, 0.36, 1), Color3.fromRGB(40, 40, 40), M.Fabric), -- grip tape
+			block(CFrame.new(0, 0.25, -1.4), Vector3.new(0.34, 0.8, 0.34), STEEL, M.Metal), -- head
+			block(CFrame.new(0, 0.55, -1.2) * CFrame.Angles(math.rad(40), 0, 0), Vector3.new(0.3, 0.5, 0.3), STEEL, M.Metal), -- hook
+			block(CFrame.new(0, -0.2, -1.45), Vector3.new(0.38, 0.2, 0.2), Color3.fromRGB(160, 50, 40), M.Metal), -- red band
+		},
+	},
+
+	Bandage = {
+		Handle = Vector3.new(0.7, 0.5, 0.7),
+		HandleColor = Color3.fromRGB(230, 225, 215),
+		HandleMaterial = M.Fabric,
+		Pieces = {
+			cyl(CFrame.new(0, 0, 0) * CFrame.Angles(0, math.rad(90), 0), 0.52, 0.72, Color3.fromRGB(230, 225, 215), M.Fabric),
+			block(CFrame.new(0, 0, 0.38), Vector3.new(0.5, 0.48, 0.05), Color3.fromRGB(200, 70, 60)), -- red cross band
+		},
+	},
+
+	ShieldCell = {
+		Handle = Vector3.new(0.5, 1, 0.5),
+		HandleColor = Color3.fromRGB(70, 80, 95),
+		HandleMaterial = M.Metal,
+		Pieces = {
+			cyl(CFrame.new(0, 0, 0) * CFrame.Angles(math.rad(90), 0, 0), 0.7, 0.5, Color3.fromRGB(90, 160, 210), M.Glass),
+			cyl(CFrame.new(0, 0.45, 0) * CFrame.Angles(math.rad(90), 0, 0), 0.15, 0.56, STEEL, M.Metal),
+			cyl(CFrame.new(0, -0.45, 0) * CFrame.Angles(math.rad(90), 0, 0), 0.15, 0.56, STEEL, M.Metal),
+		},
+	},
+}
+
+-- Ammo boxes: a crate with bullet tips showing.
+local function ammoDesign(color: Color3): Design
+	return {
+		Handle = Vector3.new(1.2, 0.6, 0.8),
+		HandleColor = Color3.fromRGB(80, 90, 70),
+		HandleMaterial = M.Metal,
+		Pieces = {
+			block(CFrame.new(0, 0.32, 0), Vector3.new(1.1, 0.06, 0.7), Color3.fromRGB(60, 66, 52), M.Metal),
+			block(CFrame.new(0, 0.05, -0.41), Vector3.new(0.6, 0.25, 0.02), color),
+			cyl(CFrame.new(-0.3, 0.45, 0) * CFrame.Angles(math.rad(90), 0, 0), 0.3, 0.14, Color3.fromRGB(200, 160, 80), M.Metal),
+			cyl(CFrame.new(0, 0.45, 0) * CFrame.Angles(math.rad(90), 0, 0), 0.3, 0.14, Color3.fromRGB(200, 160, 80), M.Metal),
+			cyl(CFrame.new(0.3, 0.45, 0) * CFrame.Angles(math.rad(90), 0, 0), 0.3, 0.14, Color3.fromRGB(200, 160, 80), M.Metal),
+		},
+	}
+end
+
+local function designFor(itemId: string): Design?
+	local design = DESIGNS[itemId]
+	if design then
+		return design
+	end
+	local def = Items.Defs[itemId]
+	if def and def.Kind == "Ammo" then
+		return ammoDesign(def.Color or Color3.new(0.7, 0.7, 0.7))
+	end
+	return nil
+end
+
+local function addPieces(root: BasePart, design: Design, accent: Color3, anchored: boolean, scale: number)
+	for _, piece in design.Pieces do
+		local p = Instance.new("Part")
+		p.Name = "Detail"
+		p.Size = piece.Size * scale
+		if piece.Shape then
+			p.Shape = piece.Shape
+		end
+		p.Color = piece.Color or accent
+		p.Material = piece.Material or M.SmoothPlastic
+		p.TopSurface = Enum.SurfaceType.Smooth
+		p.BottomSurface = Enum.SurfaceType.Smooth
+		p.CanCollide = false
+		p.CanQuery = false
+		p.CanTouch = false
+		p.Massless = true
+		p.Anchored = anchored
+		local offset = piece.Offset
+		p.CFrame = root.CFrame * (offset - offset.Position) + root.CFrame:VectorToWorldSpace(offset.Position * scale)
+		if not anchored then
+			local weld = Instance.new("WeldConstraint")
+			weld.Part0 = root
+			weld.Part1 = p
+			weld.Parent = p
+		end
+		p.Parent = root
+	end
+end
+
+-- Turns a tool's Handle into the full model. Call before the tool is given to a player.
+function WeaponModels.dressHandle(handle: BasePart, itemId: string, rarityColor: Color3)
+	local design = designFor(itemId)
+	if not design then
+		return
+	end
+	handle.Size = design.Handle
+	handle.Color = design.HandleColor
+	handle.Material = design.HandleMaterial
+	addPieces(handle, design, rarityColor, false, 1)
+end
+
+-- Dresses a floor loot part: the part becomes the model's main body, the details sit on it,
+-- and a soft light in the rarity colour shows how good it is from a distance.
+function WeaponModels.dressFloorItem(part: BasePart, itemId: string, rarityColor: Color3, isGun: boolean)
+	local design = designFor(itemId)
+	if not design then
+		return
+	end
+	local isAmmo = Items.Defs[itemId] ~= nil and Items.Defs[itemId].Kind == "Ammo"
+	-- Ammo boxes are drawn big, so they are easy to spot on the floor.
+	local scale = if isGun then 1.25 elseif isAmmo then 2 else 1.3
+	part.Size = design.Handle * scale
+	part.Color = design.HandleColor
+	part.Material = design.HandleMaterial
+	-- Lay guns on their side, like they were dropped.
+	if isGun then
+		part.CFrame = part.CFrame * CFrame.Angles(0, 0, math.rad(90))
+	end
+	addPieces(part, design, rarityColor, true, scale)
+
+	if isAmmo then
+		local glow = Instance.new("PointLight")
+		glow.Color = design.Pieces[2].Color or Color3.new(1, 1, 1)
+		glow.Brightness = 0.8
+		glow.Range = 5
+		glow.Shadows = false
+		glow.Parent = part
+	end
+	if isGun then
+		local light = Instance.new("PointLight")
+		light.Color = rarityColor
+		light.Brightness = 1.2
+		light.Range = 7
+		light.Shadows = false
+		light.Parent = part
+		-- A faint glowing disc under it, in the rarity colour.
+		local disc = Instance.new("Part")
+		disc.Name = "RarityGlow"
+		disc.Shape = Enum.PartType.Cylinder
+		disc.Size = Vector3.new(0.1, 3.2, 3.2)
+		disc.CFrame = CFrame.new(part.Position - Vector3.new(0, 0.9, 0)) * CFrame.Angles(0, 0, math.rad(90))
+		disc.Color = rarityColor
+		disc.Material = M.Neon
+		disc.Transparency = 0.55
+		disc.Anchored = true
+		disc.CanCollide = false
+		disc.CanQuery = false
+		disc.CanTouch = false
+		disc.Parent = part
+	end
+end
+
+return WeaponModels

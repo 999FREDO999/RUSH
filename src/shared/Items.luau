@@ -48,6 +48,16 @@ Items.Defs = {
 		Color = Color3.fromRGB(120, 85, 60),
 	},
 
+	-- Used when you have nothing selected: click to punch.
+	Fists = {
+		Kind = "Melee",
+		DisplayName = "Fists",
+		Damage = 12,
+		FireDelay = 0.45,
+		Range = 7,
+		Size = Vector3.new(1, 1, 1),
+	},
+
 	Sparrow = {
 		Kind = "Gun",
 		DisplayName = "Sparrow Pistol",
@@ -124,8 +134,8 @@ Items.Defs = {
 		Kind = "Ammo",
 		DisplayName = "Light Ammo",
 		AmmoType = "Light",
-		Amount = 36,
-		Size = Vector3.new(1.2, 0.8, 0.8),
+		Amount = 60,
+		Size = Vector3.new(1.8, 1.2, 1.2),
 		Color = Color3.fromRGB(220, 200, 120),
 	},
 
@@ -133,17 +143,26 @@ Items.Defs = {
 		Kind = "Ammo",
 		DisplayName = "Medium Ammo",
 		AmmoType = "Medium",
-		Amount = 30,
-		Size = Vector3.new(1.2, 0.8, 0.8),
+		Amount = 60,
+		Size = Vector3.new(1.8, 1.2, 1.2),
 		Color = Color3.fromRGB(110, 140, 90),
+	},
+
+	-- Very rare. Opens a locked house (see server/Doors.luau). Doesn't use a slot,
+	-- and is lost when the match ends (bought lockpicks are saved separately).
+	Lockpick = {
+		Kind = "Lockpick",
+		DisplayName = "Lockpick",
+		Size = Vector3.new(1.4, 0.4, 0.8),
+		Color = Color3.fromRGB(190, 165, 90),
 	},
 
 	Shells = {
 		Kind = "Ammo",
 		DisplayName = "Shells",
 		AmmoType = "Shells",
-		Amount = 10,
-		Size = Vector3.new(1.2, 0.8, 0.8),
+		Amount = 16,
+		Size = Vector3.new(1.8, 1.2, 1.2),
 		Color = Color3.fromRGB(200, 80, 60),
 	},
 } :: { [string]: any }
@@ -157,15 +176,19 @@ Items.AmmoPickupFor = {
 
 -- The most ammo of each type you can carry.
 Items.AmmoMax = {
-	Light = 240,
-	Medium = 240,
-	Shells = 60,
+	Light = 360,
+	Medium = 360,
+	Shells = 80,
 } :: { [string]: number }
+
+-- A gun picked up off the floor for the first time also drops this many magazines'
+-- worth of spare ammo straight into your pockets.
+Items.SpareMagsWithGun = 2
 
 Items.AmmoTypes = { "Light", "Medium", "Shells" }
 
 -- How many slots you have for weapons and heals (the Breaker doesn't use one).
-Items.MaxSlots = 5
+Items.MaxSlots = 8
 
 ---------------------------------------------------------------------------
 -- Floor loot table. Weights are relative chances.
@@ -173,11 +196,16 @@ Items.MaxSlots = 5
 
 Items.LootCategories = {
 	{ Kind = "Weapon", Weight = 38 },
-	{ Kind = "Ammo", Weight = 28 },
+	{ Kind = "Ammo", Weight = 32 },
 	{ Kind = "Bandage", Weight = 16 },
-	{ Kind = "ShieldCell", Weight = 12 },
+	{ Kind = "ShieldCell", Weight = 9 },
 	{ Kind = "Nothing", Weight = 6 },
 }
+
+-- Chance that a loot spot ALSO gets a lockpick (very rare), by the spot's tier.
+Items.LockpickChance = { low = 0.006, medium = 0.01, high = 0.015, vault = 0 } :: { [string]: number }
+-- The most found lockpicks you can carry in a match.
+Items.MaxFoundLockpicks = 3
 
 Items.WeaponWeights = {
 	{ Id = "Sparrow", Weight = 40 },

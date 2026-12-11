@@ -4,7 +4,7 @@
 -- Each stage: wait, then shrink to a smaller circle that sits fully inside the last one.
 -- When a stage starts, if fewer players are alive than that stage's number (scaled to the
 -- match size), the stage's wait and shrink times are cut by a third.
--- Players outside the circle lose health every second.
+-- Players outside the circle lose health every second, more in each later stage.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -56,6 +56,20 @@ local function waitUntil(time: number, myRun: number): boolean
 	return runId == myRun
 end
 
+-- Damage per second right now. While a circle is shrinking, the damage climbs smoothly
+-- from this stage's value to the next stage's, so it keeps getting nastier as the game goes on.
+local function currentDamage(state: StormMath.StormState, time: number): number
+	local damage = state.Damage
+	local nextStage = MatchConfig.StormStages[state.Stage + 1]
+	if state.Phase == "Shrinking" and nextStage and state.PhaseEnd > state.PhaseStart then
+		local progress = math.clamp((time - state.PhaseStart) / (state.PhaseEnd - state.PhaseStart), 0, 1)
+		damage += (nextStage.Damage - damage) * progress
+	elseif state.Phase == "Closed" then
+		damage = MatchConfig.StormClosedDamage
+	end
+	return math.floor(damage + 0.5)
+end
+
 local function damageLoop(myRun: number)
 	while runId == myRun do
 		task.wait(1)
@@ -64,13 +78,14 @@ local function damageLoop(myRun: number)
 		end
 		local state = StormMath.read(matchState)
 		local center, radius = StormMath.current(state, now())
+		local damage = currentDamage(state, now())
 		for _, player in Players:GetPlayers() do
 			if player:GetAttribute("Alive") == true then
 				local character = player.Character
 				local humanoid = character and character:FindFirstChildOfClass("Humanoid")
 				local root = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
 				if humanoid and root and StormMath.isOutside(root.Position, center, radius) then
-					Combat.damage(humanoid, state.Damage, nil, "Storm", true)
+					Combat.damage(humanoid, damage, nil, "Storm", true)
 				end
 			end
 		end
