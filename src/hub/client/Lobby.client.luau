@@ -54,6 +54,21 @@ task.spawn(function()
 	end
 end)
 
+-- Nobody walks in the lobby, so hide the phone thumbstick and jump button (they sat on top of
+-- the PLAY button and the turning area) and the VR movement controls.
+task.spawn(function()
+	local scripts = player:WaitForChild("PlayerScripts")
+	local module = scripts:WaitForChild("PlayerModule", 20)
+	if module then
+		pcall(function()
+			(require(module :: any) :: any):GetControls():Disable()
+		end)
+	end
+end)
+
+-- Phones, tablets and Meta Quest: smaller screens get a bigger menu, fewer effects in VR.
+local IS_VR = UserInputService.VREnabled
+
 ---------------------------------------------------------------------------
 -- UI helpers
 ---------------------------------------------------------------------------
@@ -102,13 +117,37 @@ end
 -- Screen layout
 ---------------------------------------------------------------------------
 
-local gui = create("ScreenGui", {
+local screenGui = create("ScreenGui", {
 	Name = "RushLobby",
 	ResetOnSpawn = false,
 	IgnoreGuiInset = false, -- keep clear of Roblox's own buttons at the top
 	ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
 	Parent = player:WaitForChild("PlayerGui"),
 })
+
+-- Everything sits on a canvas that shrinks on small screens (phones, tablets), so the menus
+-- keep the same layout as on PC instead of covering the screen. UI_SCALE is the current size.
+local uiScale = create("UIScale", { Scale = 1 })
+local gui = create("Frame", {
+	Name = "Canvas",
+	Size = UDim2.fromScale(1, 1),
+	BackgroundTransparency = 1,
+	Parent = screenGui,
+}, { uiScale })
+local function fitCanvas()
+	local size = screenGui.AbsoluteSize
+	if size.X < 1 or size.Y < 1 then
+		return
+	end
+	-- Designed for about 1400 x 800 or bigger; smaller screens shrink everything evenly, but
+	-- never below 0.62 so text and buttons stay readable and tappable on phones. (Below 0.62
+	-- the layout gets taller than the screen allows; the menus scroll, so that's fine.)
+	local scale = math.clamp(math.min(size.Y / 680, size.X / 1250), 0.62, 1)
+	uiScale.Scale = scale
+	gui.Size = UDim2.fromScale(1 / scale, 1 / scale)
+end
+screenGui:GetPropertyChangedSignal("AbsoluteSize"):Connect(fitCanvas)
+fitCanvas()
 
 -- Soft dark fade on the right where the menu panels sit.
 create("Frame", {
@@ -152,15 +191,44 @@ local tabBar = create("Frame", {
 	}),
 })
 
+local tabScale = create("UIScale", { Scale = 1, Parent = tabBar })
+local gameNameLabel: TextLabel
+-- Fits the tabs, level and wallet into the free part of Roblox's top row. On phones that row
+-- is narrow, so the game name is dropped first and then the whole bar shrinks to fit (before
+-- this, the level and coins ran off the right edge of the screen).
 local function placeTopBar()
 	local inset = GuiService.TopbarInset
 	local rowHeight = math.max(inset.Height, 44)
-	tabBar.Position = UDim2.fromOffset(inset.Min.X + 12, inset.Min.Y + (rowHeight - 36) / 2)
+	local available = inset.Width - 24
+	if available < 200 then
+		-- No top row (VR) or not ready yet: use the screen width.
+		available = topGui.AbsoluteSize.X - inset.Min.X - 24
+	end
+	local function contentWidth(): number
+		local width, count = 0, 0
+		for _, child in tabBar:GetChildren() do
+			if child:IsA("GuiObject") and child.Visible then
+				width += child.Size.X.Offset
+				count += 1
+			end
+		end
+		return width + math.max(count - 1, 0) * 8
+	end
+	if gameNameLabel then
+		gameNameLabel.Visible = true
+		if contentWidth() > available then
+			gameNameLabel.Visible = false
+		end
+	end
+	local scale = math.clamp(available / math.max(contentWidth(), 1), 0.55, 1)
+	tabScale.Scale = scale
+	tabBar.Position = UDim2.fromOffset(inset.Min.X + 12, inset.Min.Y + (rowHeight - 36 * scale) / 2)
 end
 GuiService:GetPropertyChangedSignal("TopbarInset"):Connect(placeTopBar)
+topGui:GetPropertyChangedSignal("AbsoluteSize"):Connect(placeTopBar)
 placeTopBar()
 
-text({
+gameNameLabel = text({
 	Size = UDim2.fromOffset(84, 30),
 	Font = FONT_HEAVY,
 	TextColor3 = YELLOW,
@@ -645,6 +713,55 @@ local function decodeAttribute(name: string): { [string]: any }
 	return {}
 end
 
+-- Attachments being tried on in the Gunsmith (previewed, not bought or fitted yet), per gun:
+-- slot -> attachment id, or false for stock.
+local gunTryOn: { [string]: { [string]: any } } = {}
+
+local function savedBuild(gunId: string): { [string]: string }
+	local builds = decodeAttribute("GunBuilds")
+	return if type(builds[gunId]) == "table" then builds[gunId] else {}
+end
+
+-- The build shown on the bench: the saved build with any try-ons on top. Also says whether
+-- anything differs from the saved build.
+local function workingBuild(gunId: string): ({ [string]: string }, boolean)
+	local saved = savedBuild(gunId)
+	local build = table.clone(saved)
+	local tried: { [string]: any } = gunTryOn[gunId] or {}
+	for slot, id in tried do
+		build[slot] = if id == false then nil else id
+	end
+	local trying = false
+	for _, slot in Gunsmith.Slots do
+		if build[slot] ~= saved[slot] then
+			trying = true
+		end
+	end
+	return build, trying
+end
+
+-- Forget try-ons that now match what is saved (after fitting or buying).
+local function pruneTryOn()
+	for gunId, slots in gunTryOn do
+		local saved = savedBuild(gunId)
+		for slot, id in slots do
+			if (id == false and saved[slot] == nil) or id == saved[slot] then
+				slots[slot] = nil
+			end
+		end
+	end
+end
+
+local function withCommas(n: number): string
+	local digits = tostring(math.floor(n))
+	local out = digits:reverse():gsub("(%d%d%d)", "%1,"):reverse()
+	return (out:gsub("^,", ""))
+end
+
+local function hex(color: Color3): string
+	return string.format("#%02x%02x%02x", math.floor(color.R * 255), math.floor(color.G * 255), math.floor(color.B * 255))
+end
+
 -- The stats card over the workbench: the gun's numbers with its whole build, compared
 -- with stock, and an overall change.
 local benchPanel = create("Frame", {
@@ -661,6 +778,7 @@ local benchPanel = create("Frame", {
 	create("UIPadding", { PaddingLeft = UDim.new(0, 4), PaddingRight = UDim.new(0, 4), PaddingTop = UDim.new(0, 6), PaddingBottom = UDim.new(0, 6) }),
 	create("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 2) }),
 })
+local benchScale = create("UIScale", { Scale = 1, Parent = benchPanel })
 
 local function fillStats(parent: Instance, gunId: string, build: { [string]: string })
 	-- The gun's numbers with this whole build, next to stock, and an overall change.
@@ -748,8 +866,7 @@ refreshBenchPanel = function()
 			child:Destroy()
 		end
 	end
-	local builds = decodeAttribute("GunBuilds")
-	local build = if type(builds[gunsmithGun]) == "table" then builds[gunsmithGun] else {}
+	local build, trying = workingBuild(gunsmithGun)
 	local names = {}
 	for _, slot in Gunsmith.Slots do
 		local attachment = Gunsmith.find(build[slot])
@@ -761,7 +878,7 @@ refreshBenchPanel = function()
 		Size = UDim2.new(1, -16, 0, 32),
 		Position = UDim2.fromOffset(8, 0),
 		Font = FONT_HEAVY,
-		Text = string.upper(Items.Defs[gunsmithGun].DisplayName),
+		Text = string.upper(Items.Defs[gunsmithGun].DisplayName) .. (if trying then "  ·  PREVIEW" else ""),
 		TextXAlignment = Enum.TextXAlignment.Left,
 		LayoutOrder = 1,
 		Parent = create("Frame", { Size = UDim2.new(1, 0, 0, 32), BackgroundTransparency = 1, LayoutOrder = 1, Parent = benchPanel }, {
@@ -815,6 +932,112 @@ refreshBenchPanel = function()
 		end)
 	end
 	fillStats(benchPanel, gunsmithGun, build)
+
+	-- What each fitted or previewed attachment changes: pluses in green, minuses in red.
+	local changes = create("Frame", {
+		Size = UDim2.new(1, 0, 0, 0),
+		AutomaticSize = Enum.AutomaticSize.Y,
+		BackgroundTransparency = 1,
+		LayoutOrder = 6,
+		Parent = benchPanel,
+	}, {
+		create("UIPadding", { PaddingLeft = UDim.new(0, 12), PaddingRight = UDim.new(0, 12) }),
+		create("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 4) }),
+	})
+	local mastery = decodeAttribute("GunMastery")
+	local unlocks = decodeAttribute("GunUnlocks")
+	local total, toBuy, all = 0, {}, {}
+	for index, slot in Gunsmith.Slots do
+		local attachment = Gunsmith.find(build[slot])
+		if attachment then
+			table.insert(all, attachment.Id)
+			local owned = Gunsmith.unlocked(unlocks, mastery, gunsmithGun, attachment.Id)
+			if not owned then
+				total += attachment.Coins
+				table.insert(toBuy, attachment.Id)
+			end
+			local line = `<b>{attachment.Name}</b>{if owned then "" else `  <font color="{hex(COIN)}">{withCommas(attachment.Coins)}</font>`}`
+				.. `\n<font color="{hex(GOOD)}">+ {attachment.Good}</font>`
+				.. (if attachment.Bad ~= "" then `   <font color="{hex(BAD)}">- {attachment.Bad}</font>` else "")
+			text({
+				Size = UDim2.new(1, 0, 0, 0),
+				AutomaticSize = Enum.AutomaticSize.Y,
+				TextScaled = false,
+				TextSize = 16,
+				TextWrapped = true,
+				RichText = true,
+				Text = line,
+				TextXAlignment = Enum.TextXAlignment.Left,
+				LayoutOrder = index,
+				Parent = changes,
+			})
+		end
+	end
+
+	-- Footer: the total for everything previewed that isn't owned yet, with Buy all and Reset.
+	if trying then
+		local footer = create("Frame", {
+			Size = UDim2.new(1, 0, 0, 0),
+			AutomaticSize = Enum.AutomaticSize.Y,
+			BackgroundTransparency = 1,
+			LayoutOrder = 7,
+			Parent = benchPanel,
+		}, {
+			create("UIPadding", { PaddingLeft = UDim.new(0, 12), PaddingRight = UDim.new(0, 12), PaddingTop = UDim.new(0, 6) }),
+			create("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 6) }),
+		})
+		text({
+			Size = UDim2.new(1, 0, 0, 26),
+			TextScaled = false,
+			TextSize = 20,
+			Font = FONT_HEAVY,
+			RichText = true,
+			Text = if total > 0 then `TOTAL: <font color="{hex(COIN)}">{withCommas(total)} coins</font>` else "TOTAL: already unlocked",
+			TextXAlignment = Enum.TextXAlignment.Left,
+			LayoutOrder = 1,
+			Parent = footer,
+		})
+		local buttons = create("Frame", { Size = UDim2.new(1, 0, 0, 38), BackgroundTransparency = 1, LayoutOrder = 2, Parent = footer })
+		local gunId = gunsmithGun
+		local gunName = Items.Defs[gunId].DisplayName
+		local confirm = pillButton(buttons, {
+			Size = UDim2.new(0.62, -4, 1, 0),
+			BackgroundColor3 = if total > 0 then COIN else WHITE,
+			Text = if total > 0 then `BUY ALL  ·  {withCommas(total)}` else "FIT ALL",
+			TextColor3 = DARK_TEXT,
+		})
+		local reset = pillButton(buttons, {
+			Position = UDim2.new(0.62, 4, 0, 0),
+			Size = UDim2.new(0.38, -4, 1, 0),
+			BackgroundColor3 = Color3.fromRGB(34, 36, 48),
+			Text = "RESET",
+			TextColor3 = WHITE,
+		})
+		local fitted = table.clone(build)
+		confirm.Activated:Connect(function()
+			local function fitAll()
+				for _, slot in Gunsmith.Slots do
+					Remotes.get("SetAttachment"):FireServer(gunId, slot, fitted[slot])
+				end
+			end
+			if total > 0 then
+				if askToBuy then
+					askToBuy(`{#toBuy} attachment{if #toBuy == 1 then "" else "s"} for the {gunName}`, `{withCommas(total)} coins`, COIN, function()
+						-- Buys and fits the locked ones, then fits the rest (stock slots included).
+						Remotes.get("BuyAttachments"):FireServer(gunId, toBuy)
+						task.delay(0.5, fitAll)
+					end)
+				end
+			else
+				fitAll()
+			end
+		end)
+		reset.Activated:Connect(function()
+			gunTryOn[gunId] = nil
+			rebuildGunsmith()
+			refreshBenchPanel()
+		end)
+	end
 end
 
 rebuildGunsmith = function()
@@ -827,10 +1050,11 @@ rebuildGunsmith = function()
 			child:Destroy()
 		end
 	end
-	local builds = decodeAttribute("GunBuilds")
+	pruneTryOn()
 	local mastery = decodeAttribute("GunMastery")
 	local unlocks = decodeAttribute("GunUnlocks")
-	local build = if type(builds[gunsmithGun]) == "table" then builds[gunsmithGun] else {}
+	local build = savedBuild(gunsmithGun)
+	local shownBuild = workingBuild(gunsmithGun)
 	local points = tonumber(mastery[gunsmithGun]) or 0
 	local level, progress = Gunsmith.masteryLevel(points)
 
@@ -865,10 +1089,10 @@ rebuildGunsmith = function()
 		end)
 	end
 
-	-- Mastery bar
+	-- Gun XP bar
 	local masteryText = if level >= Gunsmith.MaxMastery
-		then `MASTERY {level} (MAX)`
-		else `MASTERY {level}  ·  {points - Gunsmith.MasteryLevels[level]}/{Gunsmith.MasteryLevels[level + 1] - Gunsmith.MasteryLevels[level]} to level {level + 1}`
+		then `GUN LEVEL {level} (MAX)  ·  {withCommas(points)} GUN XP`
+		else `GUN LEVEL {level}  ·  {withCommas(points - Gunsmith.MasteryLevels[level])}/{withCommas(Gunsmith.MasteryLevels[level + 1] - Gunsmith.MasteryLevels[level])} GUN XP to level {level + 1}`
 	text({ Size = UDim2.new(1, 0, 0, 20), TextScaled = false, TextSize = 17, Font = FONT_HEAVY, Text = masteryText, TextXAlignment = Enum.TextXAlignment.Left, LayoutOrder = 2, Parent = box })
 	local bar = create("Frame", { Size = UDim2.new(1, 0, 0, 8), BackgroundColor3 = Color3.fromRGB(40, 42, 54), LayoutOrder = 3, Parent = box }, { corner(4) })
 	create("Frame", { Size = UDim2.fromScale(math.clamp(progress, 0, 1), 1), BackgroundColor3 = YELLOW, Parent = bar }, { corner(4) })
@@ -878,7 +1102,7 @@ rebuildGunsmith = function()
 		TextSize = 15,
 		TextWrapped = true,
 		AutomaticSize = Enum.AutomaticSize.Y,
-		Text = `Eliminations with this gun raise its mastery, and each level unlocks an attachment. Every attachment is a trade-off, and none adds damage.`,
+		Text = `Tap any attachment to try it on the bench and see its stats, even before you own it. Eliminations with this gun earn Gun XP (+{Gunsmith.MasteryPerElimination} each, +{Gunsmith.MasteryForWin} for a win), and gun levels unlock attachments for free. Every attachment is a trade-off, and none adds damage.`,
 		TextColor3 = GREY_TEXT,
 		TextXAlignment = Enum.TextXAlignment.Left,
 		LayoutOrder = 4,
@@ -891,7 +1115,7 @@ rebuildGunsmith = function()
 	local order = 10
 	for _, slot in Gunsmith.Slots do
 		text({ Size = UDim2.new(1, 0, 0, 20), TextScaled = false, TextSize = 16, Font = FONT_HEAVY, Text = Gunsmith.SlotNames[slot], TextColor3 = PURPLE, TextXAlignment = Enum.TextXAlignment.Left, LayoutOrder = order, Parent = box })
-		local cards = grid(box, order + 1, Vector2.new(165, 172))
+		local cards = grid(box, order + 1, Vector2.new(165, 190))
 		local options: { any } = { { Id = nil, Name = "Stock", Good = "No changes", Bad = "" } }
 		for _, attachment in Gunsmith.Attachments do
 			if attachment.Slot == slot then
@@ -900,12 +1124,31 @@ rebuildGunsmith = function()
 		end
 		for cardOrder, option in options do
 			local fitted = build[slot] == option.Id
+			local previewing = not fitted and shownBuild[slot] == option.Id
 			local isUnlocked = option.Id == nil or Gunsmith.unlocked(unlocks, mastery, gunsmithGun, option.Id)
 			local card = create("Frame", {
-				BackgroundColor3 = Color3.fromRGB(34, 36, 48),
+				BackgroundColor3 = if previewing then Color3.fromRGB(46, 48, 62) else Color3.fromRGB(34, 36, 48),
 				LayoutOrder = cardOrder,
 				Parent = cards,
-			}, { corner(12), create("UIStroke", { Color = if fitted then YELLOW else Color3.fromRGB(60, 62, 76), Thickness = if fitted then 3 else 1 }) })
+			}, {
+				corner(12),
+				create("UIStroke", {
+					Color = if fitted then YELLOW elseif previewing then WHITE else Color3.fromRGB(60, 62, 76),
+					Thickness = if fitted then 3 elseif previewing then 2 else 1,
+				}),
+			})
+			-- Tapping the card tries it on the bench gun (made first, so the buttons sit on top).
+			local tryButton = create("TextButton", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Text = "", Parent = card })
+			local gunForTry = gunsmithGun
+			tryButton.Activated:Connect(function()
+				local slots = gunTryOn[gunForTry] or {}
+				gunTryOn[gunForTry] = slots
+				slots[slot] = if option.Id == nil then false else option.Id
+				rebuildGunsmith()
+			end)
+			if previewing then
+				text({ Position = UDim2.new(0, 10, 1, -82), Size = UDim2.new(1, -20, 0, 18), TextScaled = false, TextSize = 14, Font = FONT_HEAVY, Text = "PREVIEWING", TextColor3 = WHITE, TextXAlignment = Enum.TextXAlignment.Left, Parent = card })
+			end
 			text({ Position = UDim2.fromOffset(10, 8), Size = UDim2.new(1, -20, 0, 26), Font = FONT_HEAVY, Text = option.Name, TextXAlignment = Enum.TextXAlignment.Left, Parent = card })
 			text({ Position = UDim2.fromOffset(10, 38), Size = UDim2.new(1, -20, 0, 34), TextScaled = false, TextSize = 14, TextWrapped = true, Text = `+ {option.Good}`, TextColor3 = GOOD, TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top, Parent = card })
 			if option.Bad ~= "" then
@@ -915,13 +1158,18 @@ rebuildGunsmith = function()
 				text({ Position = UDim2.new(0, 10, 1, -36), Size = UDim2.new(1, -20, 0, 26), Font = FONT_HEAVY, Text = "FITTED", TextColor3 = YELLOW, Parent = card })
 			elseif isUnlocked then
 				local fit = pillButton(card, { Position = UDim2.new(0, 8, 1, -42), Size = UDim2.new(1, -16, 0, 34), BackgroundColor3 = WHITE, Text = "FIT", TextColor3 = DARK_TEXT })
+				local gunForFit = gunsmithGun
 				fit.Activated:Connect(function()
-					Remotes.get("SetAttachment"):FireServer(gunsmithGun, slot, option.Id)
+					local slots = gunTryOn[gunForFit]
+					if slots then
+						slots[slot] = nil
+					end
+					Remotes.get("SetAttachment"):FireServer(gunForFit, slot, option.Id)
 				end)
 			else
 				local label = `{option.Coins} coins`
 				local buy = pillButton(card, { Position = UDim2.new(0, 8, 1, -42), Size = UDim2.new(1, -16, 0, 34), BackgroundColor3 = COIN, Text = label, TextColor3 = DARK_TEXT })
-				text({ Position = UDim2.new(0, 10, 1, -62), Size = UDim2.new(1, -20, 0, 18), TextScaled = false, TextSize = 14, Text = `Free at mastery {option.Mastery}`, TextColor3 = GREY_TEXT, TextXAlignment = Enum.TextXAlignment.Left, Parent = card })
+				text({ Position = UDim2.new(0, 10, 1, -62), Size = UDim2.new(1, -20, 0, 18), TextScaled = false, TextSize = 14, Text = `Free at gun level {option.Mastery}`, TextColor3 = GREY_TEXT, TextXAlignment = Enum.TextXAlignment.Left, Parent = card })
 				local gunName = Items.Defs[gunsmithGun].DisplayName
 				local gunId = gunsmithGun
 				buy.Activated:Connect(function()
@@ -1586,6 +1834,7 @@ end
 refreshWallet()
 rebuildLocker()
 rebuildStore()
+placeTopBar() -- again, now the level and wallet are in the bar
 
 ---------------------------------------------------------------------------
 -- Messages from the server
@@ -1690,9 +1939,12 @@ end
 
 local dragging: InputObject? = nil
 local lastDragX = 0
+local function menuWidth(): number
+	return MENU_WIDTH * uiScale.Scale
+end
 local function overCharacterArea(position: Vector3): boolean
 	local viewport = workspace.CurrentCamera.ViewportSize
-	return position.X < viewport.X - MENU_WIDTH
+	return position.X < viewport.X - menuWidth()
 end
 UserInputService.InputBegan:Connect(function(input: InputObject, processed: boolean)
 	if processed or (currentPage ~= "LOCKER" and currentPage ~= "STORE") then
@@ -1940,6 +2192,7 @@ end
 -- Moving between your character and the bench: the camera pushes in and blurs, then the
 -- other scene eases in from a little further back.
 local TRANSITION_TIME = 0.8
+local lobbyAmbient: Color3? = nil
 local transitionTo: boolean? = nil
 local transitionTime = 0
 local blur = Instance.new("BlurEffect")
@@ -1953,6 +2206,11 @@ depth.NearIntensity = 0
 depth.InFocusRadius = 6
 depth.FocusDistance = 12
 depth.Parent = game:GetService("Lighting")
+if IS_VR then
+	-- Blur and depth of field feel bad in a headset.
+	depth.Enabled = false
+	blur.Enabled = false
+end
 local fade = create("Frame", {
 	Size = UDim2.fromScale(1, 1),
 	BackgroundColor3 = Color3.new(0, 0, 0),
@@ -2028,6 +2286,16 @@ RunService.RenderStepped:Connect(function()
 			end
 		end
 	end
+	-- The workshop is a closed room the sun can't reach (and phones draw fewer lamps), so lift
+	-- the ambient light while it shows. It swaps in the middle of the blur, so it isn't seen.
+	local lighting = game:GetService("Lighting")
+	if benchShown and not lobbyAmbient then
+		lobbyAmbient = lighting.Ambient
+		lighting.Ambient = Color3.fromRGB(96, 92, 88)
+	elseif not benchShown and lobbyAmbient then
+		lighting.Ambient = lobbyAmbient
+		lobbyAmbient = nil
+	end
 	fade.BackgroundTransparency = 1 - 0.75 * haze
 	blur.Size = 22 * haze
 	if blur.Parent ~= camera then
@@ -2059,7 +2327,7 @@ RunService.RenderStepped:Connect(function()
 
 	local viewport = camera.ViewportSize
 	turnBar.Visible = inLocker and stage ~= nil and not benchShown
-	turnBar.Position = UDim2.new(0, math.max(viewport.X - MENU_WIDTH, 300) / 2, 1, -22)
+	turnBar.Position = UDim2.new(0, math.max(viewport.X - menuWidth(), 300) / 2 / uiScale.Scale, 1, -22)
 
 	if stage then
 		camera.CameraType = Enum.CameraType.Scriptable
@@ -2068,7 +2336,7 @@ RunService.RenderStepped:Connect(function()
 		local aspect = viewport.X / math.max(viewport.Y, 1)
 		local tanHalf = math.tan(math.rad(FIELD_OF_VIEW / 2))
 		local left = 0.03
-		local right = math.clamp((viewport.X - MENU_WIDTH) / math.max(viewport.X, 1), 0.4, 0.9)
+		local right = math.clamp((viewport.X - menuWidth()) / math.max(viewport.X, 1), 0.4, 0.9)
 		local distance = math.clamp(PODIUM_SPAN / ((right - left) * 2 * tanHalf * aspect), 13, 27)
 		local visibleWidth = 2 * distance * tanHalf * aspect
 		local shift = (0.5 - (left + right) / 2) * visibleWidth
@@ -2098,8 +2366,7 @@ RunService.RenderStepped:Connect(function()
 		camera.FieldOfView = FIELD_OF_VIEW
 
 		if benchShown and stage then
-			local builds = decodeAttribute("GunBuilds")
-			local build = if type(builds[gunsmithGun]) == "table" then builds[gunsmithGun] else {}
+			local build = workingBuild(gunsmithGun)
 			-- In the Store, a gun camo you tapped is tried on the bench gun.
 			local skinId = player:GetAttribute("EquippedGunSkin") :: string?
 			if currentPage == "STORE" and previewCamo and previewCamo.Category == "GunSkin" then
@@ -2108,9 +2375,16 @@ RunService.RenderStepped:Connect(function()
 			Workbench.show(stage, gunsmithGun, skinId, build)
 			Workbench.update()
 			-- The gun sits in the middle of the space right of the stats card and left of the menu.
-			local benchWidth = 2 * Workbench.Distance * tanHalf * aspect
-			local benchLeft = math.clamp(500 / math.max(viewport.X, 1), 0, 0.45)
-			camera.CFrame = Workbench.camera((0.5 - (benchLeft + right) / 2) * benchWidth)
+			-- The stats card shrinks to fit the screen's height.
+			local available = (screenGui.AbsoluteSize.Y / uiScale.Scale) - 80
+			local natural = benchPanel.AbsoluteSize.Y / math.max(uiScale.Scale * benchScale.Scale, 0.01)
+			benchScale.Scale = math.clamp(available / math.max(natural, 1), 0.5, 1)
+			local benchLeft = math.clamp((benchPanel.AbsolutePosition.X + benchPanel.AbsoluteSize.X + 10) / math.max(viewport.X, 1), 0, 0.6)
+			-- Pull the camera back on narrow screens so the whole gun fits between the card and the menu.
+			local free = math.max(right - benchLeft, 0.2)
+			local benchDistance = math.clamp(Workbench.Distance * (0.51 * 16 / 9) / (free * aspect), Workbench.Distance, 12)
+			local benchWidth = 2 * benchDistance * tanHalf * aspect
+			camera.CFrame = Workbench.camera((0.5 - (benchLeft + right) / 2) * benchWidth, benchDistance)
 		end
 		if push ~= 0 then
 			camera.CFrame = camera.CFrame * CFrame.new(0, 0, -push)

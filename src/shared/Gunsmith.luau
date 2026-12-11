@@ -32,7 +32,7 @@ export type Attachment = {
 	-- Short text for the card: what's better (Good) and what's worse (Bad).
 	Good: string,
 	Bad: string,
-	Mastery: number, -- unlocked for free at this mastery level of the gun
+	Mastery: number, -- unlocked for free at this gun level (Gun XP)
 	Coins: number, -- or bought early for this many coins
 }
 
@@ -45,7 +45,7 @@ Gunsmith.Attachments = {
 		Effects = { ReloadTime = 0.8, MagSize = 0.8 },
 		Good = "20% faster reload",
 		Bad = "20% smaller mag",
-		Mastery = 2,
+		Mastery = 3,
 		Coins = 750,
 	},
 	{
@@ -55,7 +55,7 @@ Gunsmith.Attachments = {
 		Effects = { ReloadTime = 0.9, Spread = 1.12 },
 		Good = "10% faster reload",
 		Bad = "12% more spread",
-		Mastery = 3,
+		Mastery = 5,
 		Coins = 750,
 	},
 	{
@@ -65,7 +65,7 @@ Gunsmith.Attachments = {
 		Effects = { FireDelay = 0.93, Range = 0.8, Spread = 1.1 },
 		Good = "7% faster firing",
 		Bad = "20% less range, 10% more spread",
-		Mastery = 4,
+		Mastery = 7,
 		Coins = 1000,
 	},
 	{
@@ -75,7 +75,7 @@ Gunsmith.Attachments = {
 		Effects = { MagSize = 1.4, ReloadTime = 1.2 },
 		Good = "40% bigger mag",
 		Bad = "20% slower reload",
-		Mastery = 5,
+		Mastery = 10,
 		Coins = 1000,
 	},
 	{
@@ -85,7 +85,7 @@ Gunsmith.Attachments = {
 		Effects = { Spread = 0.82, ReloadTime = 1.1 },
 		Good = "18% less spread",
 		Bad = "10% slower reload",
-		Mastery = 6,
+		Mastery = 13,
 		Coins = 1250,
 	},
 	{
@@ -95,16 +95,25 @@ Gunsmith.Attachments = {
 		Effects = { Range = 1.25, Spread = 0.88, FireDelay = 1.08 },
 		Good = "25% more range, 12% less spread",
 		Bad = "8% slower firing",
-		Mastery = 7,
+		Mastery = 16,
 		Coins = 1250,
 	},
 } :: { Attachment }
 
--- Mastery points needed to reach each level (level 1 = 0 points). One elimination with a
--- gun = MasteryPerElimination points for that gun; winning while holding it gives more.
-Gunsmith.MasteryLevels = { 0, 3, 8, 15, 25, 40, 60, 85 }
-Gunsmith.MasteryPerElimination = 1
-Gunsmith.MasteryForWin = 3 -- for every gun type you're holding when you win
+-- Gun XP (called "mastery" in the code and saved data): each gun type levels up on its own.
+-- Gun XP needed to reach each level (level 1 = 0). An elimination with a gun gives
+-- MasteryPerElimination Gun XP to that gun; winning gives more to every gun type you hold.
+-- 20 levels; the last attachment unlocks at level 16, and max level takes about 230 eliminations.
+Gunsmith.MasteryLevels = (function(): { number }
+	local levels, total = { 0 }, 0
+	for step = 3, 21 do
+		total += step * 100
+		table.insert(levels, total)
+	end
+	return levels
+end)()
+Gunsmith.MasteryPerElimination = 100
+Gunsmith.MasteryForWin = 300 -- for every gun type you're holding when you win
 Gunsmith.MaxMastery = #Gunsmith.MasteryLevels
 
 export type Build = { [string]: string } -- Slot = attachment Id (missing = stock)
