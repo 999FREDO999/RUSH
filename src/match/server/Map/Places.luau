@@ -385,6 +385,69 @@ local function buildPort(place: Place)
 			Kit.crate(m, cf)
 		end
 	end
+
+	-- Filling the big empty concrete either side of the yard (FREDO: "way too open").
+	local fill = Random.new(4410)
+	local function forklift(cf: CFrame)
+		local f = model("Forklift", m)
+		local yellow = Color3.fromRGB(196, 150, 50)
+		box(f, cf * CFrame.new(0, 1.6, 0.6), Vector3.new(3.6, 2.2, 5), yellow, M.Metal)
+		box(f, cf * CFrame.new(0, 3.9, 1.4), Vector3.new(3.4, 0.3, 3.2), Color3.fromRGB(40, 40, 42), M.Metal) -- roof
+		for _, x in { -1.6, 1.6 } do
+			Kit.ghost(box(f, cf * CFrame.new(x, 2.8, 2.8), Vector3.new(0.25, 2.4, 0.25), Color3.fromRGB(40, 40, 42), M.Metal))
+			box(f, cf * CFrame.new(x * 0.6, 2.4, -2.2), Vector3.new(0.4, 4.6, 0.4), Color3.fromRGB(50, 50, 52), M.Metal) -- mast
+			box(f, cf * CFrame.new(x * 0.5, 0.35, -3.4), Vector3.new(0.5, 0.2, 2.6), Color3.fromRGB(60, 60, 62), M.Metal) -- forks
+		end
+		for _, x in { -1.9, 1.9 } do
+			for _, z in { -1, 2.2 } do
+				Kit.ghost(log(f, cf * CFrame.new(x, 0.7, z), 0.6, 1.4, Color3.fromRGB(25, 25, 25), M.Rubber))
+			end
+		end
+	end
+	-- West side: a second container block, two high in places, with lanes between.
+	for col = 0, 3 do
+		for row = 0, 2 do
+			if fill:NextNumber() < 0.8 then
+				local cf = facing * CFrame.new(-96 - col * 15, 0, 30 + row * 32) * CFrame.Angles(0, if fill:NextNumber() < 0.5 then 0 else math.pi, 0)
+				Kit.container(m, cf, place.Tier, Color3.fromHSV(fill:NextNumber(), 0.35, 0.5))
+				if fill:NextNumber() < 0.4 then
+					local top = model("ContainerTop", m)
+					box(top, cf * CFrame.new(0, 15.75, 0), Vector3.new(10, 10.5, 24), Color3.fromHSV(fill:NextNumber(), 0.35, 0.48), M.CorrodedMetal)
+				end
+			end
+		end
+	end
+	-- East side: site offices by the fuel tanks, a parked lorry and a dumpster.
+	Kit.building(m, facing * CFrame.new(150, 0, 20), { Size = Vector3.new(20, 10, 12), Loot = 1, Tier = place.Tier, Color = Color3.fromRGB(205, 205, 200), Roof = "Flat" })
+	Kit.building(m, facing * CFrame.new(130, 0, 128) * CFrame.Angles(0, math.rad(-90), 0), { Size = Vector3.new(20, 10, 12), Loot = 1, Tier = place.Tier, Color = Color3.fromRGB(190, 196, 200), Roof = "Flat" })
+	Kit.truck(m, facing * CFrame.new(160, 0, 70) * CFrame.Angles(0, math.rad(8), 0), place.Tier)
+	Kit.dumpster(m, facing * CFrame.new(140, 0, 40) * CFrame.Angles(0, math.rad(90), 0))
+	-- Forklifts, stacked pallets, tyre piles and lamps across the yard.
+	for _, p in { Vector2.new(-70, 145), Vector2.new(70, 20), Vector2.new(-150, 140), Vector2.new(100, 130) } do
+		forklift(facing * CFrame.new(p.X, 0, p.Y) * CFrame.Angles(0, fill:NextNumber(0, math.pi * 2), 0))
+	end
+	for _ = 1, 10 do
+		local x = fill:NextNumber(-160, 160)
+		local z = fill:NextNumber(15, 160)
+		local inWestBlock = x < -88 and x > -150 and z < 112
+		local nearTanks = x > 105 and x < 135 and z > 45 and z < 105
+		local nearTruck = x > 150 and z > 50 and z < 92
+		if (math.abs(x) > 62 or z > 135) and not inWestBlock and not nearTanks and not nearTruck and z < 150 then
+			local cf = facing * CFrame.new(x, 0, z) * CFrame.Angles(0, fill:NextNumber(0, math.pi * 2), 0)
+			Kit.pallet(m, cf)
+			if fill:NextNumber() < 0.4 then
+				Kit.pallet(m, cf * CFrame.new(0, 3.2, 0))
+			end
+			if fill:NextNumber() < 0.3 then
+				addSpot((cf * CFrame.new(0, 1.5, 3)).Position, place.Tier)
+			end
+		end
+	end
+	Kit.tyrePile(m, facing * CFrame.new(-150, 0, 110))
+	Kit.tyrePile(m, facing * CFrame.new(165, 0, 100))
+	for _, p in { Vector2.new(-150, 15), Vector2.new(-80, 20), Vector2.new(80, 20), Vector2.new(150, 50), Vector2.new(-150, 125), Vector2.new(0, 145), Vector2.new(120, 150) } do
+		Kit.lamp(m, facing * CFrame.new(p.X, 0, p.Y))
+	end
 end
 
 ---------------------------------------------------------------------------

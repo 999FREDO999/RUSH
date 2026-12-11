@@ -99,6 +99,12 @@ local resultsTitle: TextLabel
 local resultsBody: TextLabel
 local resultsButton: TextButton
 local hubButton: TextButton
+-- Results screen extras (bigger placement, stat tiles).
+local resultsAccent: Frame
+local resultsPlace: TextLabel
+local resultsOf: TextLabel
+local resultsScale: UIScale
+local statValues: { TextLabel } = {}
 local spectateBar: Frame
 local spectateText: TextLabel
 local hitGui: ScreenGui
@@ -277,32 +283,93 @@ local function buildScreen()
 	}, { corner(UDim.new(0, 12)) })
 
 	-- Results panel (eliminated or won).
+	-- Results: a big placement number, a headline, who got you, and three stat tiles.
 	resultsPanel = create("Frame", {
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = UDim2.fromScale(0.5, 0.45),
-		Size = UDim2.fromOffset(440, 250),
-		BackgroundColor3 = PANEL,
-		BackgroundTransparency = 0.1,
+		Size = UDim2.fromOffset(500, 300),
+		BackgroundColor3 = Color3.fromRGB(255, 255, 255),
+		BackgroundTransparency = 0.04,
+		ClipsDescendants = true,
 		Visible = false,
 		Parent = gui,
-	}, { corner(UDim.new(0, 14)), create("UIStroke", { Color = WHITE, Transparency = 0.6, Thickness = 2 }) })
-	resultsTitle = label({
-		Position = UDim2.fromOffset(16, 14),
-		Size = UDim2.new(1, -32, 0, 52),
+	}, {
+		corner(UDim.new(0, 14)),
+		create("UIStroke", { Color = WHITE, Transparency = 0.75, Thickness = 2 }),
+		create("UIGradient", {
+			Rotation = 90,
+			Color = ColorSequence.new(Color3.fromRGB(34, 38, 48), Color3.fromRGB(16, 17, 22)),
+		}),
+	})
+	resultsScale = create("UIScale", { Parent = resultsPanel })
+	resultsAccent = create("Frame", {
+		Size = UDim2.new(1, 0, 0, 6),
+		BackgroundColor3 = Color3.fromRGB(255, 200, 60),
+		BorderSizePixel = 0,
+		Parent = resultsPanel,
+	})
+	resultsPlace = label({
+		Position = UDim2.fromOffset(22, 20),
+		Size = UDim2.fromOffset(150, 86),
 		Font = FONT_BIG,
+		TextScaled = true,
+		Text = "#1",
+		Parent = resultsPanel,
+	})
+	resultsOf = label({
+		Position = UDim2.fromOffset(22, 104),
+		Size = UDim2.fromOffset(150, 22),
+		TextScaled = false,
+		TextSize = 16,
+		TextColor3 = Color3.fromRGB(170, 175, 185),
+		Text = "",
+		Parent = resultsPanel,
+	})
+	resultsTitle = label({
+		Position = UDim2.fromOffset(186, 28),
+		Size = UDim2.new(1, -206, 0, 44),
+		Font = FONT_BIG,
+		TextXAlignment = Enum.TextXAlignment.Left,
 		Text = "",
 		Parent = resultsPanel,
 	})
 	resultsBody = label({
-		Position = UDim2.fromOffset(24, 76),
-		Size = UDim2.new(1, -48, 0, 100),
+		Position = UDim2.fromOffset(186, 76),
+		Size = UDim2.new(1, -206, 0, 46),
 		TextScaled = false,
-		TextSize = 20,
+		TextSize = 17,
 		TextWrapped = true,
+		TextXAlignment = Enum.TextXAlignment.Left,
 		TextYAlignment = Enum.TextYAlignment.Top,
+		TextColor3 = Color3.fromRGB(200, 204, 212),
 		Text = "",
 		Parent = resultsPanel,
 	})
+	for i, caption in { "ELIMINATIONS", "COINS", "XP" } do
+		local tile = create("Frame", {
+			Position = UDim2.new((i - 1) / 3, if i == 1 then 22 else 8, 0, 140),
+			Size = UDim2.new(1 / 3, -22, 0, 74),
+			BackgroundColor3 = Color3.fromRGB(255, 255, 255),
+			BackgroundTransparency = 0.93,
+			Parent = resultsPanel,
+		}, { corner() })
+		statValues[i] = label({
+			Position = UDim2.fromOffset(0, 8),
+			Size = UDim2.new(1, 0, 0, 36),
+			Font = FONT_BIG,
+			Text = "0",
+			Parent = tile,
+		})
+		label({
+			Position = UDim2.new(0, 0, 1, -26),
+			Size = UDim2.new(1, 0, 0, 18),
+			TextScaled = false,
+			TextSize = 13,
+			TextColor3 = Color3.fromRGB(160, 165, 175),
+			Text = caption,
+			Parent = tile,
+		})
+	end
 	resultsButton = create("TextButton", {
 		AnchorPoint = Vector2.new(0.5, 1),
 		Position = UDim2.new(0.5, 0, 1, -16),
@@ -528,23 +595,43 @@ end
 
 local function showResults(result: { [string]: any })
 	resultsPanel.Visible = true
-	local lines = {}
+	local placement = (result.Placement :: number?) or 1
+	local function ordinal(n: number): string
+		local last2 = n % 100
+		local suffix = if last2 >= 11 and last2 <= 13 then "th"
+			elseif n % 10 == 1 then "st"
+			elseif n % 10 == 2 then "nd"
+			elseif n % 10 == 3 then "rd"
+			else "th"
+		return `{n}{suffix}`
+	end
+	-- Gold for a win, silver and bronze for 2nd and 3rd, cool grey otherwise.
+	local accent = if result.Won then Color3.fromRGB(255, 200, 60)
+		elseif placement == 2 then Color3.fromRGB(200, 208, 220)
+		elseif placement == 3 then Color3.fromRGB(205, 140, 90)
+		else Color3.fromRGB(110, 150, 200)
+	resultsAccent.BackgroundColor3 = accent
+	resultsPlace.Text = `#{placement}`
+	resultsPlace.TextColor3 = accent
+	local total = result.Of :: number?
+	resultsOf.Text = if total and total > 0 then `of {total} players` else ""
 	if result.Won then
-		resultsTitle.Text = "#1  LAST ONE STANDING!"
-		resultsTitle.TextColor3 = Color3.fromRGB(255, 210, 60)
+		resultsTitle.Text = "LAST ONE STANDING!"
+		resultsTitle.TextColor3 = accent
+		resultsBody.Text = "You outlasted everyone on the island."
 		resultsButton.Text = "Nice!"
 	else
-		resultsTitle.Text = `You placed #{result.Placement}`
+		resultsTitle.Text = `You finished {ordinal(placement)}`
 		resultsTitle.TextColor3 = WHITE
+		resultsBody.Text = if result.KilledBy then `Eliminated by {result.KilledBy}` elseif result.Reason then result.Reason else "Better luck next drop."
 		resultsButton.Text = "Spectate"
-		if result.KilledBy then
-			table.insert(lines, `Eliminated by {result.KilledBy}`)
-		end
 	end
-	table.insert(lines, `Eliminations: {result.Kills}`)
-	table.insert(lines, `Coins earned: {result.Coins}`)
-	table.insert(lines, `XP earned: {result.XP or 0}`)
-	resultsBody.Text = table.concat(lines, "\n")
+	statValues[1].Text = tostring(result.Kills or 0)
+	statValues[2].Text = `+{result.Coins or 0}`
+	statValues[3].Text = `+{result.XP or 0}`
+	-- Pop in.
+	resultsScale.Scale = 0.85
+	TweenService:Create(resultsScale, TweenInfo.new(0.35, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 }):Play()
 
 	-- In a real (queued) match you can leave early for the hub; the winner goes back with everyone.
 	local canLeave = matchState:GetAttribute("HubAvailable") == true and not result.Won
@@ -585,7 +672,9 @@ local function updateTop(state: string, storm: StormMath.StormState, now: number
 
 	local alive = (matchState:GetAttribute("AliveCount") :: number?) or 0
 	aliveText.Text = if state == "Live" or state == "Drop" or state == "Ended" then `{alive} alive` else `{#Players:GetPlayers()} in server`
-	killsText.Text = `{(player:GetAttribute("Kills") :: number?) or 0} eliminations`
+	-- No eliminations count on the warm-up island (you can't get any there).
+	local inMatch = state == "Drop" or state == "Live" or state == "Ended"
+	killsText.Text = if inMatch then `{(player:GetAttribute("Kills") :: number?) or 0} eliminations` else ""
 end
 
 local function updateBars()

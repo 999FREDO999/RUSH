@@ -17,20 +17,20 @@ Sounds.Guns = {
 
 Sounds.Reload = { Id = 9113104176, Volume = 0.6, Pitch = 1.0 } -- Ammo Magazine 1
 
--- Footsteps by what you're walking on (one picked at random each step).
+-- Footsteps by what you're walking on (one picked at random each step). Kept quiet (FREDO).
 -- Materials not listed use "Default". An empty list falls back to "Default".
 local DIRT = { -- Roblox's own PlayerStep_Dirt set
 	108235777827778, 79623150381806, 129087653644939, 79021138650416, 133165108109516,
 	114668109461378, 88686787814061, 111137416468667, 123482534263519, 131036728500739,
 }
 Sounds.Steps = {
-	Default = { Ids = DIRT, Volume = 0.35, Pitch = 1.0 },
-	Grass = { Ids = { 137761308530922, 85788728301404 }, Volume = 0.35, Pitch = 1.0 },
-	Stone = { Ids = { 77458802348961 }, Volume = 0.4, Pitch = 1.0 },
-	Wood = { Ids = { 92705710431057 }, Volume = 0.45, Pitch = 1.0 },
-	Metal = { Ids = { 77055406789652, 122798701932752 }, Volume = 0.4, Pitch = 1.0 },
-	Gravel = { Ids = DIRT, Volume = 0.4, Pitch = 0.95 },
-	Sand = { Ids = { 83979720599000, 133266114465637 }, Volume = 0.35, Pitch = 1.0 },
+	Default = { Ids = DIRT, Volume = 0.17, Pitch = 1.0 },
+	Grass = { Ids = { 137761308530922, 85788728301404 }, Volume = 0.17, Pitch = 1.0 },
+	Stone = { Ids = { 77458802348961 }, Volume = 0.20, Pitch = 1.0 },
+	Wood = { Ids = { 92705710431057 }, Volume = 0.23, Pitch = 1.0 },
+	Metal = { Ids = { 77055406789652, 122798701932752 }, Volume = 0.20, Pitch = 1.0 },
+	Gravel = { Ids = DIRT, Volume = 0.20, Pitch = 0.95 },
+	Sand = { Ids = { 83979720599000, 133266114465637 }, Volume = 0.17, Pitch = 1.0 },
 	Water = { Ids = { 9125701959 }, Volume = 0.4, Pitch = 1.0 },
 } :: { [string]: { Ids: { number }, Volume: number, Pitch: number } }
 

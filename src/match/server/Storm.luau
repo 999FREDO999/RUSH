@@ -92,7 +92,7 @@ local function damageLoop(myRun: number)
 	end
 end
 
-local function stormLoop(myRun: number, startingPlayers: number, getAliveCount: () -> number)
+local function stormLoop(myRun: number, startingPlayers: number, getAliveCount: () -> number, firstExtraWait: number)
 	local scale = startingPlayers / MatchConfig.StormReferencePlayers
 	local state = StormMath.default()
 	state.Active = true
@@ -112,7 +112,7 @@ local function stormLoop(myRun: number, startingPlayers: number, getAliveCount: 
 		if spedUp then
 			factor *= MatchConfig.StormSpeedUpFactor
 		end
-		local waitTime = stage.Wait * factor
+		local waitTime = stage.Wait * factor + (if index == 1 then firstExtraWait else 0)
 		local shrinkTime = stage.Shrink * factor
 
 		local toRadius = MapLayout.Radius * stage.Size
@@ -161,10 +161,12 @@ function Storm.init(folder: Folder, announceFn: (string, number?) -> ())
 	Storm.stop()
 end
 
-function Storm.start(startingPlayers: number, getAliveCount: () -> number)
+-- firstExtraWait: extra seconds before the first circle moves (the storm starts as the
+-- airship sets off, so everyone can see the first safe circle on the map during the drop).
+function Storm.start(startingPlayers: number, getAliveCount: () -> number, firstExtraWait: number?)
 	runId += 1
 	local myRun = runId
-	task.spawn(stormLoop, myRun, startingPlayers, getAliveCount)
+	task.spawn(stormLoop, myRun, startingPlayers, getAliveCount, firstExtraWait or 0)
 	task.spawn(damageLoop, myRun)
 end
 

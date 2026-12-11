@@ -170,13 +170,14 @@ end
 -- The last elimination made by a player (for the final kill replay).
 local finalKill: { Killer: Player, Victim: Player }? = nil
 
-local function endMatch(winner: Player?)
+-- botWinner: a bot's name when a bot outlasted every player (Studio testing).
+local function endMatch(winner: Player?, botWinner: string?)
 	if getState() == "Ended" then
 		return
 	end
 	Storm.stop()
 	setState("Ended", MatchConfig.ResultsSeconds)
-	matchState:SetAttribute("WinnerName", if winner then winner.DisplayName else "Nobody")
+	matchState:SetAttribute("WinnerName", if winner then winner.DisplayName else botWinner or "Nobody")
 
 	if winner then
 		local kills = (winner:GetAttribute("Kills") :: number?) or 0
@@ -199,6 +200,7 @@ local function endMatch(winner: Player?)
 			Kills = kills,
 			Won = true,
 			WinnerName = winner.DisplayName,
+			Of = startingPlayers + Bots.total(),
 			Coins = coinsFor(1, kills, true),
 			XP = Progression.matchXP(1, kills, true),
 		})
@@ -208,6 +210,8 @@ local function endMatch(winner: Player?)
 		if finalKill and finalKill.Killer == winner then
 			KillCam.play(winner, finalKill.Victim)
 		end
+	elseif botWinner then
+		announce(`{botWinner} is the last one standing!`, 6)
 	else
 		announce("Match over", 4)
 	end
@@ -227,8 +231,13 @@ local function checkForWinner()
 	if (startingPlayers >= 2 or Bots.active()) and #alive <= 1 then
 		endMatch(alive[1] or lastEliminated)
 	elseif #alive == 0 then
-		-- Testing alone (or everyone went down at once): the last one out wins.
-		endMatch(lastEliminated)
+		if botsLeft > 0 then
+			-- Every player is out but a bot is still standing: the bot wins, not you.
+			endMatch(nil, Bots.leaderName())
+		else
+			-- Testing alone (or everyone went down at once): the last one out wins.
+			endMatch(lastEliminated)
+		end
 	end
 end
 
@@ -244,6 +253,9 @@ local function eliminate(player: Player, position: Vector3?, how: string?)
 
 	local killer, weapon = Combat.getKiller(player)
 	local botKiller, botWeapon = Combat.getBotKiller(player)
+	if not killer and botKiller then
+		Bots.creditKill(botKiller)
+	end
 	finalKill = if killer then { Killer = killer, Victim = player } else nil
 	if killer then
 		killer:SetAttribute("Kills", ((killer:GetAttribute("Kills") :: number?) or 0) + 1)
@@ -270,6 +282,8 @@ local function eliminate(player: Player, position: Vector3?, how: string?)
 		Coins = coinsFor(placement, kills, false),
 		XP = Progression.matchXP(placement, kills, false),
 		KilledBy = if killer then killer.DisplayName else botKiller,
+		Of = startingPlayers + Bots.total(),
+		Reason = if not killer and not botKiller and how and string.find(how, "storm") then "Lost to the storm" else nil,
 	})
 	payOut(player, coinsFor(placement, kills, false), Progression.matchXP(placement, kills, false))
 
@@ -665,11 +679,13 @@ local function roundLoop()
 				updateAliveCount()
 				checkForWinner()
 			end)
+			-- The storm plan starts now so the first safe circle shows on the map during the
+			-- drop; its first wait is longer by the flyover time.
+			Storm.start(startingPlayers, aliveCount, MatchConfig.FlyoverSeconds)
 			runDrop(participants)
 
 			if getState() == "Drop" then
 				setState("Live")
-				Storm.start(startingPlayers, aliveCount)
 				checkForWinner()
 			end
 

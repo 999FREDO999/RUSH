@@ -132,46 +132,59 @@ local function refresh()
 	end
 	placePanel()
 	local alive = (matchState:GetAttribute("AliveCount") :: number?) or 0
-	local list = {}
+	-- Everyone in the match: players, plus bots when testing (ReplicatedStorage.BotStats).
+	type Entry = { Name: string, Kills: number, Alive: boolean, Player: Player? }
+	local list: { Entry } = {}
+	local mine: Entry? = nil
 	for _, p in Players:GetPlayers() do
 		if p:GetAttribute("InMatch") == true then
-			table.insert(list, p)
+			local e: Entry = { Name = p.DisplayName, Kills = (p:GetAttribute("Kills") :: number?) or 0, Alive = p:GetAttribute("Alive") == true, Player = p }
+			table.insert(list, e)
+			if p == player then
+				mine = e
+			end
+		end
+	end
+	local botStats = ReplicatedStorage:FindFirstChild("BotStats")
+	if botStats then
+		for _, v in botStats:GetChildren() do
+			if v:IsA("IntValue") then
+				table.insert(list, { Name = v.Name, Kills = v.Value, Alive = v:GetAttribute("Alive") == true, Player = nil })
+			end
 		end
 	end
 	table.sort(list, function(a, b)
-		local ka = (a:GetAttribute("Kills") :: number?) or 0
-		local kb = (b:GetAttribute("Kills") :: number?) or 0
-		if ka ~= kb then
-			return ka > kb
+		if a.Kills ~= b.Kills then
+			return a.Kills > b.Kills
 		end
-		return a.DisplayName < b.DisplayName
+		return a.Name < b.Name
 	end)
 	-- Always show yourself, even if you're not in the top rows.
-	local shown = {}
+	local shown: { Entry } = {}
 	local ranks = {}
 	for i = 1, math.min(#list, MAX_ROWS) do
 		shown[i] = list[i]
 		ranks[i] = i
 	end
-	local myRank = table.find(list, player)
-	if myRank and myRank > MAX_ROWS then
-		shown[MAX_ROWS] = player
+	local myRank = if mine then table.find(list, mine) else nil
+	if mine and myRank and myRank > MAX_ROWS then
+		shown[MAX_ROWS] = mine
 		ranks[MAX_ROWS] = myRank
 	end
 	for i, row in rows do
-		local p = shown[i]
-		row.Visible = p ~= nil
-		if p then
-			local isAlive = p:GetAttribute("Alive") == true
-			local color = if p == player then Color3.fromRGB(255, 215, 120) elseif isAlive then WHITE else MUTED
+		local e = shown[i]
+		row.Visible = e ~= nil
+		if e then
+			local isMe = e == mine
+			local color = if isMe then Color3.fromRGB(255, 215, 120) elseif e.Alive then WHITE else MUTED
 			local name = row:FindFirstChild("Name") :: TextLabel
-			local label = if isAlive or state == "Ended" then p.DisplayName else `{p.DisplayName} (out)`
+			local label = if e.Alive or state == "Ended" then e.Name else `{e.Name} (out)`
 			name.Text = `{ranks[i]}. {label}`
 			name.TextColor3 = color
 			local kills = row:FindFirstChild("Kills") :: TextLabel
-			kills.Text = tostring((p:GetAttribute("Kills") :: number?) or 0)
+			kills.Text = tostring(e.Kills)
 			kills.TextColor3 = color
-			local xp = xpFor(p, alive, state)
+			local xp = if e.Player then xpFor(e.Player, alive, state) else nil
 			local xpLabel = row:FindFirstChild("XP") :: TextLabel
 			xpLabel.Text = if xp then `+{xp}` else "-"
 			xpLabel.TextColor3 = color

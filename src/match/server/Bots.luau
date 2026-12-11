@@ -54,6 +54,7 @@ local runId = 0
 local onChanged: () -> () = function() end
 
 type Bot = {
+	Stats: IntValue, -- ReplicatedStorage.BotStats entry: Value = eliminations, attribute Alive
 	Model: Model,
 	Humanoid: Humanoid,
 	Root: BasePart,
@@ -91,6 +92,38 @@ end
 function Bots.active(): boolean
 	return #bots > 0
 end
+
+-- How many bots this round started with.
+function Bots.total(): number
+	return #bots
+end
+
+-- The standing bot with the most eliminations (the winner if every player is out).
+function Bots.leaderName(): string?
+	local best: Bot? = nil
+	for _, bot in bots do
+		if bot.Humanoid.Health > 0 and (not best or bot.Stats.Value > best.Stats.Value) then
+			best = bot
+		end
+	end
+	return if best then best.Name else nil
+end
+
+-- Gives a bot an elimination (shown on everyone's leaderboard).
+function Bots.creditKill(name: string)
+	for _, bot in bots do
+		if bot.Name == name then
+			bot.Stats.Value += 1
+			return
+		end
+	end
+end
+
+-- Bot names and eliminations for the leaderboard. Kept in ReplicatedStorage, because far-away
+-- bot bodies may not be loaded on players' devices.
+local statsFolder = Instance.new("Folder")
+statsFolder.Name = "BotStats"
+statsFolder.Parent = ReplicatedStorage
 
 ---------------------------------------------------------------------------
 -- Who can a bot see?
@@ -264,11 +297,21 @@ local function pickWaypoint(me: Bot): Vector3
 	return here + Vector3.new(math.cos(angle), 0, math.sin(angle)) * 80
 end
 
+-- Turns smoothly to face a point (an AlignOrientation, so the body doesn't jitter).
 local function faceTowards(me: Bot, point: Vector3)
 	local pos = me.Root.Position
 	local flat = Vector3.new(point.X, pos.Y, point.Z)
-	if (flat - pos).Magnitude > 0.5 then
-		me.Root.CFrame = CFrame.lookAt(pos, flat)
+	local align = me.Root:FindFirstChild("BotFace") :: AlignOrientation?
+	if align and (flat - pos).Magnitude > 0.5 then
+		align.CFrame = CFrame.lookAt(pos, flat)
+		align.Enabled = true
+	end
+end
+
+local function stopFacing(me: Bot)
+	local align = me.Root:FindFirstChild("BotFace") :: AlignOrientation?
+	if align then
+		align.Enabled = false
 	end
 end
 
@@ -385,6 +428,7 @@ local function think(me: Bot, myRun: number)
 			waypointSince = now
 		else
 			humanoid.AutoRotate = true
+			stopFacing(me)
 			-- Top the magazine up when nobody is around.
 			if reloadUntil == 0 and mag < def.MagSize then
 				reloadUntil = now + def.ReloadTime * 1.2
@@ -444,6 +488,7 @@ local function onDied(me: Bot)
 		killer:SetAttribute("Kills", ((killer:GetAttribute("Kills") :: number?) or 0) + 1)
 		killFeedRemote:FireAllClients(`{killer.DisplayName} eliminated {me.Name} ({weapon or "?"})`)
 	elseif botKiller then
+		Bots.creditKill(botKiller)
 		killFeedRemote:FireAllClients(`{botKiller} eliminated {me.Name} ({weapon or "?"})`)
 	else
 		killFeedRemote:FireAllClients(`{me.Name} was caught in the storm`)
@@ -459,6 +504,7 @@ local function onDied(me: Bot)
 	local ammoId = Items.AmmoPickupFor[def.AmmoType]
 	Loot.dropItem(ammoId, pos + Vector3.new(-1.5, 0, 1), { Amount = Items.Defs[ammoId].Amount })
 	me.Tool:Destroy()
+	me.Stats:SetAttribute("Alive", false)
 
 	onChanged()
 	task.delay(5, function()
@@ -535,6 +581,17 @@ local function spawnBot(index: number, myRun: number)
 	model:PivotTo(CFrame.new(position) * CFrame.Angles(0, rng:NextNumber(0, math.pi * 2), 0))
 	model.Parent = folder
 	root:SetNetworkOwner(nil)
+	local faceAttachment = Instance.new("Attachment")
+	faceAttachment.Name = "BotFaceAttachment"
+	faceAttachment.Parent = root
+	local align = Instance.new("AlignOrientation")
+	align.Name = "BotFace"
+	align.Mode = Enum.OrientationAlignmentMode.OneAttachment
+	align.Attachment0 = faceAttachment
+	align.Responsiveness = 25
+	align.MaxTorque = 1e6
+	align.Enabled = false
+	align.Parent = root
 
 	-- A random gun (same odds as floor loot).
 	local gunId = Items.pickWeighted(Items.WeaponWeights, rng).Id
@@ -546,7 +603,13 @@ local function spawnBot(index: number, myRun: number)
 	local shield = if rng:NextNumber() < 0.5 then 50 else 0
 	model:SetAttribute("Shield", shield)
 
+	local stats = Instance.new("IntValue")
+	stats.Name = name
+	stats.Value = 0
+	stats:SetAttribute("Alive", true)
+	stats.Parent = statsFolder
 	local bot: Bot = {
+		Stats = stats,
 		Model = model,
 		Humanoid = humanoid,
 		Root = root,
@@ -589,6 +652,7 @@ end
 function Bots.clear()
 	runId += 1
 	bots = {}
+	statsFolder:ClearAllChildren()
 	if folder then
 		folder:Destroy()
 		folder = nil

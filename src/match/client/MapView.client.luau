@@ -418,7 +418,8 @@ RunService.RenderStepped:Connect(function()
 		local center, radius = StormMath.current(storm, now)
 		setCircle(miniCurrent, center, radius)
 		setCircle(fullCurrent, center, radius)
-		local showNext = storm.Phase == "Waiting"
+		-- Where the storm is heading is always shown (FREDO), until it has fully closed there.
+		local showNext = storm.Phase ~= "Closed"
 		setCircle(miniNext, storm.ToCenter, storm.ToRadius)
 		setCircle(fullNext, storm.ToCenter, storm.ToRadius)
 		miniNext.Visible = showNext and miniNext.Visible

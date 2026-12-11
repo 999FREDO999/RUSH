@@ -17,13 +17,10 @@ local CROUCH_SPEED = 9
 local DROP = 1.0 -- how far the body sinks, in studs
 
 local function canCrouch(player: Player, humanoid: Humanoid): boolean
-	if player:GetAttribute("Alive") ~= true or player:GetAttribute("OnCarrier") then
+	-- Works everywhere you stand: the warm-up island, the airship deck and the match
+	-- (FREDO). Not while gliding down or in mid-air.
+	if player:GetAttribute("Gliding") or humanoid.FloorMaterial == Enum.Material.Air then
 		return false
-	end
-	local state = ReplicatedStorage:FindFirstChild("MatchState")
-	local s = state and state:GetAttribute("State")
-	if s == "Drop" and humanoid.FloorMaterial == Enum.Material.Air then
-		return false -- still gliding down
 	end
 	return humanoid.Health > 0
 end
@@ -73,10 +70,10 @@ function Crouch.init()
 			Crouch.set(player, on)
 		end
 	end)
-	-- Stand up if you get knocked out of a match state that allows it (carrier, glide).
+	-- Stand up when you jump off the airship and start gliding.
 	Players.PlayerAdded:Connect(function(player)
-		player:GetAttributeChangedSignal("OnCarrier"):Connect(function()
-			if player:GetAttribute("OnCarrier") then
+		player:GetAttributeChangedSignal("Gliding"):Connect(function()
+			if player:GetAttribute("Gliding") then
 				Crouch.set(player, false)
 			end
 		end)

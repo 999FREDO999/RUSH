@@ -305,6 +305,21 @@ function MapBuilder.build(): { LootSpot }
 	IslandTerrain.clearGrassUnder(Kit.footprints)
 	IslandTerrain.clearInteriors(Kit.interiors)
 	publishMapData()
+	-- Smoother game: small details and see-through decoration (handles, trims, plates,
+	-- small pieces) don't cast shadows. Thousands of tiny shadows cost a lot each frame and
+	-- add almost nothing to the look.
+	local shadowsOff = 0
+	for _, d in mapFolder:GetDescendants() do
+		if d:IsA("BasePart") and d.CastShadow then
+			local size = d.Size
+			local biggest = math.max(size.X, size.Y, size.Z)
+			if biggest < 2.5 or (not d.CanCollide and biggest < 6) or d.Transparency > 0.2 then
+				d.CastShadow = false
+				shadowsOff += 1
+			end
+		end
+	end
+	print(`[RUSH] Shadows turned off on {shadowsOff} small parts.`)
 	-- Parent at the end: much faster than adding thousands of parts to the live workspace one by one.
 	mapFolder.Parent = workspace
 	-- Now that everything is in the world, snap the cars onto the real ground.

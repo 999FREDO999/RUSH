@@ -243,6 +243,9 @@ numberRow("Field of view", "FieldOfView", 5, 60, 100, 0)
 numberRow("Look sensitivity", "Sensitivity", 0.1, 0.2, 3, 1)
 numberRow("Aim sensitivity", "AimSensitivity", 0.05, 0.2, 1.5, 2)
 choiceRow("Aim down sights", "AimMode", { "Hold", "Toggle" })
+if UserInputService.MouseEnabled then
+	choiceRow("Mouse wheel", "Wheel", { "Zoom", "Items" })
+end
 
 if UserInputService.KeyboardEnabled then
 	header("KEYS  (click, then press a key)")

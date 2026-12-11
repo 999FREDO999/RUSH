@@ -315,21 +315,10 @@ function WeaponModels.dressFloorItem(part: BasePart, itemId: string, rarityColor
 		addPieces(part, design, rarityColor, true, scale)
 	end
 
-	if isAmmo then
-		local glow = Instance.new("PointLight")
-		glow.Color = design.Pieces[2].Color or Color3.new(1, 1, 1)
-		glow.Brightness = 0.8
-		glow.Range = 5
-		glow.Shadows = false
-		glow.Parent = part
-	end
+	-- (Floor items used to carry a small light each. With hundreds of items on the island
+	-- that made the game choppy, so only the glowing rarity disc is left.)
+	part.CastShadow = false
 	if isGun then
-		local light = Instance.new("PointLight")
-		light.Color = rarityColor
-		light.Brightness = 1.2
-		light.Range = 7
-		light.Shadows = false
-		light.Parent = part
 		-- A faint glowing disc under it, in the rarity colour.
 		local disc = Instance.new("Part")
 		disc.Name = "RarityGlow"

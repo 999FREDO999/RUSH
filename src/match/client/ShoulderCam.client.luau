@@ -160,6 +160,17 @@ local function onSwap(_name: string, state: Enum.UserInputState, _input: InputOb
 	return Enum.ContextActionResult.Pass
 end
 
+-- Mouse wheel zooms the gun camera in and out (changes your camera distance setting),
+-- unless you set the wheel to switch items.
+local function onWheel(_name: string, state: Enum.UserInputState, input: InputObject): Enum.ContextActionResult
+	if state ~= Enum.UserInputState.Change or not active() or Settings.get("Wheel") ~= "Zoom" then
+		return Enum.ContextActionResult.Pass
+	end
+	local step = if input.Position.Z > 0 then -1 else 1
+	Settings.set("CameraDistance", math.clamp((Settings.get("CameraDistance") :: number) + step, 6, 18))
+	return Enum.ContextActionResult.Sink
+end
+
 local bound = false
 local function bindInputs(on: boolean)
 	if on == bound then
@@ -173,7 +184,9 @@ local function bindInputs(on: boolean)
 		ContextActionService:BindActionAtPriority("RushSwapShoulder", onSwap, true, Enum.ContextActionPriority.High.Value, Settings.key("SwapShoulder"), Enum.KeyCode.DPadRight)
 		ContextActionService:SetTitle("RushSwapShoulder", "Swap")
 		ContextActionService:SetPosition("RushSwapShoulder", UDim2.new(1, -245, 1, -220))
+		ContextActionService:BindActionAtPriority("RushGunZoom", onWheel, false, Enum.ContextActionPriority.High.Value + 1, Enum.UserInputType.MouseWheel)
 	else
+		ContextActionService:UnbindAction("RushGunZoom")
 		ContextActionService:UnbindAction("RushAim")
 		ContextActionService:UnbindAction("RushSwapShoulder")
 	end

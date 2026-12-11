@@ -1,11 +1,13 @@
 --!strict
--- Mouse wheel switches toolbar slots (FREDO's choice). Zoom the camera with I and O instead,
--- Roblox's own zoom keys. While the toolbar is locked (warm-up island, airship, gliding)
--- the wheel zooms as normal.
+-- Mouse wheel: zooms the camera by default. In SETTINGS you can switch it to changing
+-- toolbar slots instead (then zoom with I and O, Roblox's own zoom keys). While the toolbar
+-- is locked (warm-up island, airship, gliding) the wheel always zooms.
 
 local ContextActionService = game:GetService("ContextActionService")
 local Players = game:GetService("Players")
 local StarterGui = game:GetService("StarterGui")
+
+local Settings = require(script.Parent.Settings)
 
 local player = Players.LocalPlayer
 
@@ -43,7 +45,7 @@ local function toolbarActive(): boolean
 end
 
 local function onWheel(_name: string, state: Enum.UserInputState, input: InputObject): Enum.ContextActionResult
-	if state ~= Enum.UserInputState.Change or not toolbarActive() then
+	if state ~= Enum.UserInputState.Change or not toolbarActive() or Settings.get("Wheel") ~= "Items" then
 		return Enum.ContextActionResult.Pass
 	end
 	local character = player.Character
