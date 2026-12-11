@@ -8,6 +8,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local MapLayout = require(ReplicatedStorage.Shared.MapLayout)
 local Kit = require(script.Parent.Kit)
 local IslandTerrain = require(script.Parent.IslandTerrain)
+local Elevation = require(script.Parent.Elevation)
 
 local Wilds = {}
 
@@ -46,8 +47,14 @@ local NATURE_INSIDE = {
 } :: { [string]: number }
 
 -- Forests grow where this noise is high, so trees come in woods and clearings, not evenly.
+-- Woods follow the real landform (Elevation.luau), like on the downs: trees fill the valleys
+-- and hollows and cling to the steep scarps; the high open tops stay mostly grass.
 local function forestDensity(x: number, z: number): number
-	return math.noise(x / 260 + 5.3, z / 260 + 1.7) + math.noise(x / 90 + 2.1, z / 90 + 8.4) * 0.3
+	local n = math.noise(x / 260 + 5.3, z / 260 + 1.7) + math.noise(x / 90 + 2.1, z / 90 + 8.4) * 0.3
+	local valley = math.clamp(Elevation.valley(x, z) / 8, -0.4, 0.45)
+	local high = if Elevation.height(x, z) > 36 then -0.35 else 0
+	local scarp = if Elevation.slope(x, z) > 18 then 0.15 else 0
+	return n + valley + high + scarp
 end
 Wilds.forestDensity = forestDensity
 

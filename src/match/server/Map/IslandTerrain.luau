@@ -9,6 +9,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local MapLayout = require(ReplicatedStorage.Shared.MapLayout)
+local Elevation = require(script.Parent.Elevation)
 
 local IslandTerrain = {}
 
@@ -21,7 +22,13 @@ local CHUNK = 64 -- voxels per chunk side (256 studs)
 local EXTENT = math.ceil(RADIUS * 1.16 / (CHUNK * VOXEL)) * CHUNK * VOXEL -- half-width of the built area
 local OCEAN = 3200 -- half-width of the open sea around everything
 local ROAD_HALF_WIDTH = 9 -- the road surface (built from parts in Roads.luau)
-local ROAD_BLEND = 26 -- how far out the ground is levelled to meet the road
+local ROAD_BLEND = 26 -- how far out the ground is levelled to meet the road (on flat ground)
+-- On hills the cut or bank beside a road is spread wider, so it never gets steeper than
+-- about 1 in 1.6 (like a real road cutting or embankment).
+local CUT_SPREAD = 1.6
+local MAX_EXTRA_BLEND = 44
+-- Where the hills fade down to the shore (as a share of the way from the middle to the coast).
+local COAST_FADE_START, COAST_FADE_END = 0.82, 0.97
 local PROFILE_STEP = 16
 
 -- Fixed offsets into the noise, so the island looks the same in every match.
@@ -42,6 +49,35 @@ end
 local function coastRadius(cosA: number, sinA: number): number
 	local n = math.noise(cosA * 1.4 + NX, sinA * 1.4 + NZ) * 0.11 + math.noise(cosA * 3.7 + NZ, sinA * 3.7 + NX) * 0.05
 	return RADIUS * math.clamp(0.93 + n, 0.86, 1.0)
+end
+
+-- Real hills (Elevation): each place is levelled to the real ground height around it,
+-- instead of a fixed height. The lake keeps its own level; the quarry stays a pit; hilltop
+-- places (the radio tower and the Armory) are raised into a hill if the ground there is low.
+-- Near the coast the hills fade out (as in baseHeight below), so beaches stay at sea level.
+do
+	local HILLTOP = { Tower = 44, Armory = 26 }
+	for _, place in MapLayout.Places do
+		if place.Kind ~= "Lake" then
+			local px, pz = place.Position.X, place.Position.Z
+			local function landAt(x: number, z: number): number
+				local dx, dz = x - CENTER.X, z - CENTER.Z
+				local dist = math.sqrt(dx * dx + dz * dz)
+				local t = if dist < 1 then 0 else dist / coastRadius(dx / dist, dz / dist)
+				local inland = 1 - smoothstep(COAST_FADE_START, COAST_FADE_END, t)
+				return Elevation.height(x, z) * inland
+			end
+			local sum, n = landAt(px, pz), 1
+			for k = 0, 7 do
+				local a = k / 8 * math.pi * 2
+				sum += landAt(px + math.cos(a) * place.Radius * 0.6, pz + math.sin(a) * place.Radius * 0.6)
+				n += 1
+			end
+			local ground = math.floor(sum / n + 0.5)
+			local y = if place.Kind == "Quarry" then ground - 16 else math.max(ground, HILLTOP[place.Kind] or 0)
+			place.Position = Vector3.new(px, y, pz)
+		end
+	end
 end
 
 -- Places and roads as flat lists, for speed.
@@ -74,7 +110,7 @@ end
 for roadIndex, road in MapLayout.Roads do
 	for i = 1, #road - 1 do
 		local a, b = stopPosition(road[i]), stopPosition(road[i + 1])
-		local pad = ROAD_BLEND + 2
+		local pad = ROAD_BLEND + MAX_EXTRA_BLEND + 2
 		table.insert(segments, {
 			Length = (Vector3.new(b.X, 0, b.Z) - Vector3.new(a.X, 0, a.Z)).Magnitude,
 			Profile = {},
@@ -154,22 +190,13 @@ local function baseHeight(x: number, z: number): (number, string?, number)
 		h = math.max(-6 - (t - 1) * 260, SEA_FLOOR + 2)
 	end
 
-	-- Rolling hills, fading out near the beach.
-	local inland = 1 - smoothstep(0.72, 0.94, t)
+	-- Hills and valleys from real elevation data (Elevation.luau), fading out near the beach.
+	-- The fade is short, so high chalk near the sea ends in steep slopes down to the shore.
+	local inland = 1 - smoothstep(COAST_FADE_START, COAST_FADE_END, t)
 	if inland > 0 then
-		local n = math.noise(x / 420 + NX, z / 420 + NZ) * 1.0 + math.noise(x / 140 + NZ, z / 140 + NX) * 0.35
-		h += math.max(n * 20, -3) * inland
-		-- Small rolls and dips everywhere, so open fields aren't flat and smooth.
-		h += (math.noise(x / 45 + NZ, z / 45 + NX) * 2.6 + math.noise(x / 18 + NX, z / 18) * 0.9) * inland
-		for _, hill in MapLayout.Hills do
-			local hx, hz = x - hill.Position.X, z - hill.Position.Z
-			local d = math.sqrt(hx * hx + hz * hz)
-			if d < hill.Radius then
-				-- A cartoony bump with a little roughness so it isn't a perfect dome.
-				local rough = 1 + math.noise(x / 60 + NX, z / 60) * 0.25
-				h += hill.Height * (0.5 + 0.5 * math.cos(math.pi * d / hill.Radius)) * rough * inland
-			end
-		end
+		h += Elevation.height(x, z) * inland
+		-- Small rolls and dips (finer than the data), so open fields aren't smooth.
+		h += (math.noise(x / 45 + NZ, z / 45 + NX) * 1.6 + math.noise(x / 18 + NX, z / 18) * 0.6) * inland
 	end
 
 	-- Flatten the ground where places are built.
@@ -225,9 +252,14 @@ function IslandTerrain.height(x: number, z: number): (number, string?, number)
 		return h, owner, t
 	end
 	local d, seg, along = IslandTerrain.roadDistance(x, z)
-	if seg and d < ROAD_BLEND then
-		local w = 1 - smoothstep(ROAD_HALF_WIDTH + 2, ROAD_BLEND, d)
-		h = h + (IslandTerrain.roadHeight(seg, along) - h) * w
+	if seg and d < ROAD_BLEND + MAX_EXTRA_BLEND then
+		local roadH = IslandTerrain.roadHeight(seg, along)
+		-- Bigger height difference = a wider, gentler cutting or embankment.
+		local blend = ROAD_BLEND + math.min(math.abs(roadH - h) * CUT_SPREAD, MAX_EXTRA_BLEND)
+		if d < blend then
+			local w = 1 - smoothstep(ROAD_HALF_WIDTH + 2, blend, d)
+			h = h + (roadH - h) * w
+		end
 	end
 	return h, owner, t
 end
@@ -325,11 +357,25 @@ local function surfaceMaterial(x: number, z: number, h: number, owner: string?, 
 	if owner == "Mall" and depth < 0.85 then
 		return M.Grass -- the car park, paths and plazas are built from parts on top
 	end
+	-- From the real landform: bare chalk on the steepest scarps, worn earth on steep banks,
+	-- short grass on the open downs, lusher grass and mud down in the valley bottoms.
+	if not owner then
+		local slope = Elevation.slope(x, z)
+		if slope > 30 then
+			return if math.noise(x / 24, z / 24 + NX) > -0.2 then M.Limestone else M.Ground
+		elseif slope > 20 and math.noise(x / 30 + NZ, z / 30) > 0.1 then
+			return M.Ground
+		end
+		local valley = Elevation.valley(x, z)
+		if valley > 2.5 and h < 14 then
+			return if math.noise(x / 16, z / 16 + NZ) > 0.3 then M.Mud else M.LeafyGrass
+		end
+		if valley < -2 and h > 30 then
+			return M.Grass -- open downland tops
+		end
+	end
 	if h > 58 then
 		return M.Rock
-	end
-	if h > 40 and math.noise(x / 40 + NZ, z / 40) > -0.1 then
-		return M.Slate
 	end
 	if owner == "Farm" or owner == "Sawmill" then
 		return if math.noise(x / 50, z / 50 + NZ) > 0.15 then M.Ground else M.Grass

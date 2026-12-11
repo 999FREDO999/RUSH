@@ -87,3 +87,12 @@ tables, beds and shelves rather than on the floor.
 - Shoulder peeking (server/Lean.luau, client/Lean.client.luau): hold Q / E with a gun out. Shots start from the leaned head; Weapons also checks bullets against leaning players' real head/chest.
 - Final kill replay (server/KillCam.luau, client/KillCam.client.luau): keeps the last 6 s of positions and shots; when the winner made the last elimination, everyone watches it from over the winner's shoulder (slow motion at the end). Needs 2+ real players.
 - No front door faces straight into another building: Kit.building turns a building round if its door would be blocked, and leaves out a home that would stand in front of another door (Kit.buildingRects / Kit.doorZones).
+
+## Real terrain (Isle of Wight downs)
+
+- Map/Elevation.luau holds a 192x192 height map from the open AWS Terrain Tiles (Terrarium z13; SRTM + national LiDAR/survey data): a 12 km square centred on 50.665 N, 1.30 W (the Isle of Wight's central chalk downs, the Medina valley and Arreton Down), squeezed onto the island (~4.6 m per stud), heights x1.35, mirrored north-south so the lake, beach and harbour sit low.
+- IslandTerrain uses it instead of noise hills (small noise rolls stay for detail). Each place is levelled to the real ground around it (Signal Hill and The Armory are raised into hilltops if needed; the quarry stays 16 below its ground). Hills fade to the shore between 82% and 97% of the way to the coast.
+- Road cuttings and embankments widen with the height difference (about 1 in 1.6) instead of a fixed 26-stud blend.
+- Materials from the landform outside places: limestone/earth on scarps over 30 degrees, worn earth on banks over 20, lush grass and mud in valley bottoms, short grass on the high open tops.
+- Woods follow the landform: denser in valleys and on scarps, sparse on the high downs (Wilds.forestDensity).
+- To swap the landscape, regenerate the DATA string (two base64 chars per sample, (studs + 2) * 50).
