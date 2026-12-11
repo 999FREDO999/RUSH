@@ -114,22 +114,23 @@ local function buildLobby()
 	local terrain = workspace.Terrain
 	local rng = Random.new(42)
 
-	-- Island body: a thick grassy top, then layers of earth and rock that get narrower
-	-- going down. Everything sits BELOW the top surface, so nothing pokes up over the plaza.
-	terrain:FillCylinder(CFrame.new(top - Vector3.new(0, 2, 0)), 4, radius, Enum.Material.Grass)
-	terrain:FillCylinder(CFrame.new(top - Vector3.new(0, 8, 0)), 8, radius - 1, Enum.Material.Ground)
-	for i = 1, 8 do
-		local r = (radius - 2) * (1 - (i / 9) ^ 1.4)
-		local y = 12 + i * 6
-		terrain:FillCylinder(CFrame.new(top - Vector3.new(0, y, 0)), 6, r, if i % 3 == 0 then Enum.Material.Slate else Enum.Material.Rock)
+	-- Island body: a grassy disc on a cone of rock (the original look).
+	terrain:FillCylinder(CFrame.new(top - Vector3.new(0, 3, 0)), 6, radius, Enum.Material.Grass)
+	terrain:FillCylinder(CFrame.new(top - Vector3.new(0, 7, 0)), 4, radius - 2, Enum.Material.Ground)
+	for i = 1, 7 do
+		local r = radius * (1 - i / 8)
+		terrain:FillBall(top - Vector3.new(0, 6 + i * 7, 0), r, Enum.Material.Rock)
 	end
-	-- A few rocky lumps on the underside (never above the grass).
 	for _ = 1, 10 do
 		local a = rng:NextNumber(0, math.pi * 2)
-		local d = rng:NextNumber(10, radius * 0.6)
-		local size = rng:NextNumber(6, 10)
-		terrain:FillBall(top + Vector3.new(math.cos(a) * d, -(size + 14 + rng:NextNumber(0, 14)), math.sin(a) * d), size, Enum.Material.Slate)
+		local d = rng:NextNumber(10, radius - 16)
+		terrain:FillBall(top + Vector3.new(math.cos(a) * d, -14 - rng:NextNumber(0, 18), math.sin(a) * d), rng:NextNumber(8, 16), Enum.Material.Slate)
 	end
+	-- The big rock balls bulge up through the top (that was the "rock over the spawn"),
+	-- so clear everything above the surface, then lay the grass and earth again.
+	terrain:FillCylinder(CFrame.new(top + Vector3.new(0, 40, 0)), 80, radius + 30, Enum.Material.Air)
+	terrain:FillCylinder(CFrame.new(top - Vector3.new(0, 3, 0)), 6, radius, Enum.Material.Grass)
+	terrain:FillCylinder(CFrame.new(top - Vector3.new(0, 8, 0)), 4, radius - 2, Enum.Material.Ground)
 	-- An invisible solid floor just under the grass, so nobody can ever drop through the island.
 	local floor = Kit.cylinder(lobby, CFrame.new(top - Vector3.new(0, 1.5, 0)), 3, (radius - 2) * 2, Color3.new(1, 1, 1))
 	floor.Transparency = 1
@@ -251,6 +252,7 @@ function MapBuilder.build(): { LootSpot }
 	Kit.root = mapFolder
 	Kit.spots = {}
 	Kit.footprints = {}
+	Kit.interiors = {}
 	table.clear(Kit.toSettle)
 	local templates = Kit.loadTreeTemplates(game:GetService("ServerStorage"):FindFirstChild("TreeModels"))
 	if templates > 0 then
@@ -264,6 +266,7 @@ function MapBuilder.build(): { LootSpot }
 	Wilds.build(mapFolder)
 	buildLobby()
 	IslandTerrain.clearGrassUnder(Kit.footprints)
+	IslandTerrain.clearInteriors(Kit.interiors)
 	publishMapData()
 	-- Parent at the end: much faster than adding thousands of parts to the live workspace one by one.
 	mapFolder.Parent = workspace

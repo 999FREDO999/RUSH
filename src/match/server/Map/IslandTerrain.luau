@@ -465,6 +465,17 @@ end
 
 -- Swaps grass for bare ground under every building, so the animated grass blades
 -- don't poke up through floors.
+-- Empties terrain out of the inside of every building, so ground never shows through floors.
+function IslandTerrain.clearInteriors(spaces: { { CFrame: CFrame, Size: Vector3 } })
+	local terrain = workspace.Terrain
+	for i, space in spaces do
+		terrain:FillBlock(space.CFrame, space.Size, M.Air)
+		if i % 100 == 0 then
+			task.wait()
+		end
+	end
+end
+
 function IslandTerrain.clearGrassUnder(footprints: { { CFrame: CFrame, Size: Vector3 } })
 	local terrain = workspace.Terrain
 	for i, fp in footprints do

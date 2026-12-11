@@ -138,6 +138,8 @@ end
 
 export type Footprint = { CFrame: CFrame, Size: Vector3 }
 Kit.footprints = {} :: { Footprint }
+-- Inside spaces of buildings, cleared of terrain after the map is built.
+Kit.interiors = {} :: { Footprint }
 local CELL = 32
 local blockedCells: { [number]: boolean } = {}
 
@@ -588,7 +590,8 @@ function Kit.building(parent: Instance, cframe: CFrame, opts: BuildingOptions): 
 	local roofColor = opts.RoofColor or Kit.pick(C.Roofs)
 	local windows = opts.Windows ~= false
 	local doorWidth = opts.DoorWidth or 6
-	local lootPerFloor = opts.Loot or 2
+	-- More loot than the number asked for: houses felt empty.
+	local lootPerFloor = math.ceil((opts.Loot or 2) * 1.75)
 	local foundation = opts.Foundation or 0
 	local wallMaterial = opts.Material or Kit.pick(Kit.WallMaterials)
 	local interior = opts.Interior or (if w > 36 or d > 36 then "Warehouse" else "Home")
@@ -596,6 +599,10 @@ function Kit.building(parent: Instance, cframe: CFrame, opts: BuildingOptions): 
 		interior = "None"
 	end
 	Kit.addFootprint(cframe, opts.Size)
+	-- Clear any terrain out of the inside (from just under the floor slab to the roof), so
+	-- hills never poke up through floors. Done after the whole map is built (MapBuilder).
+	local insideHeight = floors * h + 2
+	table.insert(Kit.interiors, { CFrame = cframe * CFrame.new(0, insideHeight / 2, 0), Size = Vector3.new(w - 0.4, insideHeight, d - 0.4) })
 	-- Locked houses: only homes with a normal front door and no back door.
 	local hasBackDoor = floors == 1 and w > 30
 	local locked = if opts.Locked ~= nil then opts.Locked else (interior == "Home" and doorWidth <= 8 and not hasBackDoor and rng:NextNumber() < Kit.LockedChance)

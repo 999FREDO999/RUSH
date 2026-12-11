@@ -23,7 +23,7 @@ export type ItemData = {
 }
 
 -- "vault" is the inside of a locked house: always loot, and much better rarity.
-local TIER_SPAWN_CHANCE = { vault = 1, high = 0.95, medium = 0.8, low = 0.65 }
+local TIER_SPAWN_CHANCE = { vault = 1, high = 0.97, medium = 0.9, low = 0.8 }
 local TIER_RARITY_BONUS = { vault = 3, high = 0.8, medium = 0.3, low = 0 }
 local PICKUP_DISTANCE = 14
 
