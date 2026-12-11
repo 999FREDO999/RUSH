@@ -411,12 +411,13 @@ lockerScroll.Size = UDim2.new(1, 0, 1, -88)
 local LOCKER_JUMPS = {
 	{ "OUTFITS", "Outfit" },
 	{ "BACKPACKS", "Backpack" },
+	{ "EMOTES", "Emote" },
 	{ "MELEE", "Breaker" },
 	{ "GUNS", "GunSkin" },
-	{ "EMOTES", "Emote" },
 	{ "GUNSMITH", "Gunsmith" },
 }
-local LOCKER_ORDER = { "Outfit", "Backpack", "Breaker", "GunSkin", "Emote" }
+-- Things on your character first, then the melee show-off, then the gun bench.
+local LOCKER_ORDER = { "Outfit", "Backpack", "Emote", "Breaker", "GunSkin" }
 local lockerAnchors: { [string]: GuiObject } = {}
 local lockerJumpButtons: { [string]: TextButton } = {}
 local lockerLit = ""
@@ -616,6 +617,7 @@ local BAD = Color3.fromRGB(206, 110, 96)
 local gunsmithGun = "Ranger"
 local gunsmithBox: Frame? = nil
 local refreshBenchPanel: () -> ()
+local rebuildGunsmith: () -> ()
 -- Set once the "Are you sure?" box exists (further down).
 local askToBuy: ((what: string, price: string, color: Color3, action: () -> ()) -> ())? = nil
 
@@ -769,10 +771,42 @@ refreshBenchPanel = function()
 			create("UIPadding", { PaddingLeft = UDim.new(0, 12), PaddingRight = UDim.new(0, 12) }),
 		}),
 	})
+	-- Switch which gun is on the bench.
+	local picker = create("Frame", {
+		Size = UDim2.new(1, 0, 0, 40),
+		BackgroundTransparency = 1,
+		LayoutOrder = 3,
+		Parent = benchPanel,
+	}, {
+		create("UIPadding", { PaddingLeft = UDim.new(0, 12), PaddingRight = UDim.new(0, 12), PaddingTop = UDim.new(0, 4) }),
+		create("UIGridLayout", { CellSize = UDim2.new(1 / #Gunsmith.Guns, -6, 0, 34), CellPadding = UDim2.fromOffset(6, 0), SortOrder = Enum.SortOrder.LayoutOrder }),
+	})
+	for order, gunId in Gunsmith.Guns do
+		local on = gunId == gunsmithGun
+		local button = create("TextButton", {
+			BackgroundColor3 = if on then WHITE else Color3.fromRGB(34, 36, 48),
+			AutoButtonColor = true,
+			Font = FONT_HEAVY,
+			Text = string.upper(gunId),
+			TextScaled = true,
+			TextColor3 = if on then DARK_TEXT else WHITE,
+			LayoutOrder = order,
+			Parent = picker,
+		}, {
+			create("UICorner", { CornerRadius = UDim.new(0.5, 0) }),
+			create("UITextSizeConstraint", { MaxTextSize = 18 }),
+			create("UIPadding", { PaddingTop = UDim.new(0, 7), PaddingBottom = UDim.new(0, 7) }),
+		})
+		button.Activated:Connect(function()
+			gunsmithGun = gunId
+			rebuildGunsmith()
+			refreshBenchPanel()
+		end)
+	end
 	fillStats(benchPanel, gunsmithGun, build)
 end
 
-local function rebuildGunsmith()
+rebuildGunsmith = function()
 	local box = gunsmithBox
 	if not box or not box.Parent then
 		return
@@ -1013,7 +1047,9 @@ local SECTION_INFO = {
 	GunSkin = "Paints every gun you pick up in a match. Tap the colours to try one.",
 	Emote = "Dance, cheer or show off in the lobby. Tap one to see it.",
 }
-local STORE_ORDER = { "Outfit", "Backpack", "Breaker", "GunSkin", "Emote" }
+local STORE_ORDER = { "Outfit", "Backpack", "Emote", "Breaker", "GunSkin" }
+-- Where each section sits in the Store (Lockpicks go between Emotes and Melee).
+local STORE_SLOT = { Outfit = 10, Backpack = 20, Emote = 30, Lockpick = 40, Breaker = 50, GunSkin = 60, Points = 70, Coins = 80 }
 
 -- Section buttons above the Store: tap one to jump to it.
 local jumpBar = create("Frame", {
@@ -1031,10 +1067,10 @@ local jumpBar = create("Frame", {
 local JUMPS = {
 	{ "OUTFITS", "Outfit" },
 	{ "BACKPACKS", "Backpack" },
-	{ "MELEE", "Breaker" },
-	{ "GUNS", "GunSkin" },
 	{ "EMOTES", "Emote" },
 	{ "LOCKPICKS", "Lockpick" },
+	{ "MELEE", "Breaker" },
+	{ "GUNS", "GunSkin" },
 	{ "GET RP", "Points" },
 	{ "GET COINS", "Coins" },
 }
@@ -1382,6 +1418,7 @@ local function rebuildStore()
 	end
 	local order = 10
 	for _, category in STORE_ORDER do
+		order = STORE_SLOT[category]
 		sectionAnchors[category] = heading(storeScroll, Cosmetics.StoreSectionNames[category], order)
 		smallNote(storeScroll, SECTION_INFO[category], order + 1)
 		local cards = grid(storeScroll, order + 2, Vector2.new(165, 172))
@@ -1399,6 +1436,7 @@ local function rebuildStore()
 	-- Lockpicks: not a look. They open locked houses (better loot) in matches.
 	local deal = Config.Economy.Lockpick
 	local have = (player:GetAttribute("SavedLockpicks") :: number?) or 0
+	order = STORE_SLOT.Lockpick
 	sectionAnchors.Lockpick = heading(storeScroll, "LOCKPICKS", order)
 	smallNote(storeScroll, `Open a locked house (better loot) in a match. Saved until you use one. Up to {deal.MaxOwned}, and 3 per match.`, order + 1)
 	local haveCard = create("Frame", {
@@ -1422,6 +1460,7 @@ local function rebuildStore()
 	end)
 	order += 10
 
+	order = STORE_SLOT.Points
 	sectionAnchors.Points = heading(storeScroll, "GET RUSH POINTS", order)
 	smallNote(storeScroll, "Bought with Robux. Spend them on PREMIUM items.", order + 1)
 	local packs = grid(storeScroll, order + 2, Vector2.new(108, 70))
@@ -1432,6 +1471,7 @@ local function rebuildStore()
 	end
 	order += 10
 
+	order = STORE_SLOT.Coins
 	sectionAnchors.Coins = heading(storeScroll, "GET COINS", order)
 	smallNote(storeScroll, "Earned in every match (more for eliminations and wins), or bought with Robux.", order + 1)
 	local coinPacks = grid(storeScroll, order + 2, Vector2.new(108, 70))
@@ -1844,7 +1884,8 @@ RunService.RenderStepped:Connect(function()
 	end
 
 	-- Workbench: when the Locker is showing gun camos or the Gunsmith.
-	local benchWanted = stage ~= nil and currentPage == "LOCKER" and (lockerLit == "GunSkin" or lockerLit == "Gunsmith")
+	local benchWanted = stage ~= nil
+		and ((currentPage == "LOCKER" and (lockerLit == "GunSkin" or lockerLit == "Gunsmith")) or (currentPage == "STORE" and litJump == "GunSkin"))
 	if benchWanted ~= benchShown and transitionTo == nil then
 		transitionTo = benchWanted
 		transitionTime = 0
@@ -1884,7 +1925,7 @@ RunService.RenderStepped:Connect(function()
 		emoteMenu.Visible = false
 	end
 
-	local showMelee = currentPage == "LOCKER" and lockerLit == "Breaker" and not benchShown
+	local showMelee = ((currentPage == "LOCKER" and lockerLit == "Breaker") or (currentPage == "STORE" and litJump == "Breaker")) and not benchShown
 	if showMelee then
 		heldSlot = "Breaker"
 		targetYaw = -0.55
@@ -1937,7 +1978,12 @@ RunService.RenderStepped:Connect(function()
 		if benchShown and stage then
 			local builds = decodeAttribute("GunBuilds")
 			local build = if type(builds[gunsmithGun]) == "table" then builds[gunsmithGun] else {}
-			Workbench.show(stage, gunsmithGun, player:GetAttribute("EquippedGunSkin") :: string?, build)
+			-- In the Store, a gun camo you tapped is tried on the bench gun.
+			local skinId = player:GetAttribute("EquippedGunSkin") :: string?
+			if currentPage == "STORE" and previewCamo and previewCamo.Category == "GunSkin" then
+				skinId = previewCamo.Id
+			end
+			Workbench.show(stage, gunsmithGun, skinId, build)
 			Workbench.update()
 			-- The gun sits in the middle of the space right of the stats card and left of the menu.
 			local benchWidth = 2 * Workbench.Distance * tanHalf * aspect
