@@ -113,19 +113,47 @@ local function buildStage(slot: number): Vector3
 		end
 	end
 
-	-- Soft lights: a warm key light from the front and a cool rim light behind.
-	local function light(position: Vector3, color: Color3, brightness: number, range: number)
-		local holder = box(stage, CFrame.new(position), Vector3.new(1, 1, 1), Color3.new(1, 1, 1))
-		holder.Transparency = 1
-		holder.CanCollide = false
-		local pointLight = Instance.new("PointLight")
-		pointLight.Color = color
-		pointLight.Brightness = brightness
-		pointLight.Range = range
-		pointLight.Parent = holder
+	-- Lighting, set up like a photo studio (three-point lighting) around your podium:
+	--   key  = the main light, warm, high and to one side in front, casting soft shadows
+	--   fill = a dim, cooler light from the other side so the shadow side isn't black
+	--   rim  = a cool light from behind and above that outlines the character against the wall
+	-- plus a gentle wash over the teammates' podiums.
+	local function holder(position: Vector3, aim: Vector3): Part
+		local part = box(stage, CFrame.lookAt(position, aim), Vector3.new(0.5, 0.5, 0.5), Color3.new(1, 1, 1))
+		part.Transparency = 1
+		part.CanCollide = false
+		part.CanQuery = false
+		part.CastShadow = false
+		return part
 	end
-	light(origin + Vector3.new(0, 10, -10), Color3.fromRGB(255, 236, 210), 1.3, 26)
-	light(origin + Vector3.new(0, 8, 8), Color3.fromRGB(170, 190, 255), 0.8, 20)
+	local function spot(position: Vector3, aim: Vector3, color: Color3, brightness: number, range: number, angle: number, shadows: boolean)
+		local light = Instance.new("SpotLight")
+		light.Face = Enum.NormalId.Front
+		light.Color = color
+		light.Brightness = brightness
+		light.Range = range
+		light.Angle = angle
+		light.Shadows = shadows
+		light.Parent = holder(position, aim)
+	end
+	local function point(position: Vector3, color: Color3, brightness: number, range: number)
+		local light = Instance.new("PointLight")
+		light.Color = color
+		light.Brightness = brightness
+		light.Range = range
+		light.Shadows = false
+		light.Parent = holder(position, position + Vector3.new(0, 0, 1))
+	end
+	local you = origin + PODIUMS[OWN_PODIUM]
+	local chest = you + Vector3.new(0, 4.5, 0)
+	-- (The camera looks along +Z from -Z, so -Z is in front of the character and +X is screen-left.)
+	spot(you + Vector3.new(6, 11, -9), chest, Color3.fromRGB(255, 232, 204), 3.2, 28, 45, true) -- key
+	point(you + Vector3.new(-7, 5, -8), Color3.fromRGB(196, 208, 230), 0.55, 18) -- fill
+	spot(you + Vector3.new(-2, 11, 6), chest + Vector3.new(0, 1, 0), Color3.fromRGB(170, 192, 255), 4, 20, 55, false) -- rim
+	spot(you + Vector3.new(2, 10, 6), chest + Vector3.new(0, 1, 0), Color3.fromRGB(170, 192, 255), 2.5, 20, 55, false) -- second rim, other shoulder
+	-- Wash over the whole stage, and a faint glow on the wall behind for depth.
+	point(origin + Vector3.new(0, 12, -12), Color3.fromRGB(255, 240, 222), 0.7, 32)
+	point(origin + Vector3.new(0, 6, 22), Color3.fromRGB(120, 140, 190), 1.2, 26)
 
 	return origin
 end

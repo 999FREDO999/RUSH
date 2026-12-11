@@ -139,24 +139,122 @@ local function buildRoom(stage: Vector3)
 		end
 	end
 	part(model, Vector3.new(9.4, 0.2, 2.8), o * CFrame.new(0, 0.7, 0.8), Color3.fromRGB(80, 62, 46), Enum.Material.WoodPlanks)
-	-- Cutting mat under the rack.
-	part(model, Vector3.new(4.6, 0.03, 1.6), o * CFrame.new(0, TABLE_TOP + 0.015, 0.25), Color3.fromRGB(46, 70, 60), Enum.Material.Rubber)
-	-- Gun rack: a base and two padded arms the gun rests on.
-	part(model, Vector3.new(3.4, 0.14, 0.9), o * CFrame.new(0, TABLE_TOP + 0.1, GUN_CENTER.Z), DARK, METAL)
-	for _, x in { -0.9, 0.9 } do
-		part(model, Vector3.new(0.14, 0.7, 0.14), o * CFrame.new(x, TABLE_TOP + 0.45, GUN_CENTER.Z + 0.3), DARK, METAL)
-		part(model, Vector3.new(0.3, 0.1, 0.3), o * CFrame.new(x, TABLE_TOP + 0.82, GUN_CENTER.Z + 0.3), Color3.fromRGB(110, 40, 34), Enum.Material.Rubber)
+	-- Bench layout follows real armourers' benches: a padded cleaning mat, a gun vise
+	-- with soft jaws in the middle, small parts in magnetic trays, a solvent tray on a
+	-- slope, a bench block, tape, a parts organiser, and an adjustable lamp on an arm.
+	local benchSteel = Color3.fromRGB(150, 152, 156)
+	local rubberRed = Color3.fromRGB(112, 42, 36)
+	-- Padded gun mat (with a printed border) under the vise.
+	part(model, Vector3.new(5.4, 0.03, 1.9), o * CFrame.new(0, TABLE_TOP + 0.015, 0.25), Color3.fromRGB(38, 44, 42), Enum.Material.Rubber)
+	part(model, Vector3.new(5.2, 0.035, 1.7), o * CFrame.new(0, TABLE_TOP + 0.017, 0.25), Color3.fromRGB(46, 70, 60), Enum.Material.Rubber)
+	-- Gun vise: a heavy base, a centre column, and two cradles with padded jaws.
+	part(model, Vector3.new(3.6, 0.16, 0.8), o * CFrame.new(0, TABLE_TOP + 0.11, GUN_CENTER.Z + 0.25), Color3.fromRGB(62, 64, 70), METAL)
+	part(model, Vector3.new(0.5, 0.06, 0.5), o * CFrame.new(0, TABLE_TOP + 0.2, GUN_CENTER.Z + 0.25), benchSteel, METAL)
+	for _, x in { -1.0, 1.0 } do
+		part(model, Vector3.new(0.16, 0.62, 0.16), o * CFrame.new(x, TABLE_TOP + 0.5, GUN_CENTER.Z + 0.25), Color3.fromRGB(62, 64, 70), METAL)
+		-- V-shaped cradle: two padded jaws leaning in.
+		for _, side in { -1, 1 } do
+			part(model, Vector3.new(0.36, 0.08, 0.3), o * CFrame.new(x, TABLE_TOP + 0.84, GUN_CENTER.Z + 0.25 + side * 0.13) * CFrame.Angles(math.rad(side * 35), 0, 0), rubberRed, Enum.Material.Rubber)
+		end
+		-- Clamp knob.
+		part(model, Vector3.new(0.08, 0.08, 0.36), o * CFrame.new(x, TABLE_TOP + 0.5, GUN_CENTER.Z + 0.6), benchSteel, METAL, Enum.PartType.Cylinder)
 	end
-	-- Props on the bench: toolbox, ammo can, loose rounds, a rag and a parts tray.
-	toolbox(model, o * CFrame.new(-3.6, TABLE_TOP, 1.6))
-	ammoCan(model, o * CFrame.new(3.7, TABLE_TOP, 1.7), Color3.fromRGB(74, 80, 58), "5.56")
+
+	-- Left side: toolbox, parts organiser with little drawers, tape rolls.
+	toolbox(model, o * CFrame.new(-3.8, TABLE_TOP, 1.7))
+	local cabinet = o * CFrame.new(-4.2, TABLE_TOP, 0.6)
+	part(model, Vector3.new(1.0, 1.0, 0.6), cabinet * CFrame.new(0, 0.5, 0), Color3.fromRGB(70, 74, 80), METAL)
+	for row = 0, 3 do
+		for column = 0, 2 do
+			local drawer = part(model, Vector3.new(0.26, 0.18, 0.04), cabinet * CFrame.new(-0.3 + column * 0.3, 0.17 + row * 0.22, -0.31), Color3.fromRGB(170, 160, 120), PLASTIC)
+			drawer.Transparency = 0.25
+			drawer.CastShadow = false
+		end
+	end
+	for i, x in { -2.9, -2.6 } do
+		local tape = part(model, Vector3.new(0.12, 0.34, 0.34), o * CFrame.new(x, TABLE_TOP + 0.17, -0.55) * CFrame.Angles(0, 0, math.rad(90)) * CFrame.Angles(0, 0, 0), if i == 1 then Color3.fromRGB(70, 110, 150) else Color3.fromRGB(190, 180, 150), PLASTIC, Enum.PartType.Cylinder)
+		tape.CFrame = o * CFrame.new(x, TABLE_TOP + 0.06, -0.55) * CFrame.Angles(0, 0, math.rad(90))
+	end
+	-- Rag, a bit crumpled.
+	part(model, Vector3.new(0.9, 0.06, 0.6), o * CFrame.new(-2.2, TABLE_TOP + 0.03, -0.35) * CFrame.Angles(0, math.rad(12), math.rad(2)), Color3.fromRGB(120, 110, 96), FABRIC)
+	part(model, Vector3.new(0.4, 0.1, 0.3), o * CFrame.new(-2.0, TABLE_TOP + 0.08, -0.3) * CFrame.Angles(0, math.rad(40), math.rad(-6)), Color3.fromRGB(112, 102, 90), FABRIC)
+
+	-- Right side: magnetic parts tray with pins and springs, bench block, solvent tray,
+	-- loose rounds, compressed air, the ammo can.
+	local tray = o * CFrame.new(2.0, TABLE_TOP, -0.35)
+	part(model, Vector3.new(0.05, 0.7, 0.7), tray * CFrame.new(0, 0.025, 0) * CFrame.Angles(0, 0, math.rad(90)), benchSteel, METAL, Enum.PartType.Cylinder)
+	part(model, Vector3.new(0.1, 0.74, 0.74), tray * CFrame.new(0, 0.07, 0) * CFrame.Angles(0, 0, math.rad(90)), Color3.fromRGB(170, 172, 176), METAL, Enum.PartType.Cylinder).Transparency = 0.6
+	for i = 1, 5 do
+		local pin = part(model, Vector3.new(0.2, 0.03, 0.03), tray * CFrame.new(math.sin(i * 1.7) * 0.18, 0.07, math.cos(i * 2.3) * 0.18) * CFrame.Angles(0, math.rad(i * 61), 0), Color3.fromRGB(60, 60, 64), METAL, Enum.PartType.Cylinder)
+		pin.CastShadow = false
+	end
+	part(model, Vector3.new(0.9, 0.22, 0.5), o * CFrame.new(2.9, TABLE_TOP + 0.11, 0.9), Color3.fromRGB(196, 92, 60), PLASTIC) -- bench block
+	for _, x in { -0.25, 0, 0.25 } do
+		part(model, Vector3.new(0.1, 0.01, 0.1), o * CFrame.new(2.9 + x, TABLE_TOP + 0.225, 0.9), Color3.fromRGB(40, 22, 18), PLASTIC, Enum.PartType.Cylinder).CFrame = o * CFrame.new(2.9 + x, TABLE_TOP + 0.225, 0.9) * CFrame.Angles(0, 0, math.rad(90))
+	end
+	-- Solvent tray on a slope so parts drain, with a little dark solvent in the low end.
+	local slope = o * CFrame.new(1.8, TABLE_TOP + 0.12, 1.35) * CFrame.Angles(math.rad(-6), 0, 0)
+	part(model, Vector3.new(1.1, 0.05, 0.6), slope, Color3.fromRGB(150, 154, 160), METAL)
+	part(model, Vector3.new(1.1, 0.12, 0.04), slope * CFrame.new(0, 0.06, 0.3), Color3.fromRGB(150, 154, 160), METAL)
+	part(model, Vector3.new(1.1, 0.12, 0.04), slope * CFrame.new(0, 0.06, -0.3), Color3.fromRGB(150, 154, 160), METAL)
+	local solvent = part(model, Vector3.new(1.0, 0.02, 0.2), slope * CFrame.new(0, 0.04, 0.18), Color3.fromRGB(90, 70, 40), Enum.Material.Glass)
+	solvent.Transparency = 0.3
 	local brass = Color3.fromRGB(184, 146, 76)
-	for i, offset in { Vector3.new(2.2, 0, -0.3), Vector3.new(2.45, 0, -0.15), Vector3.new(2.35, 0, -0.5), Vector3.new(2.7, 0, -0.35) } do
+	for i, offset in { Vector3.new(2.9, 0, -0.45), Vector3.new(3.15, 0, -0.3), Vector3.new(3.05, 0, -0.65), Vector3.new(3.4, 0, -0.5) } do
 		local round = part(model, Vector3.new(0.28, 0.07, 0.07), o * CFrame.new(offset + Vector3.new(0, TABLE_TOP + 0.04, 0)) * CFrame.Angles(0, math.rad(i * 37), 0), brass, METAL, Enum.PartType.Cylinder)
 		round.CastShadow = false
 	end
-	part(model, Vector3.new(0.9, 0.06, 0.6), o * CFrame.new(-2.2, TABLE_TOP + 0.03, -0.25) * CFrame.Angles(0, math.rad(12), 0), Color3.fromRGB(120, 110, 96), FABRIC)
-	part(model, Vector3.new(0.8, 0.08, 0.5), o * CFrame.new(1.9, TABLE_TOP + 0.04, 1.3), Color3.fromRGB(60, 62, 66), METAL)
+	part(model, Vector3.new(0.5, 0.22, 0.22), o * CFrame.new(4.4, TABLE_TOP + 0.25, 0.2) * CFrame.Angles(0, 0, math.rad(90)), Color3.fromRGB(56, 90, 140), METAL, Enum.PartType.Cylinder) -- air can
+	part(model, Vector3.new(0.08, 0.1, 0.1), o * CFrame.new(4.4, TABLE_TOP + 0.54, 0.2), DARK, PLASTIC)
+	ammoCan(model, o * CFrame.new(3.8, TABLE_TOP, 1.7), Color3.fromRGB(74, 80, 58), "5.56")
+	-- Cleaning kit: rods and a coiled bore cord laid out at the front edge.
+	part(model, Vector3.new(2.2, 0.05, 0.05), o * CFrame.new(-0.3, TABLE_TOP + 0.03, -0.75), Color3.fromRGB(30, 30, 32), METAL, Enum.PartType.Cylinder)
+	part(model, Vector3.new(0.25, 0.08, 0.08), o * CFrame.new(-1.45, TABLE_TOP + 0.04, -0.75), Color3.fromRGB(184, 146, 76), METAL, Enum.PartType.Cylinder)
+	part(model, Vector3.new(0.06, 0.5, 0.5), o * CFrame.new(1.2, TABLE_TOP + 0.03, -0.72) * CFrame.Angles(0, 0, math.rad(90)), Color3.fromRGB(60, 80, 60), FABRIC, Enum.PartType.Cylinder)
+
+	-- Shelf of manuals on the right wall area.
+	part(model, Vector3.new(3, 0.15, 0.9), o * CFrame.new(7, TABLE_TOP + 3.2, 2.3), Color3.fromRGB(96, 72, 52), Enum.Material.WoodPlanks)
+	for i = 0, 6 do
+		local shade = ({ Color3.fromRGB(110, 46, 40), Color3.fromRGB(50, 70, 90), Color3.fromRGB(70, 80, 56), Color3.fromRGB(140, 120, 80) })[i % 4 + 1]
+		part(model, Vector3.new(0.22, 0.9 + (i % 3) * 0.12, 0.7), o * CFrame.new(5.9 + i * 0.3, TABLE_TOP + 3.75 + (i % 3) * 0.06, 2.3), shade, Enum.Material.Fabric)
+	end
+
+	-- Adjustable lamp on an arm, clamped to the bench and angled at the gun (the key light,
+	-- from the side, which shows up the shape and finish).
+	local clamp = o * CFrame.new(-2.6, TABLE_TOP, 1.9)
+	part(model, Vector3.new(0.3, 0.3, 0.3), clamp * CFrame.new(0, 0.15, 0), DARK, METAL)
+	local elbow = clamp.Position + Vector3.new(0.3, 2.3, -0.5)
+	local headAt = origin + Vector3.new(-1.6, TABLE_TOP + 2.9, -0.9)
+	local function arm(from: Vector3, to: Vector3)
+		local length = (to - from).Magnitude
+		part(model, Vector3.new(0.08, 0.08, length), CFrame.lookAt((from + to) / 2, to), Color3.fromRGB(58, 60, 64), METAL)
+	end
+	arm(clamp.Position + Vector3.new(0, 0.3, 0), elbow)
+	arm(elbow, headAt)
+	local armHead = part(model, Vector3.new(0.7, 0.7, 0.5), CFrame.lookAt(headAt, origin + GUN_CENTER), Color3.fromRGB(58, 62, 58), METAL)
+	armHead.CastShadow = false
+	local armBulb = part(model, Vector3.new(0.55, 0.55, 0.05), armHead.CFrame * CFrame.new(0, 0, -0.27), Color3.fromRGB(255, 236, 200), Enum.Material.Neon)
+	armBulb.CastShadow = false
+	local key = Instance.new("SpotLight")
+	key.Face = Enum.NormalId.Front
+	key.Angle = 50
+	key.Range = 12
+	key.Brightness = 2.6
+	key.Color = Color3.fromRGB(255, 232, 200)
+	key.Shadows = true
+	key.Parent = armBulb
+	-- Rim light from behind and above the gun, cool, to outline its top edge against the wall.
+	local rimHolder = part(model, Vector3.new(0.2, 0.2, 0.2), CFrame.lookAt(origin + Vector3.new(0.5, TABLE_TOP + 3.4, 2.4), origin + GUN_CENTER + Vector3.new(0, 0.3, 0)), DARK, PLASTIC)
+	rimHolder.Transparency = 1
+	local rim = Instance.new("SpotLight")
+	rim.Face = Enum.NormalId.Front
+	rim.Angle = 45
+	rim.Range = 10
+	rim.Brightness = 3
+	rim.Color = Color3.fromRGB(170, 192, 255)
+	rim.Shadows = false
+	rim.Parent = rimHolder
+
 	-- Industrial lamp on a cable.
 	local lamp = part(model, Vector3.new(1.4, 0.35, 1.4), o * CFrame.new(0, TABLE_TOP + 5.2, 0.4), Color3.fromRGB(56, 62, 58), METAL)
 	part(model, Vector3.new(0.05, 5, 0.05), o * CFrame.new(0, TABLE_TOP + 7.8, 0.4), DARK, PLASTIC)
@@ -167,13 +265,13 @@ local function buildRoom(stage: Vector3)
 	spot.Face = Enum.NormalId.Bottom
 	spot.Angle = 80
 	spot.Range = 14
-	spot.Brightness = 2.2
+	spot.Brightness = 1.4
 	spot.Color = Color3.fromRGB(255, 236, 205)
 	spot.Shadows = true
 	spot.Parent = bulb
 	local fill = Instance.new("PointLight")
 	fill.Range = 16
-	fill.Brightness = 0.7
+	fill.Brightness = 0.45
 	fill.Color = Color3.fromRGB(200, 210, 230)
 	local fillPart = part(model, Vector3.new(0.2, 0.2, 0.2), o * CFrame.new(0, TABLE_TOP + 2.5, -5), DARK, PLASTIC)
 	fillPart.Transparency = 1
@@ -446,7 +544,7 @@ function Workbench.update()
 		p.CFrame = if offset and k > 0 then sway * at * CFrame.new(offset * k) else sway * at
 	end
 	if lampLight then
-		lampLight.Brightness = 2.2 + 0.06 * math.sin(now * 23) * math.sin(now * 3.1)
+		lampLight.Brightness = 1.4 + 0.05 * math.sin(now * 23) * math.sin(now * 3.1)
 	end
 	if lampPart and lampBulb then
 		local swing = CFrame.new(origin + Vector3.new(0, TABLE_TOP + 10.3, 0.4)) * CFrame.Angles(math.rad(1.2 * math.sin(now * 0.9)), 0, math.rad(1.5 * math.sin(now * 0.6)))
@@ -465,5 +563,10 @@ function Workbench.camera(shift: number): CFrame
 end
 
 Workbench.Distance = 5.6
+
+-- The middle of the gun on the bench (for the camera's focus).
+function Workbench.focus(): Vector3
+	return origin + GUN_CENTER
+end
 
 return Workbench

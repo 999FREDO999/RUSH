@@ -1939,6 +1939,14 @@ local transitionTime = 0
 local blur = Instance.new("BlurEffect")
 blur.Size = 0
 blur.Parent = workspace.CurrentCamera
+-- Depth of field (only on this screen): whatever the camera looks at stays sharp and the
+-- far wall softens a little, like a real lens.
+local depth = Instance.new("DepthOfFieldEffect")
+depth.FarIntensity = 0.25
+depth.NearIntensity = 0
+depth.InFocusRadius = 6
+depth.FocusDistance = 12
+depth.Parent = game:GetService("Lighting")
 local fade = create("Frame", {
 	Size = UDim2.fromScale(1, 1),
 	BackgroundColor3 = Color3.new(0, 0, 0),
@@ -2100,6 +2108,12 @@ RunService.RenderStepped:Connect(function()
 		end
 		if push ~= 0 then
 			camera.CFrame = camera.CFrame * CFrame.new(0, 0, -push)
+		end
+		-- Keep the focus on what the camera is aimed at (your character, or the gun on the bench).
+		local focusPoint = if benchShown then Workbench.focus() else (if root then root.Position else nil)
+		if focusPoint then
+			depth.FocusDistance = (camera.CFrame.Position - focusPoint).Magnitude
+			depth.InFocusRadius = if benchShown then 3 else 6
 		end
 	end
 

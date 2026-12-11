@@ -28,6 +28,12 @@
       "$attributes": {
         "RushPlace": "Hub"
       }
+    },
+    "Lighting": {
+      "$properties": {
+        "LightingStyle": "Realistic",
+        "PrioritizeLightingQuality": true
+      }
     }
   }
 }
