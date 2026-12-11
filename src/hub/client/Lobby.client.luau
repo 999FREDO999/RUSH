@@ -1,6 +1,6 @@
 --!strict
--- The lobby menu on each player's screen: your character on a stage, the PLAY and LOCKER
--- tabs, and the queue panel with the player count and countdown.
+-- The lobby menu on each player's screen: your character on a stage, the HOME, LOCKER and
+-- STORE tabs, and the queue panel with the player count and countdown.
 
 -- Leftover Hub scripts in the Match place switch themselves off (see the server Main script).
 if workspace:GetAttribute("RushPlace") == "Match" then
@@ -10,6 +10,7 @@ end
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+local GuiService = game:GetService("GuiService")
 local StarterGui = game:GetService("StarterGui")
 local TweenService = game:GetService("TweenService")
 
@@ -69,7 +70,7 @@ local function create(className: string, props: { [string]: any }, children: { a
 end
 
 local function corner(radius: number?): any
-	return create("UICorner", { CornerRadius = UDim.new(0, radius or 10) })
+	return create("UICorner", { CornerRadius = UDim.new(0, radius or 16) })
 end
 
 local function text(props: { [string]: any }): any
@@ -119,28 +120,46 @@ create("Frame", {
 	}),
 })
 
-text({
-	Position = UDim2.fromOffset(24, 10),
-	Size = UDim2.fromOffset(110, 40),
-	Font = FONT_HEAVY,
-	TextColor3 = YELLOW,
-	TextXAlignment = Enum.TextXAlignment.Left,
-	Text = Config.GameName,
-	Parent = gui,
+-- Top bar: the game name and tabs sit in Roblox's own top row, right after its buttons,
+-- so nothing covers them when the chat opens. TopbarInset is the free part of that row.
+local topGui = create("ScreenGui", {
+	Name = "RushTopBar",
+	ResetOnSpawn = false,
+	IgnoreGuiInset = true,
+	DisplayOrder = 5,
+	ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
+	Parent = player:WaitForChild("PlayerGui"),
 })
 
 local tabBar = create("Frame", {
-	-- Top left, next to the game name, well above your character's head.
-	Position = UDim2.fromOffset(150, 12),
-	Size = UDim2.fromOffset(320, 36),
+	Size = UDim2.fromOffset(520, 36),
 	BackgroundTransparency = 1,
-	Parent = gui,
+	Parent = topGui,
 }, {
 	create("UIListLayout", {
 		FillDirection = Enum.FillDirection.Horizontal,
 		HorizontalAlignment = Enum.HorizontalAlignment.Left,
-		Padding = UDim.new(0, 12),
+		VerticalAlignment = Enum.VerticalAlignment.Center,
+		SortOrder = Enum.SortOrder.LayoutOrder,
+		Padding = UDim.new(0, 8),
 	}),
+})
+
+local function placeTopBar()
+	local inset = GuiService.TopbarInset
+	local rowHeight = math.max(inset.Height, 44)
+	tabBar.Position = UDim2.fromOffset(inset.Min.X + 12, inset.Min.Y + (rowHeight - 36) / 2)
+end
+GuiService:GetPropertyChangedSignal("TopbarInset"):Connect(placeTopBar)
+placeTopBar()
+
+text({
+	Size = UDim2.fromOffset(84, 30),
+	Font = FONT_HEAVY,
+	TextColor3 = YELLOW,
+	Text = Config.GameName,
+	LayoutOrder = 0,
+	Parent = tabBar,
 })
 
 local pages: { [string]: Frame } = {}
@@ -150,8 +169,8 @@ local function makePage(name: string): Frame
 	local page = create("Frame", {
 		Name = name,
 		AnchorPoint = Vector2.new(1, 0),
-		Position = UDim2.new(1, -28, 0, 70),
-		Size = UDim2.new(0, 380, 1, -94),
+		Position = UDim2.new(1, -28, 0, 20),
+		Size = UDim2.new(0, 380, 1, -44),
 		BackgroundTransparency = 1,
 		Visible = false,
 		Parent = gui,
@@ -169,17 +188,24 @@ local function showPage(name: string)
 	end
 end
 
-for _, name in { "HOME", "LOCKER" } do
+for index, name in { "HOME", "LOCKER", "STORE" } do
 	local button = create("TextButton", {
-		Size = UDim2.fromOffset(120, 36),
+		Size = UDim2.fromOffset(112, 36),
 		BackgroundColor3 = PANEL,
 		BackgroundTransparency = 0.25,
+		AutoButtonColor = false,
 		Font = FONT_HEAVY,
 		Text = name,
 		TextScaled = true,
 		TextColor3 = WHITE,
+		LayoutOrder = index,
 		Parent = tabBar,
-	}, { corner(8), create("UIPadding", { PaddingTop = UDim.new(0, 8), PaddingBottom = UDim.new(0, 8) }) })
+	}, {
+		-- Fully rounded "pill" buttons.
+		create("UICorner", { CornerRadius = UDim.new(0.5, 0) }),
+		create("UIStroke", { Color = WHITE, Transparency = 0.85, Thickness = 1, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }),
+		create("UIPadding", { PaddingTop = UDim.new(0, 9), PaddingBottom = UDim.new(0, 9) }),
+	})
 	tabButtons[name] = button
 	button.Activated:Connect(function()
 		showPage(name)
@@ -364,6 +390,34 @@ player:GetAttributeChangedSignal("EquippedBreaker"):Connect(refreshSelection)
 refreshSelection()
 
 ---------------------------------------------------------------------------
+-- STORE page (placeholder until coins arrive)
+---------------------------------------------------------------------------
+
+local storePage = makePage("STORE")
+create("Frame", {
+	Size = UDim2.new(1, 0, 0, 170),
+	BackgroundColor3 = PANEL,
+	BackgroundTransparency = 0.3,
+	Parent = storePage,
+}, {
+	corner(),
+	create("UIStroke", { Color = WHITE, Transparency = 0.85, Thickness = 1 }),
+	text({ Position = UDim2.fromOffset(18, 14), Size = UDim2.new(1, -36, 0, 22), Text = "STORE", TextColor3 = PURPLE, TextXAlignment = Enum.TextXAlignment.Left }),
+	text({ Position = UDim2.fromOffset(18, 40), Size = UDim2.new(1, -36, 0, 34), Font = FONT_HEAVY, Text = "COMING SOON", TextXAlignment = Enum.TextXAlignment.Left }),
+	text({
+		Position = UDim2.fromOffset(18, 84),
+		Size = UDim2.new(1, -36, 0, 70),
+		TextScaled = false,
+		TextSize = 16,
+		TextWrapped = true,
+		TextYAlignment = Enum.TextYAlignment.Top,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		TextColor3 = Color3.fromRGB(170, 170, 185),
+		Text = "Win matches to earn coins, then spend them here on outfits and Breaker skins. Looks only, never an advantage.",
+	}),
+})
+
+---------------------------------------------------------------------------
 -- Messages from the server
 ---------------------------------------------------------------------------
 
@@ -411,9 +465,9 @@ RunService.RenderStepped:Connect(function()
 	if stage then
 		local t = os.clock()
 		camera.CameraType = Enum.CameraType.Scriptable
-		-- Aimed a little above the head, so your character sits lower and the menu text stays clear.
-		local target = stage + Vector3.new(-3.2, 4.8, 0)
-		local eye = stage + Vector3.new(-3.2 + math.sin(t * 0.25) * 0.8, 5.2 + math.sin(t * 0.4) * 0.25, -17)
+		-- Frames all four podiums on the left of the screen; the menu sits on the right.
+		local target = stage + Vector3.new(-7.5, 4.6, 0)
+		local eye = stage + Vector3.new(-7.5 + math.sin(t * 0.25) * 0.8, 5.4 + math.sin(t * 0.4) * 0.25, -22)
 		camera.CFrame = CFrame.lookAt(eye, target)
 		camera.FieldOfView = 50
 	end

@@ -18,8 +18,7 @@ local PODIUM_TOP = 1.5 -- top of the two podium steps
 local FLOOR = Color3.fromRGB(34, 36, 42)
 local PANEL = Color3.fromRGB(44, 47, 56)
 local STEEL = Color3.fromRGB(70, 74, 84)
-local ACCENT = Color3.fromRGB(150, 120, 60) -- dim gold, only as thin trim
-local STRIP = Color3.fromRGB(95, 100, 115) -- soft light strips
+local GLOW = Color3.fromRGB(235, 238, 245) -- white glowing trims
 
 local folder: Folder
 local stages: { [number]: Vector3 } = {}
@@ -44,33 +43,54 @@ local function cylinder(parent: Instance, position: Vector3, height: number, dia
 	return p
 end
 
--- Builds one stage. The character stands at `origin` facing -Z, toward the camera.
--- Kept small and round: a soft disc floor, a low stepped podium and a smooth curved wall.
+-- Four podiums in a shallow arc, left to right as the camera sees them. Yours is the
+-- second one; the others are for teammates once Duos, Trios and Squads arrive.
+-- (The camera looks along +Z, so +X is the left of the screen.)
+local PODIUMS = {
+	Vector3.new(8, 0, 1.5),
+	Vector3.new(2.7, 0, 0),
+	Vector3.new(-2.7, 0, 0),
+	Vector3.new(-8, 0, 1.5),
+}
+local OWN_PODIUM = 2
+
+-- Builds one stage. The character stands on its podium facing -Z, toward the camera.
+-- A round room: soft disc floor, four small stepped podiums and a smooth wall all the
+-- way round, tall enough that no sky shows behind the characters.
 local function buildStage(slot: number): Vector3
 	local origin = Vector3.new(slot * STAGE_SPACING, STAGE_HEIGHT, 0)
 	local stage = Instance.new("Model")
 	stage.Name = `Stage{slot}`
 	stage.Parent = folder
 
-	-- Round floor with a slightly lighter rim.
-	cylinder(stage, origin - Vector3.new(0, 0.5, 0), 1, 44, FLOOR, Enum.Material.SmoothPlastic)
-	cylinder(stage, origin - Vector3.new(0, 0.55, 0), 0.9, 45, PANEL, Enum.Material.SmoothPlastic)
+	local radius = 30
+	local wallHeight = 34
 
-	-- Low podium in two soft steps, with a thin trim.
-	cylinder(stage, origin + Vector3.new(0, 0.4, 0), 0.8, 9, PANEL, Enum.Material.SmoothPlastic)
-	cylinder(stage, origin + Vector3.new(0, 1.1, 0), 0.8, 7.5, STEEL, Enum.Material.SmoothPlastic)
-	cylinder(stage, origin + Vector3.new(0, 0.82, 0), 0.06, 9.1, ACCENT, Enum.Material.SmoothPlastic)
+	-- Round floor.
+	cylinder(stage, origin - Vector3.new(0, 0.5, 0), 1, radius * 2 + 2, FLOOR, Enum.Material.SmoothPlastic)
 
-	-- Curved wall behind the character: many thin panels so the curve looks smooth.
-	local radius = 20
-	for i = -16, 16 do
-		local angle = math.rad(i * 3.2)
-		local pos = origin + Vector3.new(math.sin(angle) * radius, 9, math.cos(angle) * radius)
-		local panel = box(stage, CFrame.lookAt(pos, Vector3.new(origin.X, pos.Y, origin.Z)), Vector3.new(1.2, 18, 0.6), PANEL, Enum.Material.SmoothPlastic)
+	-- Small podiums in two soft steps, each with a glowing trim.
+	for _, offset in PODIUMS do
+		local at = origin + offset
+		cylinder(stage, at + Vector3.new(0, 0.4, 0), 0.8, 6, PANEL, Enum.Material.SmoothPlastic)
+		cylinder(stage, at + Vector3.new(0, 1.1, 0), 0.8, 5, STEEL, Enum.Material.SmoothPlastic)
+		cylinder(stage, at + Vector3.new(0, 0.82, 0), 0.06, 6.1, GLOW, Enum.Material.Neon)
+	end
+
+	-- The wall: 120 thin panels make a smooth circle. Every tenth has a white glowing strip,
+	-- and a glowing ring runs along the bottom and top.
+	local count = 120
+	local panelWidth = 2 * radius * math.sin(math.pi / count) + 0.15
+	for i = 0, count - 1 do
+		local angle = (i / count) * math.pi * 2
+		local base = origin + Vector3.new(math.sin(angle) * radius, 0, math.cos(angle) * radius)
+		local facing = CFrame.lookAt(base, Vector3.new(origin.X, base.Y, origin.Z))
+		local panel = box(stage, facing * CFrame.new(0, wallHeight / 2, 0), Vector3.new(panelWidth, wallHeight, 0.6), PANEL, Enum.Material.SmoothPlastic)
 		panel.CastShadow = false
-		if i % 8 == 0 then
-			local strip = box(stage, panel.CFrame * CFrame.new(0, 0, -0.35), Vector3.new(0.15, 18, 0.1), STRIP, Enum.Material.Neon)
-			strip.Transparency = 0.5
+		box(stage, facing * CFrame.new(0, 0.6, -0.4), Vector3.new(panelWidth, 0.15, 0.1), GLOW, Enum.Material.Neon)
+		box(stage, facing * CFrame.new(0, wallHeight - 0.6, -0.4), Vector3.new(panelWidth, 0.15, 0.1), GLOW, Enum.Material.Neon)
+		if i % 10 == 0 then
+			box(stage, facing * CFrame.new(0, wallHeight / 2, -0.4), Vector3.new(0.18, wallHeight - 1.2, 0.1), GLOW, Enum.Material.Neon)
 		end
 	end
 
@@ -85,8 +105,8 @@ local function buildStage(slot: number): Vector3
 		pointLight.Range = range
 		pointLight.Parent = holder
 	end
-	light(origin + Vector3.new(-4, 9, -9), Color3.fromRGB(255, 236, 210), 1.2, 22)
-	light(origin + Vector3.new(0, 7, 8), Color3.fromRGB(170, 190, 255), 0.8, 16)
+	light(origin + Vector3.new(0, 10, -10), Color3.fromRGB(255, 236, 210), 1.3, 26)
+	light(origin + Vector3.new(0, 8, 8), Color3.fromRGB(170, 190, 255), 0.8, 20)
 
 	return origin
 end
@@ -116,6 +136,7 @@ function LobbyStage.place(player: Player, character: Model)
 		stages[slot] = origin
 	end
 	player:SetAttribute("StagePosition", origin)
+	local spot = origin + PODIUMS[OWN_PODIUM]
 
 	local humanoid = character:WaitForChild("Humanoid") :: Humanoid
 	local root = character:WaitForChild("HumanoidRootPart") :: BasePart
@@ -123,7 +144,7 @@ function LobbyStage.place(player: Player, character: Model)
 	humanoid.JumpPower = 0
 	humanoid.UseJumpPower = true
 	local height = origin.Y + PODIUM_TOP + humanoid.HipHeight + root.Size.Y / 2
-	character:PivotTo(CFrame.lookAt(Vector3.new(origin.X, height, origin.Z), Vector3.new(origin.X, height, origin.Z - 10)))
+	character:PivotTo(CFrame.lookAt(Vector3.new(spot.X, height, spot.Z), Vector3.new(spot.X, height, spot.Z - 10)))
 	root.Anchored = true
 
 	task.spawn(function()
