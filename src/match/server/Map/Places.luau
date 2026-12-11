@@ -1238,6 +1238,77 @@ local function buildLake(place: Place)
 end
 
 ---------------------------------------------------------------------------
+-- The Armory: a lone concrete bunker on a hilltop. Four armory lockers inside always hold
+-- an Epic gun (server/GunLockers.luau), so it's worth fighting over. Open doorways front and
+-- back, slit windows, sandbag cover outside.
+---------------------------------------------------------------------------
+
+local function buildArmory(place: Place)
+	local m = model(place.Name)
+	-- Its own seeded random, so adding the Armory doesn't reshuffle the rest of the island.
+	local arng = Random.new(7340)
+	local w, d, h, wall = 46, 30, 13, 1.5
+	local concrete = Color3.fromRGB(128, 128, 122)
+	local origin = at(place, 0, 0, arng:NextNumber(0, 360))
+	local foundation = 8
+	box(m, origin * CFrame.new(0, 0.5 - foundation / 2, 0), Vector3.new(w + 2, 1 + foundation, d + 2), C.Concrete, M.Concrete)
+	local base = origin * CFrame.new(0, 1, 0)
+	local doorway = { { X = 0, Width = 8, Bottom = 0, Top = 9 } }
+	local slits = { { X = -8, Width = 5, Bottom = 8.5, Top = 10.5 }, { X = 8, Width = 5, Bottom = 8.5, Top = 10.5 } }
+	Kit.wall(m, base * CFrame.new(0, 0, -d / 2 + wall / 2), w, h, wall, concrete, doorway, M.Concrete)
+	Kit.wall(m, base * CFrame.new(0, 0, d / 2 - wall / 2) * CFrame.Angles(0, math.pi, 0), w, h, wall, concrete, { { X = 0, Width = 8, Bottom = 0, Top = 9 } }, M.Concrete)
+	Kit.wall(m, base * CFrame.new(-w / 2 + wall / 2, 0, 0) * CFrame.Angles(0, math.rad(90), 0), d - 2 * wall, h, wall, concrete, slits, M.Concrete, true)
+	Kit.wall(m, base * CFrame.new(w / 2 - wall / 2, 0, 0) * CFrame.Angles(0, math.rad(-90), 0), d - 2 * wall, h, wall, concrete, { { X = -8, Width = 5, Bottom = 8.5, Top = 10.5 }, { X = 8, Width = 5, Bottom = 8.5, Top = 10.5 } }, M.Concrete, true)
+	-- Flat roof with a lip, and a dim light inside.
+	box(m, base * CFrame.new(0, h + 0.5, 0), Vector3.new(w + 1, 1, d + 1), C.Roof, M.Concrete)
+	for _, sx in { -1, 1 } do
+		box(m, base * CFrame.new(sx * (w / 2 + 0.25), h + 1.5, 0), Vector3.new(0.5, 1, d + 1), concrete, M.Concrete)
+	end
+	local lamp = Kit.ghost(box(m, base * CFrame.new(0, h - 0.3, 0), Vector3.new(6, 0.3, 1), Color3.fromRGB(230, 225, 200), M.Neon))
+	local light = Instance.new("PointLight")
+	light.Range = 30
+	light.Brightness = 0.8
+	light.Color = Color3.fromRGB(255, 240, 210)
+	light.Parent = lamp
+	Kit.sign(m, base * CFrame.new(0, 10.6, -d / 2 - 0.2), Vector3.new(14, 2.2, 0.3), "ARMORY", Color3.fromRGB(46, 50, 44), Color3.fromRGB(215, 190, 110))
+	-- Four armory lockers, two on each side wall, facing the middle.
+	for _, sx in { -1, 1 } do
+		for _, z in { -6, 6 } do
+			Kit.gunLocker(m, base * CFrame.new(sx * (w / 2 - wall - 1.4), 0, z) * CFrame.Angles(0, math.rad(-90 * sx), 0), "Armory")
+		end
+	end
+	-- Crates down the middle (cover, and good loot on top).
+	for _, x in { -9, 9 } do
+		local cf = base * CFrame.new(x, 0, 0) * CFrame.Angles(0, math.rad(arng:NextNumber(-10, 10)), 0)
+		Kit.crate(m, cf, 4)
+		Kit.crate(m, cf * CFrame.new(0, 0, 4.2), 4)
+		addSpot((cf * CFrame.new(0, 4.8, 0)).Position, place.Tier)
+		addSpot((cf * CFrame.new(0, 4.8, 4.2)).Position, place.Tier)
+	end
+	addSpot((base * CFrame.new(0, 1, 4)).Position, place.Tier)
+	-- Sandbag cover outside both doorways.
+	for _, side in { -1, 1 } do
+		for _, x in { -10, 10 } do
+			local cf = base * CFrame.new(x, -1, side * (d / 2 + 12)) * CFrame.Angles(0, math.rad(arng:NextNumber(-15, 15)), 0)
+			for row = 0, 1 do
+				box(m, cf * CFrame.new(0, 1 + row * 1.8, 0), Vector3.new(10 - row, 1.8, 2.5), Color3.fromRGB(150, 138, 105), M.Fabric)
+			end
+		end
+	end
+	-- A watchtower and a few crates on the hill around it.
+	Kit.watchtower(m, origin * CFrame.new(-34, 0, 26), 14, place.Tier)
+	for _ = 1, 4 do
+		local a = arng:NextNumber(0, math.pi * 2)
+		local r = arng:NextNumber(32, 44)
+		local cf = origin * CFrame.new(math.cos(a) * r, 0, math.sin(a) * r) * CFrame.Angles(0, arng:NextNumber(0, math.pi * 2), 0)
+		Kit.crate(m, cf, 5)
+		addSpot((cf * CFrame.new(0, 6, 0)).Position, "medium")
+	end
+	Kit.addFootprint(base, Vector3.new(w, h, d))
+	table.insert(Kit.interiors, { CFrame = base * CFrame.new(0, h / 2, 0), Size = Vector3.new(w - 2 * wall - 0.4, h, d - 2 * wall - 0.4) })
+end
+
+---------------------------------------------------------------------------
 
 local BUILDERS: { [string]: (Place) -> () } = {
 	Town = buildTown,
@@ -1254,6 +1325,7 @@ local BUILDERS: { [string]: (Place) -> () } = {
 	Power = buildPower,
 	Lighthouse = buildLighthouse,
 	Lake = buildLake,
+	Armory = buildArmory,
 }
 
 function Places.buildAll()

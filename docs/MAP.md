@@ -74,3 +74,10 @@ tables, beds and shelves rather than on the floor.
 - Stairs are 1 up / 1.1 along, so they take less room. Homes are a bit bigger (Old Town 20x22, Maple Grove 28-32 wide, cabins and hamlet houses larger).
 - Warm-up island: terrain only below the grass, plus an invisible SafetyFloor, so nobody spawns in rock or falls through.
 - Airship: players walk around the deck (solid, with invisible walls) and only leave by pressing Jump. Each client flies the airship from its StartPos/EndPos/StartTime attributes and carries its own character (client/Airship.client.luau).
+
+## Gun lockers and The Armory
+
+- **Field gun lockers** (server/GunLockers.luau, model Kit.gunLocker): 8 to 10 each game, put in new random outdoor spots (at most one per place, never at Mirror Lake). Hold E for 3 seconds to open; each opens once and drops one Rare (65%) or Epic (35%) gun plus ammo. Tunables at the top of GunLockers.luau.
+- **The Armory** (MapLayout place, Places.buildArmory): concrete bunker on the hill between Old Town and Volt Station. Four armory lockers inside, always Epic. Re-armed each round.
+- Locker guns are normal floor loot, so the player's Gunsmith build applies when picked up.
+- Locked houses are now rolled fresh every game (Kit.freshRng); the island layout itself stays the same (Kit.rng seed).

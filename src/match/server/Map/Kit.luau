@@ -11,6 +11,8 @@ export type LootSpot = {
 
 -- Same seed every time, so the island looks the same in every match.
 Kit.rng = Random.new(20261211)
+-- Unseeded: for things that should change every game (locked houses, gun lockers).
+Kit.freshRng = Random.new()
 Kit.spots = {} :: { LootSpot }
 Kit.root = nil :: Instance?
 
@@ -672,7 +674,14 @@ function Kit.building(parent: Instance, cframe: CFrame, opts: BuildingOptions): 
 	table.insert(Kit.interiors, { CFrame = cframe * CFrame.new(0, insideHeight / 2, 0), Size = Vector3.new(w - 0.4, insideHeight, d - 0.4) })
 	-- Locked houses: only homes with a normal front door and no back door.
 	local hasBackDoor = floors == 1 and w > 30
-	local locked = if opts.Locked ~= nil then opts.Locked else (interior == "Home" and doorWidth <= 8 and not hasBackDoor and rng:NextNumber() < Kit.LockedChance)
+	-- The map layout uses a fixed seed (same island every game), but which homes are locked
+	-- is rolled fresh each game. rng:NextNumber() still runs exactly as before so the rest
+	-- of the layout doesn't shift.
+	local function rollLocked(): boolean
+		rng:NextNumber()
+		return Kit.freshRng:NextNumber() < Kit.LockedChance
+	end
+	local locked = if opts.Locked ~= nil then opts.Locked else (interior == "Home" and doorWidth <= 8 and not hasBackDoor and rollLocked())
 	if doorWidth > 8 or hasBackDoor then
 		locked = false
 	end
@@ -1048,6 +1057,67 @@ end
 ---------------------------------------------------------------------------
 -- Props
 ---------------------------------------------------------------------------
+
+-- A steel gun locker standing on cframe (bottom-centre), front facing -Z.
+-- kind "Field" (out in the open around the map) or "Armory" (inside The Armory).
+-- Hold E for 3 seconds to open it once; server/GunLockers.luau handles the rest.
+function Kit.gunLocker(parent: Instance, cframe: CFrame, kind: string): Model
+	local m = Kit.model("GunLocker", parent)
+	m:SetAttribute("GunLocker", kind)
+	local steel = Color3.fromRGB(74, 82, 72)
+	local dark = Color3.fromRGB(40, 42, 40)
+	local w, h, d = 4.4, 7.4, 2.4
+	if kind == "Field" then
+		-- A small concrete pad that reaches into the ground, so it never floats on a slope.
+		Kit.box(m, cframe * CFrame.new(0, -1.2, 0), Vector3.new(w + 1.6, 3, d + 2.2), C.Concrete, M.Concrete)
+	end
+	-- Body: back, sides, top, bottom (open front, so you see the rack once the door swings).
+	Kit.box(m, cframe * CFrame.new(0, h / 2 + 0.3, d / 2 - 0.15), Vector3.new(w, h, 0.3), steel, M.DiamondPlate)
+	for _, sx in { -1, 1 } do
+		Kit.box(m, cframe * CFrame.new(sx * (w / 2 - 0.15), h / 2 + 0.3, 0), Vector3.new(0.3, h, d), steel, M.DiamondPlate)
+	end
+	Kit.box(m, cframe * CFrame.new(0, h + 0.15, 0), Vector3.new(w, 0.3, d), steel, M.Metal)
+	Kit.box(m, cframe * CFrame.new(0, 0.3, 0), Vector3.new(w, 0.6, d), dark, M.Metal)
+	-- Hazard stripe along the top.
+	Kit.ghost(Kit.box(m, cframe * CFrame.new(0, h - 0.4, -d / 2 - 0.2), Vector3.new(w - 0.2, 0.35, 0.1), Color3.fromRGB(196, 160, 60), M.SmoothPlastic))
+	-- Empty gun rack inside.
+	for _, x in { -1, 0, 1 } do
+		Kit.ghost(Kit.box(m, cframe * CFrame.new(x * 1.2, 3.6, d / 2 - 0.45), Vector3.new(0.25, 4.5, 0.25), dark, M.Metal))
+	end
+	-- Status light: amber = still locked, dark = already opened.
+	local light = Kit.ghost(Kit.box(m, cframe * CFrame.new(w / 2 - 0.6, h + 0.45, -d / 2 + 0.4), Vector3.new(0.5, 0.3, 0.5), Color3.fromRGB(255, 170, 60), M.Neon))
+	light.Name = "LockerLight"
+	-- The door, hinged on its left edge.
+	local closed = cframe * CFrame.new(0, h / 2 + 0.3, -d / 2 - 0.1)
+	local hinge = cframe * CFrame.new(-w / 2, 0, -d / 2 - 0.1)
+	local open = hinge * CFrame.Angles(0, math.rad(105), 0) * hinge:Inverse() * closed
+	local door = Kit.box(m, closed, Vector3.new(w - 0.1, h - 0.1, 0.22), steel, M.Metal)
+	door.Name = "LockerDoor"
+	door:SetAttribute("ClosedCFrame", closed)
+	door:SetAttribute("OpenCFrame", open)
+	-- Handle and vents on the door.
+	local pieces: { { Offset: CFrame, Size: Vector3 } } = {
+		{ Offset = CFrame.new(w / 2 - 0.6, 0, -0.18), Size = Vector3.new(0.2, 1.4, 0.15) },
+		{ Offset = CFrame.new(0, 2.4, -0.13), Size = Vector3.new(2.6, 0.12, 0.06) },
+		{ Offset = CFrame.new(0, 2.1, -0.13), Size = Vector3.new(2.6, 0.12, 0.06) },
+		{ Offset = CFrame.new(0, 1.8, -0.13), Size = Vector3.new(2.6, 0.12, 0.06) },
+	}
+	for _, piece in pieces do
+		-- Parented to the door; GunLockers swings them with it.
+		Kit.ghost(Kit.box(door, closed * piece.Offset, piece.Size, dark, M.Metal))
+	end
+	local prompt = Instance.new("ProximityPrompt")
+	prompt.Name = "LockerPrompt"
+	prompt.ActionText = "Open"
+	prompt.ObjectText = if kind == "Armory" then "Armory locker" else "Gun locker"
+	prompt.HoldDuration = 3
+	prompt.MaxActivationDistance = 8
+	prompt.RequiresLineOfSight = false
+	prompt.KeyboardKeyCode = Enum.KeyCode.E
+	prompt.Parent = door
+	Kit.addFootprint(cframe, Vector3.new(w, h, d))
+	return m
+end
 
 function Kit.crate(parent: Instance, cframe: CFrame, size: number?)
 	local s = size or 5

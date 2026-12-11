@@ -20,6 +20,7 @@ local MapLayout = require(ReplicatedStorage.Shared.MapLayout)
 local Kit = require(script.Parent.Map.Kit)
 local IslandTerrain = require(script.Parent.Map.IslandTerrain)
 local Doors = require(script.Parent.Doors)
+local GunLockers = require(script.Parent.GunLockers)
 local Places = require(script.Parent.Map.Places)
 local Wilds = require(script.Parent.Map.Wilds)
 local Roads = require(script.Parent.Map.Roads)
@@ -275,6 +276,7 @@ function MapBuilder.build(): { LootSpot }
 	local started = os.clock()
 	removeTemplateParts()
 	Doors.init()
+	GunLockers.init()
 
 	local old = workspace:FindFirstChild("RushMap")
 	if old then
