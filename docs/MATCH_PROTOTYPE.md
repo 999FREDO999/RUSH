@@ -1,6 +1,6 @@
 # Match prototype (Phase 1): how to test it
 
-This is the first playable version of a RUSH match: a grey-box island, 3 weapons,
+This is the first playable version of a RUSH match: the island (see [MAP.md](MAP.md)), 3 weapons,
 floor loot, the 7-stage dynamic storm, eliminations and a winner screen. Everything is
 built by code, so you don't have to place anything in Studio, and no Creator Store
 assets are used at all.

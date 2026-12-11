@@ -1,0 +1,370 @@
+--!strict
+--!native
+-- Builds the island out of Roblox Terrain: rolling hills, a rocky mountain, beaches,
+-- real water you can swim in, a lake, a quarry pit, and roads painted on the ground.
+--
+-- The shape comes from one function, IslandTerrain.height(x, z). The same function is
+-- used to stand trees, rocks and sheds on the ground, so nothing floats or sinks.
+
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local MapLayout = require(ReplicatedStorage.Shared.MapLayout)
+
+local IslandTerrain = {}
+
+local RADIUS = MapLayout.Radius
+local CENTER = MapLayout.Center
+local SEA = MapLayout.SeaLevel
+local SEA_FLOOR = -28 -- deepest the sea gets (multiple of 4)
+local VOXEL = 4
+local CHUNK = 64 -- voxels per chunk side (256 studs)
+local EXTENT = math.ceil(RADIUS * 1.16 / (CHUNK * VOXEL)) * CHUNK * VOXEL -- half-width of the built area
+local OCEAN = 3200 -- half-width of the open sea around everything
+local ROAD_HALF_WIDTH = 9
+
+-- Fixed offsets into the noise, so the island looks the same in every match.
+local NX, NZ = 37.17, 91.53
+
+local M = Enum.Material
+
+---------------------------------------------------------------------------
+-- Shape
+---------------------------------------------------------------------------
+
+local function smoothstep(edge0: number, edge1: number, x: number): number
+	local t = math.clamp((x - edge0) / (edge1 - edge0), 0, 1)
+	return t * t * (3 - 2 * t)
+end
+
+-- How far the coast is from the middle, in a given direction. Wobbly, not a circle.
+local function coastRadius(cosA: number, sinA: number): number
+	local n = math.noise(cosA * 1.4 + NX, sinA * 1.4 + NZ) * 0.11 + math.noise(cosA * 3.7 + NZ, sinA * 3.7 + NX) * 0.05
+	return RADIUS * math.clamp(0.93 + n, 0.86, 1.0)
+end
+
+-- Places and roads as flat lists, for speed.
+type Flat = { X: number, Z: number, Y: number, R: number, Fall: number, Kind: string }
+local flats: { Flat } = {}
+for _, place in MapLayout.Places do
+	local fall = if place.Kind == "Quarry" then 34 elseif place.Kind == "Lake" then 50 else 90
+	table.insert(flats, {
+		X = place.Position.X,
+		Z = place.Position.Z,
+		Y = place.Position.Y,
+		R = place.Radius,
+		Fall = fall,
+		Kind = place.Kind,
+	})
+end
+
+type Segment = { AX: number, AZ: number, BX: number, BZ: number, MinX: number, MaxX: number, MinZ: number, MaxZ: number }
+local segments: { Segment } = {}
+
+local function stopPosition(stop: any): Vector3
+	if typeof(stop) == "Vector3" then
+		return stop
+	end
+	local place = MapLayout.findPlace(stop)
+	assert(place, `Road stop "{stop}" is not a place in MapLayout.Places`)
+	return place.Position
+end
+
+for _, road in MapLayout.Roads do
+	for i = 1, #road - 1 do
+		local a, b = stopPosition(road[i]), stopPosition(road[i + 1])
+		local pad = ROAD_HALF_WIDTH + 2
+		table.insert(segments, {
+			AX = a.X,
+			AZ = a.Z,
+			BX = b.X,
+			BZ = b.Z,
+			MinX = math.min(a.X, b.X) - pad,
+			MaxX = math.max(a.X, b.X) + pad,
+			MinZ = math.min(a.Z, b.Z) - pad,
+			MaxZ = math.max(a.Z, b.Z) + pad,
+		})
+	end
+end
+
+-- Distance from (x, z) to the nearest road, and that road's direction there.
+function IslandTerrain.roadDistance(x: number, z: number): number
+	local best = math.huge
+	for _, s in segments do
+		if x >= s.MinX and x <= s.MaxX and z >= s.MinZ and z <= s.MaxZ then
+			local dx, dz = s.BX - s.AX, s.BZ - s.AZ
+			local len2 = dx * dx + dz * dz
+			local t = math.clamp(((x - s.AX) * dx + (z - s.AZ) * dz) / len2, 0, 1)
+			local px, pz = s.AX + dx * t - x, s.AZ + dz * t - z
+			local d = math.sqrt(px * px + pz * pz)
+			if d < best then
+				best = d
+			end
+		end
+	end
+	return best
+end
+
+function IslandTerrain.roadSegments(): { Segment }
+	return segments
+end
+
+-- 0 in the middle of the island, 1 at the coast.
+function IslandTerrain.coastFraction(x: number, z: number): number
+	local dx, dz = x - CENTER.X, z - CENTER.Z
+	local dist = math.sqrt(dx * dx + dz * dz)
+	if dist < 1 then
+		return 0
+	end
+	return dist / coastRadius(dx / dist, dz / dist)
+end
+
+-- Ground height at a point. Also returns which flat place (if any) owns it most,
+-- and how far toward the coast the point is (0 = middle, 1 = coast).
+function IslandTerrain.height(x: number, z: number): (number, string?, number)
+	local t = IslandTerrain.coastFraction(x, z)
+	if t > 1.12 then
+		return SEA_FLOOR + 2, nil, t -- open sea, nothing to work out
+	end
+
+	-- Base: flat land that slopes down into the sea past the coast.
+	local h
+	if t < 0.88 then
+		h = 0
+	elseif t < 1 then
+		h = -(t - 0.88) / 0.12 * 6 -- reaches about -6 at the waterline
+	else
+		h = math.max(-6 - (t - 1) * 260, SEA_FLOOR + 2)
+	end
+
+	-- Rolling hills, fading out near the beach.
+	local inland = 1 - smoothstep(0.72, 0.94, t)
+	if inland > 0 then
+		local n = math.noise(x / 420 + NX, z / 420 + NZ) * 1.0 + math.noise(x / 140 + NZ, z / 140 + NX) * 0.35
+		h += math.max(n * 26, -3) * inland
+		for _, hill in MapLayout.Hills do
+			local hx, hz = x - hill.Position.X, z - hill.Position.Z
+			local d = math.sqrt(hx * hx + hz * hz)
+			if d < hill.Radius then
+				-- A cartoony bump with a little roughness so it isn't a perfect dome.
+				local rough = 1 + math.noise(x / 60 + NX, z / 60) * 0.25
+				h += hill.Height * (0.5 + 0.5 * math.cos(math.pi * d / hill.Radius)) * rough * inland
+			end
+		end
+	end
+
+	-- Flatten the ground where places are built.
+	local owner: string? = nil
+	local strongest = 0
+	for _, f in flats do
+		local fx, fz = x - f.X, z - f.Z
+		local d = math.sqrt(fx * fx + fz * fz)
+		if d < f.R + f.Fall then
+			local w = 1 - smoothstep(f.R, f.R + f.Fall, d)
+			if f.Kind == "Lake" then
+				-- A bowl: shore at the place height, dipping about 20 studs deep in the middle.
+				local bowl = f.Y - 24 * (1 - smoothstep(0, f.R, d))
+				h = h + (bowl - h) * w
+			else
+				h = h + (f.Y - h) * w
+			end
+			if w > strongest then
+				strongest = w
+				owner = f.Kind
+			end
+		end
+	end
+
+	return h, if strongest > 0.5 then owner else nil, t
+end
+
+-- True if this point is under the lake's water.
+local LAKE_LEVEL = 0
+local function inLake(x: number, z: number): boolean
+	for _, f in flats do
+		if f.Kind == "Lake" then
+			local fx, fz = x - f.X, z - f.Z
+			if fx * fx + fz * fz < (f.R + f.Fall) ^ 2 then
+				return true
+			end
+		end
+	end
+	return false
+end
+
+IslandTerrain.LakeLevel = LAKE_LEVEL
+
+---------------------------------------------------------------------------
+-- Ground materials
+---------------------------------------------------------------------------
+
+local function surfaceMaterial(x: number, z: number, h: number, owner: string?, t: number): Enum.Material
+	if h < SEA + 3 and t > 0.8 then
+		return M.Sand
+	end
+	if owner == "Lake" and h < LAKE_LEVEL + 2.5 then
+		return if h < LAKE_LEVEL - 3 then M.Mud else M.Sand
+	end
+	if owner == "Beach" then
+		return M.Sand
+	end
+	if IslandTerrain.roadDistance(x, z) < ROAD_HALF_WIDTH then
+		return M.Asphalt
+	end
+	if owner == "Quarry" then
+		return if math.noise(x / 30, z / 30 + NX) > 0 then M.Sandstone else M.Ground
+	end
+	if owner == "Port" or owner == "Power" then
+		return M.Concrete
+	end
+	if owner == "Fort" then
+		return M.Mud
+	end
+	if owner == "Town" or owner == "Mall" then
+		return M.Pavement
+	end
+	if h > 58 then
+		return M.Rock
+	end
+	if h > 40 and math.noise(x / 40 + NZ, z / 40) > -0.1 then
+		return M.Slate
+	end
+	if owner == "Farm" or owner == "Sawmill" then
+		return if math.noise(x / 50, z / 50 + NZ) > 0.15 then M.Ground else M.Grass
+	end
+	local n = math.noise(x / 90 + NZ, z / 90 + NX)
+	if n > 0.32 then
+		return M.Ground
+	elseif n > 0.12 then
+		return M.LeafyGrass
+	end
+	return M.Grass
+end
+
+---------------------------------------------------------------------------
+-- Building the voxels
+---------------------------------------------------------------------------
+
+local function writeChunk(terrain: Terrain, cx0: number, cz0: number)
+	-- Heights of every column in this chunk, first.
+	local heights: { { number } } = table.create(CHUNK)
+	local mats: { { Enum.Material } } = table.create(CHUNK)
+	local fractions: { { number } } = table.create(CHUNK)
+	local maxH = SEA
+	for i = 1, CHUNK do
+		local hRow = table.create(CHUNK)
+		local mRow = table.create(CHUNK)
+		local tRow = table.create(CHUNK)
+		local x = cx0 + (i - 0.5) * VOXEL
+		for k = 1, CHUNK do
+			local z = cz0 + (k - 0.5) * VOXEL
+			local h, owner, t = IslandTerrain.height(x, z)
+			hRow[k] = h
+			tRow[k] = t
+			mRow[k] = if t > 1.12 then M.Sand else surfaceMaterial(x, z, h, owner, t)
+			if h > maxH then
+				maxH = h
+			end
+		end
+		heights[i] = hRow
+		mats[i] = mRow
+		fractions[i] = tRow
+	end
+
+	local yMin = SEA_FLOOR
+	local layers = math.ceil((maxH + VOXEL - yMin) / VOXEL)
+	local materials = table.create(CHUNK)
+	local occupancy = table.create(CHUNK)
+	for i = 1, CHUNK do
+		local mPlane = table.create(layers)
+		local oPlane = table.create(layers)
+		for j = 1, layers do
+			mPlane[j] = table.create(CHUNK)
+			oPlane[j] = table.create(CHUNK)
+		end
+		local x = cx0 + (i - 0.5) * VOXEL
+		for k = 1, CHUNK do
+			local h = heights[i][k]
+			local surface = mats[i][k]
+			local z = cz0 + (k - 0.5) * VOXEL
+			-- Near the coast, anything below sea level fills with sea water.
+			local coastal = fractions[i][k] > 0.86
+			local lake = not coastal and inLake(x, z)
+			for j = 1, layers do
+				local y0 = yMin + (j - 1) * VOXEL
+				local occ = math.clamp((h - y0) / VOXEL, 0, 1)
+				if occ > 0.02 then
+					mPlane[j][k] = if h - y0 > 10 then M.Rock elseif h - y0 > 5 and surface ~= M.Sand then M.Ground else surface
+					oPlane[j][k] = occ
+				elseif (coastal and y0 + VOXEL <= SEA) or (lake and y0 + VOXEL <= LAKE_LEVEL) then
+					mPlane[j][k] = M.Water
+					oPlane[j][k] = 1
+				else
+					mPlane[j][k] = M.Air
+					oPlane[j][k] = 0
+				end
+			end
+		end
+		materials[i] = mPlane
+		occupancy[i] = oPlane
+	end
+
+	local region = Region3.new(
+		Vector3.new(cx0, yMin, cz0),
+		Vector3.new(cx0 + CHUNK * VOXEL, yMin + layers * VOXEL, cz0 + CHUNK * VOXEL)
+	)
+	terrain:WriteVoxels(region, VOXEL, materials, occupancy)
+end
+
+local function setLooks(terrain: Terrain)
+	-- Natural, slightly muted colours.
+	terrain:SetMaterialColor(M.Grass, Color3.fromRGB(96, 128, 70))
+	terrain:SetMaterialColor(M.LeafyGrass, Color3.fromRGB(84, 116, 64))
+	terrain:SetMaterialColor(M.Ground, Color3.fromRGB(118, 98, 76))
+	terrain:SetMaterialColor(M.Sand, Color3.fromRGB(198, 182, 142))
+	terrain:SetMaterialColor(M.Rock, Color3.fromRGB(112, 110, 108))
+	terrain:SetMaterialColor(M.Slate, Color3.fromRGB(96, 102, 96))
+	terrain:SetMaterialColor(M.Asphalt, Color3.fromRGB(70, 70, 74))
+	terrain:SetMaterialColor(M.Pavement, Color3.fromRGB(145, 140, 134))
+	terrain:SetMaterialColor(M.Concrete, Color3.fromRGB(140, 140, 138))
+	terrain:SetMaterialColor(M.Sandstone, Color3.fromRGB(170, 145, 110))
+	terrain:SetMaterialColor(M.Mud, Color3.fromRGB(96, 82, 64))
+	terrain.WaterColor = Color3.fromRGB(38, 96, 118)
+	terrain.WaterTransparency = 0.6
+	terrain.WaterReflectance = 0.4
+	terrain.WaterWaveSize = 0.12
+	terrain.WaterWaveSpeed = 8
+	-- Animated grass blades. Some Studio versions don't let scripts change this, so it's optional.
+	pcall(function()
+		(terrain :: any).Decoration = true
+	end)
+end
+
+function IslandTerrain.build()
+	local started = os.clock()
+	local terrain = workspace.Terrain
+	terrain:Clear()
+	setLooks(terrain)
+
+	-- Open sea all around, then the island over the middle.
+	local depth = SEA - SEA_FLOOR
+	terrain:FillBlock(CFrame.new(CENTER.X, SEA_FLOOR + depth / 2, CENTER.Z), Vector3.new(OCEAN * 2, depth, OCEAN * 2), M.Water)
+	terrain:FillBlock(CFrame.new(CENTER.X, SEA_FLOOR - 8, CENTER.Z), Vector3.new(OCEAN * 2, 16, OCEAN * 2), M.Sand)
+
+	local size = CHUNK * VOXEL
+	for cx = CENTER.X - EXTENT, CENTER.X + EXTENT - size, size do
+		for cz = CENTER.Z - EXTENT, CENTER.Z + EXTENT - size, size do
+			-- Skip chunks that are all open sea (the ocean fill already covers them).
+			local nx = math.clamp(CENTER.X, cx, cx + size) - CENTER.X
+			local nz = math.clamp(CENTER.Z, cz, cz + size) - CENTER.Z
+			if math.sqrt(nx * nx + nz * nz) < RADIUS * 1.13 then
+				writeChunk(terrain, cx, cz)
+			end
+		end
+		task.wait() -- let the server breathe between rows
+	end
+	print(`[RUSH] Terrain built in {string.format("%.1f", os.clock() - started)} s.`)
+end
+
+IslandTerrain.RoadHalfWidth = ROAD_HALF_WIDTH
+
+return IslandTerrain

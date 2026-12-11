@@ -53,6 +53,8 @@ MatchConfig.KillCreditSeconds = 10
 MatchConfig.StormSpeed = if IS_STUDIO then 4 else 1
 
 -- Wait/Shrink are in seconds. Size is the circle's radius as a fraction of the map radius.
+-- Damage is health lost per second outside the circle. It ramps up every stage, and while a
+-- circle is shrinking it climbs smoothly toward the next stage's value.
 -- SpeedUpBelow is for a 50-player match and is scaled to the real match size.
 export type StormStage = {
 	Wait: number,
@@ -64,13 +66,16 @@ export type StormStage = {
 
 MatchConfig.StormStages = {
 	{ Wait = 180, Shrink = 120, Size = 0.70, Damage = 1, SpeedUpBelow = 40 },
-	{ Wait = 150, Shrink = 90, Size = 0.50, Damage = 1, SpeedUpBelow = 30 },
-	{ Wait = 120, Shrink = 90, Size = 0.32, Damage = 2, SpeedUpBelow = 20 },
-	{ Wait = 90, Shrink = 75, Size = 0.18, Damage = 4, SpeedUpBelow = 12 },
-	{ Wait = 75, Shrink = 60, Size = 0.09, Damage = 7, SpeedUpBelow = 8 },
-	{ Wait = 60, Shrink = 45, Size = 0.04, Damage = 10, SpeedUpBelow = 4 },
-	{ Wait = 45, Shrink = 60, Size = 0.00, Damage = 15, SpeedUpBelow = 2 },
+	{ Wait = 150, Shrink = 90, Size = 0.50, Damage = 2, SpeedUpBelow = 30 },
+	{ Wait = 120, Shrink = 90, Size = 0.32, Damage = 4, SpeedUpBelow = 20 },
+	{ Wait = 90, Shrink = 75, Size = 0.18, Damage = 7, SpeedUpBelow = 12 },
+	{ Wait = 75, Shrink = 60, Size = 0.09, Damage = 11, SpeedUpBelow = 8 },
+	{ Wait = 60, Shrink = 45, Size = 0.04, Damage = 16, SpeedUpBelow = 4 },
+	{ Wait = 45, Shrink = 60, Size = 0.00, Damage = 22, SpeedUpBelow = 2 },
 } :: { StormStage }
+
+-- Damage per second once the storm has fully closed.
+MatchConfig.StormClosedDamage = 30
 
 -- A stage that speeds up has its wait and shrink times multiplied by this (cut by a third).
 MatchConfig.StormSpeedUpFactor = 2 / 3
