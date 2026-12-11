@@ -28,6 +28,7 @@ local Progression = require(ReplicatedStorage.Shared.Progression)
 local TeleportHelper = require(ReplicatedStorage.Shared.TeleportHelper)
 local Combat = require(script.Parent.Combat)
 local Loot = require(script.Parent.Loot)
+local ArmorLooks = require(script.Parent.ArmorLooks)
 local GunLockers = require(script.Parent.GunLockers)
 local KillCam = require(script.Parent.KillCam)
 local Storm = require(script.Parent.Storm)
@@ -396,9 +397,14 @@ local function onCharacterAdded(player: Player, character: Model)
 	humanoid.Health = 100
 	humanoid.WalkSpeed = MatchConfig.WalkSpeed
 	player:SetAttribute("Shield", 0)
+	for _, slot in { "Helmet", "Chest" } do
+		player:SetAttribute(slot .. "Level", 0)
+		player:SetAttribute(slot .. "HP", 0)
+	end
 	Loot.giveStarter(player)
 	applyLoadout(player, humanoid)
 	watchGunSkins(player, character)
+	ArmorLooks.watch(player, character)
 
 	humanoid.Died:Connect(function()
 		local state = getState()
@@ -467,6 +473,75 @@ end
 -- The drop: a flyover crosses the island and players jump out when they want.
 ---------------------------------------------------------------------------
 
+-- The glider over your head while you glide down: the one picked in the Locker
+-- (EquippedGlider, built by the lobby's shared Cosmetics.buildGlider), or a plain one.
+local function plainGlider(): Model
+	local m = Instance.new("Model")
+	m.Name = "Glider"
+	local function piece(size: Vector3, cf: CFrame, color: Color3, material: Enum.Material): Part
+		local p = Instance.new("Part")
+		p.Size = size
+		p.CFrame = cf
+		p.Color = color
+		p.Material = material
+		p.Parent = m
+		return p
+	end
+	local root = piece(Vector3.new(0.4, 0.4, 0.4), CFrame.new(), Color3.fromRGB(40, 40, 42), Enum.Material.Metal)
+	root.Name = "Root"
+	root.Transparency = 1
+	m.PrimaryPart = root
+	local sail = Color3.fromRGB(70, 84, 64)
+	for _, side in { -1, 1 } do
+		piece(Vector3.new(6, 0.15, 3.2), CFrame.new(side * 3, 4.6 - 0.35, 0) * CFrame.Angles(0, 0, math.rad(side * -8)), sail, Enum.Material.Fabric)
+		piece(Vector3.new(0.12, 4.4, 0.12), CFrame.new(side * 0.9, 2.3, 0) * CFrame.Angles(0, 0, math.rad(side * 12)), Color3.fromRGB(40, 40, 42), Enum.Material.Metal)
+	end
+	piece(Vector3.new(12.2, 0.2, 0.25), CFrame.new(0, 4.35, -1.55), Color3.fromRGB(40, 40, 42), Enum.Material.Metal)
+	piece(Vector3.new(2.2, 0.12, 0.12), CFrame.new(0, 0.2, -0.3), Color3.fromRGB(40, 40, 42), Enum.Material.Metal) -- hand bar
+	return m
+end
+
+local function attachGlider(player: Player, root: BasePart): Model?
+	local model: Model? = nil
+	local builder = (Cosmetics :: any).buildGlider
+	if type(builder) == "function" then
+		local ok, built = pcall(builder, player:GetAttribute("EquippedGlider"))
+		if ok and typeof(built) == "Instance" and built:IsA("Model") then
+			model = built
+		end
+	end
+	local glider = model or plainGlider()
+	local base = (glider:FindFirstChild("Root") or glider.PrimaryPart) :: BasePart?
+	if not base then
+		glider:Destroy()
+		return nil
+	end
+	glider.PrimaryPart = base
+	glider:PivotTo(root.CFrame * CFrame.new(0, 1.5, 0))
+	for _, d in glider:GetDescendants() do
+		if d:IsA("BasePart") then
+			d.Anchored = false
+			d.CanCollide = false
+			d.CanQuery = false
+			d.CanTouch = false
+			d.Massless = true
+			if d ~= base then
+				local weld = Instance.new("WeldConstraint")
+				weld.Part0 = base
+				weld.Part1 = d
+				weld.Parent = d
+			end
+		end
+	end
+	local holder = Instance.new("WeldConstraint")
+	holder.Part0 = root
+	holder.Part1 = base
+	holder.Parent = base
+	glider.Name = "RushGlider"
+	glider.Parent = root.Parent
+	return glider
+end
+
 local function stopGlideWhenLanded(player: Player, character: Model, humanoid: Humanoid, root: BasePart, glide: LinearVelocity, attachment: Attachment)
 	local params = RaycastParams.new()
 	params.FilterType = Enum.RaycastFilterType.Exclude
@@ -480,6 +555,10 @@ local function stopGlideWhenLanded(player: Player, character: Model, humanoid: H
 	end
 	glide:Destroy()
 	attachment:Destroy()
+	local glider = character:FindFirstChild("RushGlider")
+	if glider then
+		glider:Destroy()
+	end
 	if humanoid.Parent then
 		humanoid.WalkSpeed = MatchConfig.WalkSpeed
 	end
@@ -522,6 +601,7 @@ local function jumpOut(player: Player)
 	glide.Parent = root
 	humanoid.WalkSpeed = MatchConfig.GlideSteerSpeed
 	player:SetAttribute("Gliding", true)
+	attachGlider(player, root)
 
 	task.spawn(stopGlideWhenLanded, player, character, humanoid, root, glide, attachment)
 end

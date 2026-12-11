@@ -1,11 +1,12 @@
 --!strict
--- Damage, shields and who gets credit for an elimination.
+-- Damage, armour and who gets credit for an elimination.
 -- Only the server changes health, so nobody can cheat it in.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local MatchConfig = require(ReplicatedStorage.Shared.MatchConfig)
+local Items = require(ReplicatedStorage.Shared.Items)
 
 local Combat = {}
 
@@ -19,11 +20,45 @@ end
 export type DamageResult = {
 	Dealt: number,
 	Eliminated: boolean,
+	Armor: boolean?, -- some of the hit landed on armour
+	ArmorBroke: boolean?, -- and it broke
 }
 
+-- Armour lives as attributes on the player (or on a bot's model):
+--   HelmetLevel / HelmetHP and ChestLevel / ChestHP (level 0 = none).
+-- The helmet takes head hits, the chest plate everything else. Each soaks a share of the
+-- hit (Items.ArmorStats) and loses that much durability; at 0 it breaks and is gone.
+local function soak(holder: Instance, amount: number, isHead: boolean?, result: DamageResult): number
+	local slot = if isHead then "Helmet" else "Chest"
+	local level = (holder:GetAttribute(slot .. "Level") :: number?) or 0
+	local hp = (holder:GetAttribute(slot .. "HP") :: number?) or 0
+	if level <= 0 or hp <= 0 then
+		return amount
+	end
+	local stats = Items.ArmorStats[slot][level]
+	local absorbed = math.min(amount * stats.Absorb, hp)
+	hp -= absorbed
+	result.Armor = true
+	if hp <= 0.01 then
+		holder:SetAttribute(slot .. "Level", 0)
+		holder:SetAttribute(slot .. "HP", 0)
+		result.ArmorBroke = true
+	else
+		holder:SetAttribute(slot .. "HP", hp)
+	end
+	return amount - absorbed
+end
+
+-- Gives (or replaces) a piece of armour.
+function Combat.setArmor(holder: Instance, slot: string, level: number, hp: number?)
+	holder:SetAttribute(slot .. "Level", level)
+	holder:SetAttribute(slot .. "HP", if level > 0 then (hp or Items.ArmorStats[slot][level].Durability) else 0)
+end
+
 -- Deals damage to a character. attacker is nil for storm damage.
--- ignoreShield is used by the storm, which hurts health directly.
-function Combat.damage(humanoid: Humanoid, amount: number, attacker: Player?, weaponName: string?, ignoreShield: boolean?): DamageResult
+-- ignoreShield (armour) is used by the storm, which hurts health directly. isHead picks
+-- the helmet instead of the chest plate.
+function Combat.damage(humanoid: Humanoid, amount: number, attacker: Player?, weaponName: string?, ignoreShield: boolean?, isHead: boolean?): DamageResult
 	local result: DamageResult = { Dealt = 0, Eliminated = false }
 	if humanoid.Health <= 0 or amount <= 0 then
 		return result
@@ -45,12 +80,7 @@ function Combat.damage(humanoid: Humanoid, amount: number, attacker: Player?, we
 
 		local remaining = amount
 		if not ignoreShield then
-			local shield = (victim:GetAttribute("Shield") :: number?) or 0
-			local absorbed = math.min(shield, remaining)
-			if absorbed > 0 then
-				victim:SetAttribute("Shield", shield - absorbed)
-				remaining -= absorbed
-			end
+			remaining = soak(victim, remaining, isHead, result)
 		end
 
 		if attacker then
@@ -74,12 +104,7 @@ function Combat.damage(humanoid: Humanoid, amount: number, attacker: Player?, we
 		end
 		local remaining = amount
 		if not ignoreShield then
-			local shield = (character:GetAttribute("Shield") :: number?) or 0
-			local absorbed = math.min(shield, remaining)
-			if absorbed > 0 then
-				character:SetAttribute("Shield", shield - absorbed)
-				remaining -= absorbed
-			end
+			remaining = soak(character, remaining, isHead, result)
 		end
 		if attacker then
 			character:SetAttribute("LastAttackerId", attacker.UserId)

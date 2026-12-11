@@ -82,8 +82,10 @@ local aliveText: TextLabel
 local killsText: TextLabel
 local healthFill: Frame
 local healthText: TextLabel
-local shieldFill: Frame
-local shieldText: TextLabel
+local helmetFill: Frame
+local helmetText: TextLabel
+local chestFill: Frame
+local chestText: TextLabel
 local weaponName: TextLabel
 local ammoText: TextLabel
 local useFrame: Frame
@@ -112,10 +114,10 @@ local hitText: TextLabel
 
 -- The minimap and full map live in MapView.client.luau.
 
-local function bar(position: UDim2, color: Color3): (Frame, TextLabel)
+local function bar(position: UDim2, color: Color3, width: number?): (Frame, TextLabel)
 	local back = create("Frame", {
 		Position = position,
-		Size = UDim2.fromOffset(260, 22),
+		Size = UDim2.fromOffset(width or 260, 22),
 		BackgroundColor3 = PANEL,
 		BackgroundTransparency = 0.3,
 		Parent = gui,
@@ -183,8 +185,9 @@ local function buildScreen()
 		Parent = top,
 	})
 
-	-- Bottom-left corner: shield and health.
-	shieldFill, shieldText = bar(UDim2.new(0, 8, 1, -60), Color3.fromRGB(70, 160, 255))
+	-- Bottom-left corner: armour (helmet and chest plate side by side) and health.
+	helmetFill, helmetText = bar(UDim2.new(0, 8, 1, -60), Color3.fromRGB(70, 160, 255), 127)
+	chestFill, chestText = bar(UDim2.new(0, 141, 1, -60), Color3.fromRGB(70, 160, 255), 127)
 	healthFill, healthText = bar(UDim2.new(0, 8, 1, -32), Color3.fromRGB(80, 200, 90))
 
 	-- Bottom right: weapon and ammo.
@@ -487,16 +490,43 @@ local function addFeedLine(text: string)
 end
 
 local hitToken = 0
-local function showHitMarker(damage: number, headshot: boolean, eliminated: boolean)
+-- Hit colours (FREDO): blue while your hits land on armour (and when it breaks), white
+-- once they're on plain health, red for the shot that eliminates. The crosshair flashes too.
+local HIT_ARMOR = Color3.fromRGB(80, 170, 255)
+local HIT_KILL = Color3.fromRGB(255, 70, 70)
+local function flashCrosshair(color: Color3, token: number)
+	local crosshair = player.PlayerGui:FindFirstChild("RushCrosshair")
+	if not crosshair then
+		return
+	end
+	local lines = {}
+	for _, d in crosshair:GetDescendants() do
+		if d:IsA("Frame") and d.BackgroundTransparency < 1 then
+			table.insert(lines, d)
+			d.BackgroundColor3 = color
+		end
+	end
+	task.delay(0.3, function()
+		if token == hitToken then
+			for _, d in lines do
+				d.BackgroundColor3 = WHITE
+			end
+		end
+	end)
+end
+
+local function showHitMarker(damage: number, headshot: boolean, eliminated: boolean, armor: boolean?, armorBroke: boolean?)
 	hitToken += 1
 	local token = hitToken
 	local mousePos = UserInputService:GetMouseLocation()
 	hitText.Position = UDim2.fromOffset(mousePos.X + 30, mousePos.Y - 20)
 	hitText.Text = if eliminated then `X  {damage}  ELIMINATED` else `X  {damage}`
-	hitText.TextColor3 = if eliminated
-		then Color3.fromRGB(255, 80, 80)
-		elseif headshot then Color3.fromRGB(255, 220, 60)
-		else WHITE
+	local color = if eliminated then HIT_KILL elseif armor or armorBroke then HIT_ARMOR else WHITE
+	hitText.TextColor3 = color
+	if armorBroke and not eliminated then
+		hitText.Text ..= "  ARMOUR BROKEN"
+	end
+	flashCrosshair(color, token)
 	hitText.TextTransparency = 0
 	hitText.TextStrokeTransparency = 0.3
 	task.delay(0.4, function()
@@ -684,9 +714,23 @@ local function updateBars()
 	healthFill.Size = UDim2.fromScale(math.clamp(health / maxHealth, 0, 1), 1)
 	healthText.Text = `Health {math.ceil(health)}`
 
-	local shield = (player:GetAttribute("Shield") :: number?) or 0
-	shieldFill.Size = UDim2.fromScale(math.clamp(shield / MatchConfig.MaxShield, 0, 1), 1)
-	shieldText.Text = `Shield {math.ceil(shield)}`
+	type ArmorRow = { Slot: string, Fill: Frame, Text: TextLabel }
+	local rows: { ArmorRow } = { { Slot = "Helmet", Fill = helmetFill, Text = helmetText }, { Slot = "Chest", Fill = chestFill, Text = chestText } }
+	for _, row in rows do
+		local slot, fill, text = row.Slot, row.Fill, row.Text
+		local level = (player:GetAttribute(slot .. "Level") :: number?) or 0
+		local hp = (player:GetAttribute(slot .. "HP") :: number?) or 0
+		local name = if slot == "Helmet" then "Helmet" else "Plate"
+		if level > 0 then
+			local full = Items.ArmorStats[slot][level].Durability
+			fill.Size = UDim2.fromScale(math.clamp(hp / full, 0, 1), 1)
+			fill.BackgroundColor3 = Items.Defs[Items.armorId(slot, level)].Color or Color3.fromRGB(70, 160, 255)
+			text.Text = `{name} Lv{level}  {math.ceil(hp)}`
+		else
+			fill.Size = UDim2.fromScale(0, 1)
+			text.Text = `No {string.lower(name)}`
+		end
+	end
 end
 
 local function updateWeapon(now: number)

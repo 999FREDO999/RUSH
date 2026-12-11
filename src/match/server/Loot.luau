@@ -12,6 +12,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Items = require(ReplicatedStorage.Shared.Items)
 local WeaponModels = require(script.Parent.WeaponModels)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
+local Combat = require(script.Parent.Combat)
 
 local Loot = {}
 
@@ -20,6 +21,7 @@ export type ItemData = {
 	Mag: number?, -- bullets in the gun's magazine
 	Count: number?, -- heals in a stack
 	Amount: number?, -- ammo in a pile
+	Durability: number?, -- armour left on a helmet or chest plate
 }
 
 -- "vault" is the inside of a locked house: always loot, and much better rarity.
@@ -55,6 +57,10 @@ local function itemLabel(itemId: string, data: ItemData): string
 		return `{def.DisplayName} x{data.Amount or def.Amount}`
 	elseif def.Kind == "Heal" or def.Kind == "Shield" then
 		return `{def.DisplayName} x{data.Count or def.PickupCount}`
+	elseif def.Kind == "Armor" then
+		local full = Items.ArmorStats[def.Slot][def.Level].Durability
+		local left = data.Durability or full
+		return if left < full then `{def.DisplayName} ({math.ceil(left)}/{full})` else def.DisplayName
 	end
 	return def.DisplayName
 end
@@ -203,6 +209,9 @@ function Loot.spawnItem(itemId: string, position: Vector3, data: ItemData): Base
 	if data.Amount then
 		part:SetAttribute("Amount", data.Amount)
 	end
+	if data.Durability then
+		part:SetAttribute("Durability", data.Durability)
+	end
 
 	local label = itemLabel(itemId, data)
 
@@ -334,6 +343,13 @@ function Loot.spawnFromSpots(spots: { { Position: Vector3, Tier: string } })
 				local ammoId = Items.AmmoPickupFor[ammoType]
 				Loot.spawnItem(ammoId, spot.Position, { Amount = Items.Defs[ammoId].Amount })
 				count += 1
+			elseif category == "Armor" then
+				local slot = if rng:NextNumber() < 0.5 then "Helmet" else "Chest"
+				local weights = Items.ArmorLevelWeights[spot.Tier] or Items.ArmorLevelWeights.medium
+				local roll = rng:NextNumber() * (weights[1] + weights[2] + weights[3])
+				local level = if roll < weights[1] then 1 elseif roll < weights[1] + weights[2] then 2 else 3
+				Loot.spawnItem(Items.armorId(slot, level), spot.Position, {})
+				count += 1
 			elseif category == "Bandage" or category == "ShieldCell" then
 				Loot.spawnItem(category, spot.Position, { Count = Items.Defs[category].PickupCount })
 				count += 1
@@ -408,6 +424,15 @@ function Loot.dropAll(player: Player, position: Vector3)
 		end
 		tool:Destroy()
 	end
+	-- Armour you were wearing drops with what's left of it.
+	for _, slot in { "Helmet", "Chest" } do
+		local level = (player:GetAttribute(slot .. "Level") :: number?) or 0
+		local hp = (player:GetAttribute(slot .. "HP") :: number?) or 0
+		if level > 0 and hp > 0 then
+			Loot.dropItem(Items.armorId(slot, level), scatter(), { Durability = hp })
+		end
+		Combat.setArmor(player, slot, 0)
+	end
 	for _, ammoType in Items.AmmoTypes do
 		local key = `Ammo_{ammoType}`
 		local amount = (player:GetAttribute(key) :: number?) or 0
@@ -465,6 +490,22 @@ function pickUp(player: Player, part: BasePart)
 			part:SetAttribute("Amount", amount - added)
 			refreshLabel(part)
 		end
+		return
+	end
+
+	-- Armour is worn straight away (no slot). Whatever you wore in that slot is dropped.
+	if def.Kind == "Armor" then
+		local slot = def.Slot
+		local full = Items.ArmorStats[slot][def.Level].Durability
+		local newHp = (part:GetAttribute("Durability") :: number?) or full
+		local oldLevel = (player:GetAttribute(slot .. "Level") :: number?) or 0
+		local oldHp = (player:GetAttribute(slot .. "HP") :: number?) or 0
+		part:Destroy()
+		if oldLevel > 0 and oldHp > 0 then
+			Loot.dropItem(Items.armorId(slot, oldLevel), root.Position + root.CFrame.LookVector * 2, { Durability = oldHp })
+		end
+		Combat.setArmor(player, slot, def.Level, newHp)
+		toast(player, `Equipped {def.DisplayName}`)
 		return
 	end
 

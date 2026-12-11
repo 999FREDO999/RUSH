@@ -158,12 +158,45 @@ local function ammoDesign(color: Color3): Design
 	}
 end
 
+-- Armour on the floor: an olive helmet or a plate carrier, with a band in the level colour.
+local OLIVE = Color3.fromRGB(86, 92, 70)
+local function armorDesign(slot: string, color: Color3): Design
+	if slot == "Helmet" then
+		return {
+			Handle = Vector3.new(1.3, 0.6, 1.45),
+			HandleColor = OLIVE,
+			HandleMaterial = M.Fabric,
+			Pieces = {
+				{ Offset = CFrame.new(0, 0.25, 0), Size = Vector3.new(1.35, 1.0, 1.5), Color = OLIVE, Material = M.Fabric, Shape = Enum.PartType.Ball },
+				block(CFrame.new(0, -0.2, 0), Vector3.new(1.5, 0.08, 1.65), OLIVE:Lerp(Color3.new(0, 0, 0), 0.25), M.Fabric), -- rim
+				block(CFrame.new(0, 0.05, -0.74), Vector3.new(0.9, 0.18, 0.05), color, M.SmoothPlastic), -- level band
+				block(CFrame.new(0, 0.55, -0.55), Vector3.new(0.3, 0.2, 0.2), Color3.fromRGB(40, 40, 42), M.Metal), -- mount
+			},
+		}
+	end
+	return {
+		Handle = Vector3.new(1.8, 2.0, 0.5),
+		HandleColor = OLIVE,
+		HandleMaterial = M.Fabric,
+		Pieces = {
+			block(CFrame.new(0, 0, -0.28), Vector3.new(1.5, 1.7, 0.12), OLIVE:Lerp(Color3.new(0, 0, 0), 0.2), M.Fabric), -- front plate
+			block(CFrame.new(0, -0.35, -0.38), Vector3.new(1.4, 0.5, 0.15), OLIVE:Lerp(Color3.new(0, 0, 0), 0.35), M.Fabric), -- pouches
+			block(CFrame.new(-0.55, 1.05, 0), Vector3.new(0.3, 0.12, 0.5), OLIVE, M.Fabric), -- shoulder straps
+			block(CFrame.new(0.55, 1.05, 0), Vector3.new(0.3, 0.12, 0.5), OLIVE, M.Fabric),
+			block(CFrame.new(0, 0.5, -0.36), Vector3.new(1.0, 0.16, 0.05), color, M.SmoothPlastic), -- level band
+		},
+	}
+end
+
 local function designFor(itemId: string): Design?
 	local design = DESIGNS[itemId]
 	if design then
 		return design
 	end
 	local def = Items.Defs[itemId]
+	if def and def.Kind == "Armor" then
+		return armorDesign(def.Slot, def.Color or Color3.new(0.7, 0.7, 0.7))
+	end
 	if def and def.Kind == "Ammo" then
 		return ammoDesign(def.Color or Color3.new(0.7, 0.7, 0.7))
 	end

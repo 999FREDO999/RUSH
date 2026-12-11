@@ -599,9 +599,12 @@ local function spawnBot(index: number, myRun: number)
 	local tool = Loot.makeTool(gunId, { Rarity = Items.rollRarity(rng, 0), Mag = def.MagSize })
 	tool.Parent = model
 
-	-- Half of them start with a bit of shield.
-	local shield = if rng:NextNumber() < 0.5 then 50 else 0
-	model:SetAttribute("Shield", shield)
+	-- Some of them start with a bit of armour (level 1 or 2).
+	for _, slot in { "Helmet", "Chest" } do
+		local level = if rng:NextNumber() < 0.45 then rng:NextInteger(1, 2) else 0
+		model:SetAttribute(slot .. "Level", level)
+		model:SetAttribute(slot .. "HP", if level > 0 then Items.ArmorStats[slot][level].Durability else 0)
+	end
 
 	local stats = Instance.new("IntValue")
 	stats.Name = name

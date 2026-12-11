@@ -151,6 +151,7 @@ local function fireGun(player: Player, character: Model, head: BasePart, tool: T
 
 	local hitPoints: { Vector3 } = {}
 	local damageByHumanoid: { [Humanoid]: number } = {}
+	local headDamage: { [Humanoid]: number } = {} -- the part of it that hit heads (helmet)
 	local headshot = false
 	-- Other players who are leaning: their real (leaned) head and chest, which the
 	-- server's upright copy of their body doesn't cover.
@@ -194,6 +195,7 @@ local function fireGun(player: Player, character: Model, head: BasePart, tool: T
 			if leanHead then
 				amount *= def.HeadMultiplier
 				headshot = true
+				headDamage[leanHit] = (headDamage[leanHit] or 0) + amount
 			end
 			damageByHumanoid[leanHit] = (damageByHumanoid[leanHit] or 0) + amount
 			continue
@@ -206,6 +208,7 @@ local function fireGun(player: Player, character: Model, head: BasePart, tool: T
 				if result.Instance.Name == "Head" then
 					amount *= def.HeadMultiplier
 					headshot = true
+					headDamage[humanoid] = (headDamage[humanoid] or 0) + amount
 				end
 				damageByHumanoid[humanoid] = (damageByHumanoid[humanoid] or 0) + amount
 			end
@@ -216,14 +219,23 @@ local function fireGun(player: Player, character: Model, head: BasePart, tool: T
 	tracerRemote:FireAllClients(if handle then handle.Position else origin, hitPoints, tool:GetAttribute("ItemId"))
 	KillCam.recordShot(player, if handle then handle.Position else origin, hitPoints)
 
-	local total, eliminated = 0, false
+	-- Head pellets go against the helmet, the rest against the chest plate.
+	local total, eliminated, armor, broke = 0, false, false, false
 	for humanoid, amount in damageByHumanoid do
-		local result = Combat.damage(humanoid, math.floor(amount + 0.5), player, def.DisplayName)
-		total += result.Dealt
-		eliminated = eliminated or result.Eliminated
+		local headPart = headDamage[humanoid] or 0
+		for _, part in { { Amount = headPart, Head = true }, { Amount = amount - headPart, Head = false } } do
+			local rounded = math.floor(part.Amount + 0.5)
+			if rounded > 0 and humanoid.Health > 0 then
+				local result = Combat.damage(humanoid, rounded, player, def.DisplayName, false, part.Head)
+				total += result.Dealt
+				eliminated = eliminated or result.Eliminated
+				armor = armor or result.Armor == true
+				broke = broke or result.ArmorBroke == true
+			end
+		end
 	end
 	if total > 0 then
-		hitRemote:FireClient(player, math.floor(total + 0.5), headshot, eliminated)
+		hitRemote:FireClient(player, math.floor(total + 0.5), headshot, eliminated, armor, broke)
 	end
 
 	if mag - 1 <= 0 then
@@ -307,7 +319,7 @@ local function swingMelee(player: Player, character: Model, head: BasePart, root
 				playSound(result.Instance, HIT_SOUND, 0.8, 0.7)
 			end
 			if hit.Dealt > 0 then
-				hitRemote:FireClient(player, hit.Dealt, false, hit.Eliminated)
+				hitRemote:FireClient(player, hit.Dealt, false, hit.Eliminated, hit.Armor == true, hit.ArmorBroke == true)
 			end
 			return
 		end

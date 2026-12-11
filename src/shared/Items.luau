@@ -128,6 +128,16 @@ Items.Defs = {
 		Color = Color3.fromRGB(240, 240, 240),
 	},
 
+	-- Armour (replaces shields, FREDO): found in matches, worn at once (no slot). The helmet
+	-- soaks part of head hits, the chest plate part of body hits, until it breaks.
+	-- Your Locker camo paints it (Cosmetics.wearHelmet / wearChestPlate).
+	Helmet1 = { Kind = "Armor", Slot = "Helmet", Level = 1, DisplayName = "Helmet Lv.1", Size = Vector3.new(1.4, 1, 1.5), Color = Color3.fromRGB(120, 130, 110) },
+	Helmet2 = { Kind = "Armor", Slot = "Helmet", Level = 2, DisplayName = "Helmet Lv.2", Size = Vector3.new(1.4, 1, 1.5), Color = Color3.fromRGB(90, 140, 210) },
+	Helmet3 = { Kind = "Armor", Slot = "Helmet", Level = 3, DisplayName = "Helmet Lv.3", Size = Vector3.new(1.4, 1, 1.5), Color = Color3.fromRGB(176, 90, 240) },
+	Chest1 = { Kind = "Armor", Slot = "Chest", Level = 1, DisplayName = "Chest Plate Lv.1", Size = Vector3.new(2, 2.2, 0.8), Color = Color3.fromRGB(120, 130, 110) },
+	Chest2 = { Kind = "Armor", Slot = "Chest", Level = 2, DisplayName = "Chest Plate Lv.2", Size = Vector3.new(2, 2.2, 0.8), Color = Color3.fromRGB(90, 140, 210) },
+	Chest3 = { Kind = "Armor", Slot = "Chest", Level = 3, DisplayName = "Chest Plate Lv.3", Size = Vector3.new(2, 2.2, 0.8), Color = Color3.fromRGB(176, 90, 240) },
+
 	ShieldCell = {
 		Kind = "Shield",
 		DisplayName = "Shield Cell",
@@ -208,7 +218,7 @@ Items.LootCategories = {
 	{ Kind = "Weapon", Weight = 38 },
 	{ Kind = "Ammo", Weight = 32 },
 	{ Kind = "Bandage", Weight = 16 },
-	{ Kind = "ShieldCell", Weight = 9 },
+	{ Kind = "Armor", Weight = 11 },
 	{ Kind = "Nothing", Weight = 6 },
 }
 
@@ -222,6 +232,23 @@ Items.WeaponWeights = {
 	{ Id = "Ranger", Weight = 30 },
 	{ Id = "Thumper", Weight = 30 },
 }
+
+-- Armour levels: how much it can take before breaking, and how much of each hit it soaks.
+Items.ArmorStats = {
+	Helmet = { { Durability = 40, Absorb = 0.30 }, { Durability = 60, Absorb = 0.40 }, { Durability = 80, Absorb = 0.55 } },
+	Chest = { { Durability = 50, Absorb = 0.30 }, { Durability = 75, Absorb = 0.40 }, { Durability = 100, Absorb = 0.55 } },
+}
+-- Chance of each level when armour is found, by loot spot tier (vault spots give better).
+Items.ArmorLevelWeights = {
+	low = { 70, 25, 5 },
+	medium = { 55, 35, 10 },
+	high = { 40, 40, 20 },
+	vault = { 15, 45, 40 },
+}
+
+function Items.armorId(slot: string, level: number): string
+	return `{slot}{math.clamp(level, 1, 3)}`
+end
 
 -- Damage multiplier at a distance, for guns with FalloffStart/FalloffEnd (the shotgun).
 function Items.falloff(def: any, distance: number): number
