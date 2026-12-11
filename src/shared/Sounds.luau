@@ -15,6 +15,9 @@ Sounds.Guns = {
 	Thumper = { Id = 9112911146, Volume = 0.95, Pitch = 1.0 }, -- 12 Gauge Shotgun 7
 } :: { [string]: { Id: number, Volume: number, Pitch: number } }
 
+-- Window glass smashing (Breakables.luau).
+Sounds.Glass = { Ids = { 9114591164, 9114591322, 9114591567, 9114593260 }, Volume = 0.7 } :: { Ids: { number }, Volume: number }
+
 Sounds.Reload = { Id = 9113104176, Volume = 0.6, Pitch = 1.0 } -- Ammo Magazine 1
 
 -- Footsteps by what you're walking on (one picked at random each step). Kept quiet (FREDO).

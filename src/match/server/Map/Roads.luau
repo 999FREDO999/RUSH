@@ -15,6 +15,8 @@ local WHITE_LINE = Color3.fromRGB(225, 225, 220)
 local YELLOW_LINE = Color3.fromRGB(215, 185, 90)
 
 local insidePlace = IslandTerrain.insidePlace
+local SHOULDER = Color3.fromRGB(96, 90, 80)
+local PATCH = Color3.fromRGB(50, 50, 54)
 
 function Roads.build(parent: Instance)
 	local folder = Kit.model("Roads", parent)
@@ -36,8 +38,25 @@ function Roads.build(parent: Instance)
 			local b = Vector3.new(x1, IslandTerrain.roadHeight(seg, t1) + 0.2 + lift, z1)
 			local len = (b - a).Magnitude
 			local cf = CFrame.lookAt((a + b) / 2, b)
-			-- Asphalt (a little longer than the step so the joins on slopes are hidden).
+			-- A round asphalt pad at the start of each road piece run, so bends and joins
+			-- between straight sections have no gaps or jagged corners.
+			if k == 0 then
+				Kit.cylinder(m, CFrame.new(a - Vector3.new(0, 0.02, 0)), 0.76, WIDTH, ASPHALT, M.Asphalt).CastShadow = false
+			end
+			-- Asphalt (a little longer than the step so the joins on slopes are hidden), on a
+			-- gravel shoulder that blends the road edge into the grass.
 			Kit.box(m, cf, Vector3.new(WIDTH, 0.8, len + 0.8), ASPHALT, M.Asphalt)
+			Kit.ghost(Kit.box(m, cf * CFrame.new(0, -0.25, 0), Vector3.new(WIDTH + 3.2, 0.6, len + 0.8), SHOULDER, M.Pebble)).CastShadow = false
+			-- Repair patches and worn tyre tracks now and then.
+			local wear = (k * 7 + seg.Road * 3) % 11
+			if wear == 0 then
+				Kit.ghost(Kit.box(m, cf * CFrame.new((wear - 5) * 0.3, 0.41, 0), Vector3.new(3.2, 0.03, math.min(len * 0.5, 5)), PATCH, M.Asphalt)).CastShadow = false
+			end
+			if wear < 4 then
+				for _, s in { -1, 1 } do
+					Kit.ghost(Kit.box(m, cf * CFrame.new(s * WIDTH / 4, 0.405, 0), Vector3.new(1.4, 0.02, len + 0.6), Color3.fromRGB(56, 56, 60), M.Asphalt)).CastShadow = false
+				end
+			end
 			-- Edge lines and the dashed centre line.
 			for _, s in { -1, 1 } do
 				Kit.ghost(Kit.box(m, cf * CFrame.new(s * (WIDTH / 2 - 1), 0.41, 0), Vector3.new(0.4, 0.04, len + 0.8), WHITE_LINE))

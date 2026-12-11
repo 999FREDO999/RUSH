@@ -107,3 +107,11 @@ tables, beds and shelves rather than on the floor.
 - Opened gun lockers show as grey marks on both maps. Homes are 12% bigger (Kit.HomeScale), cars tilt to sit on slopes, floor-loot labels are sized in studs, kill feed is red, the top-right HUD shrinks on small screens (client/HudScale.luau).
 - Round 2 fixes: Harbor flanks filled (container block, site offices, lorry, forklifts, pallets, lamps; own Random so nothing else moves), crouch works on the warm-up island and airship deck, mouse wheel zooms (Settings "Mouse wheel": Zoom/Items; with a gun it changes camera distance), storm starts at the drop so the next circle always shows, bots on the leaderboard (ReplicatedStorage.BotStats), a bot wins if it outlasts every player, results screen shows placement "of N" with stat tiles, no eliminations count on the warm-up island. Performance: floor loot has no PointLights now, small/decor parts don't cast shadows, bots turn with an AlignOrientation.
 - Sprint (client/Sprint.client.luau): Left Shift / L3 / SPRINT button, 1.5x walk speed, stamina bar above the shield; Roblox Shift Lock is off (DevEnableMouseLock). Loot can't be picked up through floors, roofs or walls (Loot.canReach on the server, client/LootSight.client.luau hides the prompt).
+
+## Polish pass (houses, cars, roads, terrain, trees, glass)
+- Homes are 30% bigger where they fit (15% if 30% would overlap something), with plinths, trims, shutters, porch posts, lamps, gutters, chimneys, window boxes and the odd satellite dish.
+- Cars: wipers, seals, indicators, exhausts, fuel flaps, aerials, roof bars and rust patches.
+- Roads: gravel shoulders, round pads at the joins (no gaps on bends), repair patches and worn tyre tracks. Ragged dirt and gravel verges in the terrain.
+- Terrain: shingle along parts of the shore, chalk and slate mixed on steep scarps, limestone outcrops on steep slopes, small wildflower patches in the meadows.
+- Trees: oaks have a dark inner core and rounder outer clumps, pines have dense dark filler in each tier and a flared base, birches have side branches.
+- Glass plays a shatter sound when smashed or shot.

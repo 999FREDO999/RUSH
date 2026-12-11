@@ -479,6 +479,52 @@ function Wilds.build(parent: Instance)
 	end, function(p)
 		Kit.fallenLog(undergrowth, CFrame.new(p - Vector3.new(0, 0.8, 0)) * Kit.anyYaw(), rng:NextNumber(10, 18))
 	end)
+
+	-- Terrain detail: rocky outcrops poking out of the steep scarps, and small patches of
+	-- wildflowers in the open meadows. Uses its own Random so nothing above moves.
+	local extra = Random.new(9127)
+	local rockColor = Color3.fromRGB(150, 146, 136)
+	local flowerColors = { Color3.fromRGB(228, 224, 210), Color3.fromRGB(214, 196, 110), Color3.fromRGB(168, 150, 190), Color3.fromRGB(196, 120, 110) }
+	local outcrops, patches, tries = 0, 0, 0
+	while (outcrops < 70 or patches < 110) and tries < 9000 do
+		tries += 1
+		if tries % 400 == 0 then
+			task.wait()
+		end
+		local a = extra:NextNumber(0, math.pi * 2)
+		local d = math.sqrt(extra:NextNumber()) * MapLayout.Radius
+		local x, z = MapLayout.Center.X + math.cos(a) * d, MapLayout.Center.Z + math.sin(a) * d
+		local ok = isOpen(x, z, 10, 4, true)
+		if not ok then
+			continue
+		end
+		local slope = Elevation.slope(x, z)
+		if slope > 24 and outcrops < 70 then
+			outcrops += 1
+			local m = Kit.model("Outcrop", rocks)
+			-- A few flat, tilted chalk slabs stepping down the slope.
+			for i = 1, extra:NextInteger(3, 5) do
+				local s = extra:NextNumber(4, 9)
+				local p = Vector3.new(x + extra:NextNumber(-6, 6), 0, z + extra:NextNumber(-6, 6))
+				p = Vector3.new(p.X, groundAt(p.X, p.Z) - s * 0.25, p.Z)
+				local shade = extra:NextNumber(-0.06, 0.04)
+				local c = Color3.new(rockColor.R + shade, rockColor.G + shade, rockColor.B + shade)
+				local cf = CFrame.new(p) * CFrame.Angles(extra:NextNumber(-0.4, 0.4), extra:NextNumber(0, math.pi * 2), extra:NextNumber(-0.4, 0.4))
+				Kit.box(m, cf, Vector3.new(s * extra:NextNumber(1, 1.6), s * extra:NextNumber(0.5, 0.8), s), c, Enum.Material.Limestone)
+			end
+		elseif slope < 10 and patches < 110 and forestDensity(x, z) < 0.05 and Kit.canPlant(x, z) then
+			patches += 1
+			local m = Kit.model("Flowers", undergrowth)
+			local color = flowerColors[extra:NextInteger(1, #flowerColors)]
+			for _ = 1, extra:NextInteger(5, 8) do
+				local fx, fz = x + extra:NextNumber(-3.5, 3.5), z + extra:NextNumber(-3.5, 3.5)
+				local fy = groundAt(fx, fz)
+				local stem = extra:NextNumber(0.8, 1.5)
+				Kit.ghost(Kit.box(m, CFrame.new(fx, fy + stem / 2, fz), Vector3.new(0.12, stem, 0.12), Color3.fromRGB(70, 96, 50), Enum.Material.Grass)).CastShadow = false
+				Kit.ghost(Kit.box(m, CFrame.new(fx, fy + stem, fz) * CFrame.Angles(0, extra:NextNumber(0, 3), 0), Vector3.new(0.5, 0.15, 0.5), color, Enum.Material.SmoothPlastic)).CastShadow = false
+			end
+		end
+	end
 end
 
 return Wilds

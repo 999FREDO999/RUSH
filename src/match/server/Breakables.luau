@@ -5,6 +5,9 @@
 -- and the bullet carries on through.
 
 local Debris = game:GetService("Debris")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Sounds = require(ReplicatedStorage.Shared.Sounds)
 
 local Breakables = {}
 
@@ -56,7 +59,20 @@ function Breakables.shatter(pane: BasePart, hitPoint: Vector3, direction: Vector
 	sparkle.Rate = 0
 	sparkle.Parent = burst
 	sparkle:Emit(14)
-	Debris:AddItem(burst, 1)
+	-- Shatter sound, heard by everyone nearby.
+	local ids = Sounds.Glass.Ids
+	if #ids > 0 then
+		local sound = Instance.new("Sound")
+		sound.SoundId = Sounds.asset(ids[rng:NextInteger(1, #ids)])
+		sound.Volume = Sounds.Glass.Volume
+		sound.PlaybackSpeed = rng:NextNumber(0.92, 1.08)
+		sound.RollOffMode = Enum.RollOffMode.InverseTapered
+		sound.RollOffMinDistance = 10
+		sound.RollOffMaxDistance = 160
+		sound.Parent = burst
+		sound:Play()
+	end
+	Debris:AddItem(burst, 3)
 	pane:Destroy()
 end
 

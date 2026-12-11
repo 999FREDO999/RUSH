@@ -696,19 +696,24 @@ local function zoneBlocked(zone: Rect): boolean
 end
 
 -- How much bigger homes are than the sizes in the map code.
-Kit.HomeScale = 1.12
+Kit.HomeScale = 1.3
 
 function Kit.building(parent: Instance, cframe: CFrame, opts: BuildingOptions): Model
 	local m = Kit.model("Building", parent)
 	local w, h, d = opts.Size.X, opts.Size.Y, opts.Size.Z
 	-- Homes are built a bit bigger than asked (FREDO: roomier insides), keeping the front
 	-- wall on the same line. Skipped if the bigger home would bump into a building already there.
-	if opts.Interior == nil and opts.Furniture ~= false and not (w > 36 or d > 36) then
-		local nw, nd = w * Kit.HomeScale, d * Kit.HomeScale
-		local shifted = cframe * CFrame.new(0, 0, (nd - d) / 2)
-		local bigger: Rect = { CFrame = shifted, Size = Vector2.new(nw - 0.5, nd - 0.5) }
-		if not zoneBlocked(bigger) then
-			w, d, cframe = nw, nd, shifted
+	local isHomeSize = opts.Interior == nil and opts.Furniture ~= false and not (w > 36 or d > 36)
+	if isHomeSize then
+		-- Try the full size first, then a smaller step, if neighbours are in the way.
+		for _, scale in { Kit.HomeScale, 1 + (Kit.HomeScale - 1) / 2 } do
+			local nw, nd = w * scale, d * scale
+			local shifted = cframe * CFrame.new(0, 0, (nd - d) / 2)
+			local bigger: Rect = { CFrame = shifted, Size = Vector2.new(nw - 0.5, nd - 0.5) }
+			if not zoneBlocked(bigger) then
+				w, d, cframe = nw, nd, shifted
+				break
+			end
 		end
 	end
 	do
@@ -862,6 +867,70 @@ function Kit.building(parent: Instance, cframe: CFrame, opts: BuildingOptions): 
 	-- Door step and a little awning over the door.
 	Kit.box(m, cframe * CFrame.new(0, 0.3, -d / 2 - 1.5), Vector3.new(doorWidth + 2, 0.6, 3), C.Concrete, M.Concrete)
 	Kit.box(m, cframe * CFrame.new(0, math.min(h - 1.5, 9) + 1.5, -d / 2 - 1.5), Vector3.new(doorWidth + 3, 0.5, 3), roofColor)
+
+	-- Extra detail on homes (FREDO: "slightly more detailed"). Its own random numbers, so
+	-- the rest of the island stays the same.
+	if interior == "Home" then
+		local deco = Random.new(math.floor(cframe.X * 7.3 + cframe.Z * 13.1))
+		local trim = C.Trim
+		local wallTop = 1 + floors * h
+		-- Darker plinth round the bottom, and corner trims.
+		for _, s in { -1, 1 } do
+			Kit.ghost(Kit.box(m, cframe * CFrame.new(0, 1.6, s * (d / 2 + 0.05)), Vector3.new(w + 0.2, 1.2, WALL + 0.1), wallColor:Lerp(Color3.new(0, 0, 0), 0.35), M.Concrete))
+			Kit.ghost(Kit.box(m, cframe * CFrame.new(s * (w / 2 + 0.05), 1.6, 0), Vector3.new(WALL + 0.1, 1.2, d + 0.2), wallColor:Lerp(Color3.new(0, 0, 0), 0.35), M.Concrete))
+			for _, t in { -1, 1 } do
+				Kit.ghost(Kit.box(m, cframe * CFrame.new(s * (w / 2 - 0.2), (1 + wallTop) / 2, t * (d / 2 - 0.2)), Vector3.new(1.1, wallTop - 1, 1.1), trim))
+			end
+		end
+		-- A band between floors.
+		for f = 1, floors - 1 do
+			for _, s in { -1, 1 } do
+				Kit.ghost(Kit.box(m, cframe * CFrame.new(0, 1 + f * h, s * (d / 2 + 0.1)), Vector3.new(w + 0.3, 0.5, WALL + 0.2), trim))
+			end
+		end
+		-- Shutters beside the front windows (most homes).
+		if deco:NextNumber() < 0.7 then
+			local shutterColor = Kit.pick({ Color3.fromRGB(60, 76, 62), Color3.fromRGB(58, 70, 92), Color3.fromRGB(110, 52, 46), Color3.fromRGB(70, 66, 62) })
+			for f = 0, floors - 1 do
+				for _, o in windowRow(w, 4, math.min(h - 2, 8.5), f == 0) do
+					for _, sx in { -1, 1 } do
+						Kit.ghost(Kit.box(m, cframe * CFrame.new(o.X + sx * (o.Width / 2 + 0.75), 1 + f * h + (o.Bottom + o.Top) / 2, -d / 2 - 0.12), Vector3.new(1.3, o.Top - o.Bottom, 0.2), shutterColor, M.WoodPlanks))
+					end
+				end
+			end
+		end
+		-- Porch posts holding up the door awning, a wall lamp and a house number.
+		local doorTop = math.min(h - 1.5, 9)
+		for _, sx in { -1, 1 } do
+			Kit.box(m, cframe * CFrame.new(sx * (doorWidth / 2 + 1.2), (doorTop + 1.5) / 2, -d / 2 - 2.7), Vector3.new(0.5, doorTop + 1.5, 0.5), trim)
+		end
+		Kit.ghost(Kit.box(m, cframe * CFrame.new(doorWidth / 2 + 0.8, doorTop - 1, -d / 2 - 0.25), Vector3.new(0.5, 0.8, 0.4), Color3.fromRGB(240, 220, 170), M.Neon))
+		Kit.ghost(Kit.box(m, cframe * CFrame.new(-doorWidth / 2 - 1, doorTop - 1.2, -d / 2 - 0.12), Vector3.new(0.9, 0.6, 0.1), Color3.fromRGB(40, 40, 42), M.Metal))
+		-- Gutters along the eaves and a downpipe at a front corner.
+		if roof == "Gable" then
+			for _, s in { -1, 1 } do
+				Kit.ghost(Kit.box(m, cframe * CFrame.new(0, wallTop + 0.1, s * (d / 2 + 1.5)), Vector3.new(w + 2, 0.4, 0.4), Color3.fromRGB(60, 60, 64), M.Metal))
+			end
+			Kit.ghost(Kit.box(m, cframe * CFrame.new(w / 2 + 0.3, wallTop / 2, -d / 2 - 1.2), Vector3.new(0.3, wallTop, 0.3), Color3.fromRGB(60, 60, 64), M.Metal))
+			-- Brick chimney through the roof.
+			local rise = math.min(d * 0.4, 10)
+			local cx = (w / 2 - 3) * (if deco:NextNumber() < 0.5 then 1 else -1)
+			Kit.box(m, cframe * CFrame.new(cx, wallTop + rise * 0.6, d * 0.12), Vector3.new(2.4, rise * 1.1 + 2, 2.4), Color3.fromRGB(120, 72, 58), M.Brick)
+			Kit.ghost(Kit.box(m, cframe * CFrame.new(cx, wallTop + rise * 1.15 + 1.2, d * 0.12), Vector3.new(2.8, 0.4, 2.8), C.Concrete, M.Concrete))
+		end
+		-- Window boxes with flowers under some ground-floor front windows.
+		if deco:NextNumber() < 0.5 then
+			for _, o in windowRow(w, 4, math.min(h - 2, 8.5), true) do
+				Kit.ghost(Kit.box(m, cframe * CFrame.new(o.X, 1 + o.Bottom - 0.6, -d / 2 - 0.45), Vector3.new(o.Width + 0.4, 0.7, 0.7), Color3.fromRGB(110, 80, 58), M.WoodPlanks))
+				Kit.ghost(Kit.box(m, cframe * CFrame.new(o.X, 1 + o.Bottom - 0.1, -d / 2 - 0.45), Vector3.new(o.Width, 0.5, 0.5), Kit.pick({ Color3.fromRGB(170, 70, 80), Color3.fromRGB(200, 170, 70), Color3.fromRGB(150, 110, 170) }), M.LeafyGrass))
+			end
+		end
+		-- Now and then a satellite dish.
+		if deco:NextNumber() < 0.3 then
+			local dish = cframe * CFrame.new(-w / 2 - 0.4, wallTop - 2, -d / 4) * CFrame.Angles(0, math.rad(-90), 0)
+			Kit.ghost(Kit.cylinder(m, dish * CFrame.Angles(math.rad(90), 0, 0), 0.2, 2.2, Color3.fromRGB(210, 210, 206), M.SmoothPlastic))
+		end
+	end
 	return m
 end
 
@@ -893,6 +962,21 @@ local function leafClump(parent: Instance, position: Vector3, size: number, colo
 	local c = color:Lerp(Color3.new(0.1, 0.14, 0.08), shade)
 	local cf = CFrame.new(position) * CFrame.Angles(rng:NextNumber(0, math.pi), rng:NextNumber(0, math.pi), rng:NextNumber(0, math.pi))
 	Kit.ghost(Kit.box(parent, cf, Vector3.new(size, size * rng:NextNumber(0.7, 0.95), size * rng:NextNumber(0.8, 1)), c, M.LeafyGrass)).CastShadow = true
+end
+
+-- Extra detail uses its own Random (from the tree's position), so the shared map rng and
+-- everything built after the trees stays exactly where it was.
+local function treeRng(position: Vector3): Random
+	return Random.new(math.floor(position.X * 7.3 + position.Z * 13.1))
+end
+
+-- A softer, rounder clump for the outer crown: a small leafy ball with low detail.
+local function softClump(parent: Instance, r: Random, position: Vector3, size: number, color: Color3)
+	local cf = CFrame.new(position) * CFrame.Angles(r:NextNumber(0, math.pi), r:NextNumber(0, math.pi), 0)
+	local p = Kit.box(parent, cf, Vector3.new(size, size * 0.8, size), color, M.LeafyGrass)
+	Kit.ghost(p)
+	p.Shape = Enum.PartType.Ball
+	p.CastShadow = size > 5
 end
 
 local function barkColor(): Color3
@@ -937,6 +1021,20 @@ function Kit.oak(parent: Instance, position: Vector3, scale: number)
 	end
 	leafClump(m, top + Vector3.new(0, 3 * scale, 0), 10 * scale, color, 0)
 	leafClump(m, top + Vector3.new(rng:NextNumber(-2, 2), 6.5 * scale, rng:NextNumber(-2, 2)), 7 * scale, color, -0.1)
+	-- Fill out the crown: a dark inner core so you can't see sky through the middle, and
+	-- softer lighter clumps round the edge so the outline is rounder and less boxy.
+	local r = treeRng(position)
+	local mid = position + Vector3.new(0, trunkH * 0.95, 0)
+	softClump(m, r, mid, 11 * scale, color:Lerp(Color3.new(0.08, 0.1, 0.06), 0.35))
+	for i = 1, 4 do
+		local a = i / 4 * math.pi * 2 + r:NextNumber(-0.5, 0.5)
+		local reach = r:NextNumber(6, 8) * scale
+		local lift = r:NextNumber(1, 5) * scale
+		softClump(m, r, mid + Vector3.new(math.cos(a) * reach, lift, math.sin(a) * reach), r:NextNumber(4, 6) * scale, color:Lerp(Color3.fromRGB(150, 160, 90), 0.12))
+	end
+	-- A knot and a fork stub on the trunk.
+	local knot = CFrame.new(position) * CFrame.Angles(0, r:NextNumber(0, math.pi * 2), 0) * CFrame.new(0, trunkH * r:NextNumber(0.25, 0.45), -1.15 * scale)
+	Kit.ghost(Kit.box(m, knot, Vector3.new(0.7, 0.9, 0.5) * scale, bark:Lerp(Color3.new(0, 0, 0), 0.3), M.Wood)).CastShadow = false
 end
 
 -- A conifer: a straight trunk and tiers of drooping branches that get smaller toward the tip.
@@ -964,6 +1062,17 @@ function Kit.pine(parent: Instance, position: Vector3, scale: number)
 		end
 	end
 	Kit.ghost(Kit.wedge(m, CFrame.new(position + Vector3.new(0, (5 + tiers * 3.9 + 1) * scale, 0)) * Kit.anyYaw() * CFrame.new(0, 0, -0.6 * scale), Vector3.new(1.6 * scale, 4 * scale, 1.2 * scale), green, M.LeafyGrass))
+	-- Dark filler inside each tier so the gaps between arms read as dense needles, and a
+	-- flared base so the trunk sits in the ground.
+	local r = treeRng(position)
+	for i = 0, tiers - 2 do
+		local f = i / (tiers - 1)
+		local reach = (7.5 - f * 5.2) * scale
+		local y = position.Y + (5 + i * 3.9 + 1.6) * scale
+		local core = CFrame.new(position.X, y, position.Z) * CFrame.Angles(0, r:NextNumber(0, math.pi), 0)
+		Kit.ghost(Kit.box(m, core, Vector3.new(reach * 1.1, 2.4 * scale, reach * 1.1), green:Lerp(Color3.new(0.04, 0.07, 0.05), 0.4), M.LeafyGrass)).CastShadow = false
+	end
+	Kit.cylinder(m, CFrame.new(position + Vector3.new(0, 0.6 * scale, 0)), 1.4 * scale, 2.8 * scale, bark:Lerp(Color3.new(0, 0, 0), 0.15), M.Wood).CastShadow = false
 end
 
 -- A thin white birch with a light, airy crown.
@@ -984,6 +1093,16 @@ function Kit.birch(parent: Instance, position: Vector3, scale: number)
 		local r = rng:NextNumber(1.5, 3.5) * scale
 		local p = (base * CFrame.new(math.cos(a) * r, h, math.sin(a) * r)).Position
 		leafClump(m, p, rng:NextNumber(4.5, 6.5) * scale, leaf, if h < trunkH * 0.75 then 0.25 else 0)
+	end
+	-- Thin side branches and a couple of soft clumps to fill the airy crown.
+	local r = treeRng(position)
+	for i = 1, 3 do
+		local a = r:NextNumber(0, math.pi * 2)
+		local h = trunkH * r:NextNumber(0.5, 0.8)
+		local len = r:NextNumber(3, 5) * scale
+		local branch = base * CFrame.new(0, h, 0) * CFrame.Angles(0, a, 0) * CFrame.Angles(0, 0, -math.rad(50))
+		Kit.ghost(Kit.box(m, branch * CFrame.new(0, len / 2, 0), Vector3.new(0.35, len, 0.35) * Vector3.new(scale, 1, scale), Color3.fromRGB(205, 200, 188), M.SmoothPlastic)).CastShadow = false
+		softClump(m, r, (branch * CFrame.new(0, len, 0)).Position, r:NextNumber(3.5, 5) * scale, leaf:Lerp(Color3.new(0.1, 0.12, 0.06), 0.15))
 	end
 end
 
@@ -1335,6 +1454,45 @@ function Kit.car(parent: Instance, cframe: CFrame, color: Color3?, rusty: boolea
 		Kit.log(m, wheel, 1.1, WHEEL_R * 2, dark, M.Rubber)
 		Kit.ghost(Kit.log(m, wheel * CFrame.new(s * 0.08, 0, 0), 1.05, WHEEL_R * 1.2, if rusty then Color3.fromRGB(110, 80, 60) else chrome, M.Metal))
 		Kit.ghost(Kit.log(m, wheel * CFrame.new(s * 0.14, 0, 0), 1.0, 0.5, Color3.fromRGB(80, 80, 84), M.Metal))
+	end
+	-- Finer detail (FREDO: "more polished"): own random numbers so the island stays the same.
+	local deco = Random.new(math.floor(cframe.X * 5.7 + cframe.Z * 11.3))
+	local rubber = Color3.fromRGB(22, 22, 24)
+	-- Wipers on the windscreen.
+	for _, x in { -1.4, 1.2 } do
+		Kit.ghost(Kit.box(m, cframe * CFrame.new(x, 3.95, -3.05) * CFrame.Angles(math.rad(26), 0, math.rad(12)), Vector3.new(2.4, 0.1, 0.12), rubber))
+	end
+	-- Rubber seal round the side windows and a black strip along the roof edge.
+	for _, x in { -3.1, 3.1 } do
+		Kit.ghost(Kit.box(m, cframe * CFrame.new(x, 5.32, 0.7), Vector3.new(0.12, 0.14, 5.4), rubber))
+		Kit.ghost(Kit.box(m, cframe * CFrame.new(x, 3.88, 0.7), Vector3.new(0.12, 0.12, 5.4), rubber))
+		-- Side indicator by the front wheel.
+		Kit.ghost(Kit.box(m, cframe * CFrame.new(x * 1.13, 3.0, -5.6), Vector3.new(0.08, 0.2, 0.5), Color3.fromRGB(220, 140, 40), M.Glass))
+	end
+	-- Exhaust pipe under the back bumper.
+	Kit.ghost(Kit.log(m, cframe * CFrame.new(2.2, 1.05, 7.9) * CFrame.Angles(0, math.rad(90), 0), 0.9, 0.35, Color3.fromRGB(70, 70, 72), M.Metal))
+	-- Rounded bumper corners.
+	for _, z in { -7.75, 7.75 } do
+		for _, x in { -3.6, 3.6 } do
+			Kit.ghost(Kit.cylinder(m, cframe * CFrame.new(x, 1.6, z), 0.7, 0.5, if rusty then trim else chrome, M.Metal))
+		end
+	end
+	-- Fuel flap on one side.
+	Kit.ghost(Kit.box(m, cframe * CFrame.new(-3.53, 3.05, 4.6), Vector3.new(0.06, 0.55, 0.55), paint:Lerp(Color3.new(0, 0, 0), 0.2), bodyMat))
+	-- Some have an aerial, some roof bars.
+	if deco:NextNumber() < 0.5 then
+		Kit.ghost(Kit.box(m, cframe * CFrame.new(1.8, 6.4, 3.0) * CFrame.Angles(math.rad(-12), 0, 0), Vector3.new(0.08, 1.8, 0.08), rubber))
+	end
+	if deco:NextNumber() < 0.25 then
+		for _, x in { -2.4, 2.4 } do
+			Kit.ghost(Kit.box(m, cframe * CFrame.new(x, 5.8, 0.7), Vector3.new(0.25, 0.25, 4.8), Color3.fromRGB(40, 40, 44), M.Metal))
+		end
+	end
+	-- Rust patches on rusty cars; a flat tyre now and then.
+	if rusty then
+		for _ = 1, 3 do
+			Kit.ghost(Kit.box(m, cframe * CFrame.new(deco:NextNumber(-3, 3), 3.42, deco:NextNumber(-6, 6)), Vector3.new(deco:NextNumber(1, 2.2), 0.06, deco:NextNumber(1, 2.2)), Color3.fromRGB(120, 70, 45), M.CorrodedMetal))
+		end
 	end
 	table.insert(Kit.toSettle, { Model = m, Ground = cframe, Feet = Kit.CarWheels })
 	return m

@@ -323,6 +323,10 @@ end
 
 local function surfaceMaterial(x: number, z: number, h: number, owner: string?, t: number): Enum.Material
 	if h < SEA + 3 and t > 0.8 then
+		-- Shingle and wet rock along parts of the waterline.
+		if h < SEA + 1.2 and math.noise(x / 40, z / 40 + NZ) > 0.15 then
+			return M.Slate
+		end
 		return M.Sand
 	end
 	if owner == "Lake" and h < LAKE_LEVEL + 2.5 then
@@ -334,8 +338,9 @@ local function surfaceMaterial(x: number, z: number, h: number, owner: string?, 
 	local roadD = if IslandTerrain.insidePlace(x, z) then math.huge else IslandTerrain.roadDistance(x, z)
 	if roadD < ROAD_HALF_WIDTH - 1 then
 		return M.Asphalt -- hidden under the road parts
-	elseif roadD < ROAD_HALF_WIDTH + 4 then
-		return M.Ground -- a dirt verge along the road
+	elseif roadD < ROAD_HALF_WIDTH + 2.5 + (math.noise(x / 9, z / 9 + NX) + 0.5) * 3 then
+		-- A ragged dirt and gravel verge along the road (not a ruler-straight strip).
+		return if math.noise(x / 6 + NZ, z / 6) > 0.25 then M.Slate else M.Ground
 	end
 	if owner == "Quarry" then
 		return if math.noise(x / 30, z / 30 + NX) > 0 then M.Sandstone else M.Ground
@@ -362,7 +367,8 @@ local function surfaceMaterial(x: number, z: number, h: number, owner: string?, 
 	if not owner then
 		local slope = Elevation.slope(x, z)
 		if slope > 30 then
-			return if math.noise(x / 24, z / 24 + NX) > -0.2 then M.Limestone else M.Ground
+			local n = math.noise(x / 24, z / 24 + NX)
+			return if n > 0.35 then M.Slate elseif n > -0.2 then M.Limestone else M.Ground
 		elseif slope > 20 and math.noise(x / 30 + NZ, z / 30) > 0.1 then
 			return M.Ground
 		end
@@ -476,7 +482,8 @@ local function setLooks(terrain: Terrain)
 	terrain:SetMaterialColor(M.Ground, Color3.fromRGB(112, 90, 66))
 	terrain:SetMaterialColor(M.Sand, Color3.fromRGB(198, 182, 142))
 	terrain:SetMaterialColor(M.Rock, Color3.fromRGB(112, 110, 108))
-	terrain:SetMaterialColor(M.Slate, Color3.fromRGB(96, 102, 96))
+	terrain:SetMaterialColor(M.Slate, Color3.fromRGB(104, 104, 98))
+	terrain:SetMaterialColor(M.Limestone, Color3.fromRGB(196, 190, 172))
 	terrain:SetMaterialColor(M.Asphalt, Color3.fromRGB(70, 70, 74))
 	terrain:SetMaterialColor(M.Pavement, Color3.fromRGB(145, 140, 134))
 	terrain:SetMaterialColor(M.Concrete, Color3.fromRGB(140, 140, 138))
