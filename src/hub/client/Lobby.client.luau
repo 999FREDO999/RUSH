@@ -389,7 +389,13 @@ local targetYaw = 0
 -- at gun camos. previewCamo is a camo you tapped in the Store to try it before buying.
 local heldSlot = "Breaker"
 local previewCamo: { Category: string, Id: string }? = nil
+-- Set further down: lights up the section an item belongs to (so tapping a gun camo
+-- opens the bench even if the Guns heading hasn't scrolled up yet).
+local focusSection: ((string) -> ())? = nil
 local function showOff(category: string)
+	if focusSection and (category == "Breaker" or category == "GunSkin") then
+		focusSection(category)
+	end
 	if category == "Backpack" then
 		targetYaw = math.pi -- turn round to show the back
 	elseif category == "Breaker" then
@@ -397,7 +403,7 @@ local function showOff(category: string)
 		-- Breaker off in both hands).
 		heldSlot = category
 	elseif category == "GunSkin" then
-		targetYaw = -0.75 -- three-quarter view of the right hand
+		-- Gun camos are shown on the workbench, so your character doesn't turn.
 		heldSlot = category
 	elseif category == "Outfit" then
 		targetYaw = 0
@@ -463,7 +469,8 @@ local function lockerHighlight()
 		return
 	end
 	lockerForced = nil
-	local line = lockerScroll.AbsolutePosition.Y + 60
+	-- A section counts once its heading is in the top 40% of the list.
+	local line = lockerScroll.AbsolutePosition.Y + math.max(60, lockerScroll.AbsoluteWindowSize.Y * 0.4)
 	local current = LOCKER_JUMPS[1][2]
 	for _, jump in LOCKER_JUMPS do
 		local anchor = lockerAnchors[jump[2]]
@@ -1144,7 +1151,7 @@ highlightJump = function()
 	local scrolled = storeScroll.CanvasPosition.Y
 	-- Empty room at the end of the list lets every section scroll to the top, so each one
 	-- gets its turn. Right at the bottom, the last one counts.
-	local line = storeScroll.AbsolutePosition.Y + 60
+	local line = storeScroll.AbsolutePosition.Y + math.max(60, storeScroll.AbsoluteWindowSize.Y * 0.4)
 	local current = JUMPS[1][2]
 	for _, jump in JUMPS do
 		local anchor = sectionAnchors[jump[2]]
@@ -1158,6 +1165,17 @@ highlightJump = function()
 	setLit(current)
 end
 storeScroll:GetPropertyChangedSignal("CanvasPosition"):Connect(highlightJump)
+focusSection = function(category: string)
+	if currentPage == "LOCKER" then
+		lockerForced = category
+		lockerForcedAt = lockerScroll.CanvasPosition.Y
+		lockerSetLit(category)
+	elseif currentPage == "STORE" then
+		forcedJump = category
+		forcedAt = storeScroll.CanvasPosition.Y
+		setLit(category)
+	end
+end
 storeScroll:GetPropertyChangedSignal("AbsoluteCanvasSize"):Connect(highlightJump)
 
 local function priceText(item: any): (string, Color3)
