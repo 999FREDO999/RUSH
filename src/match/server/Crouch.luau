@@ -3,8 +3,8 @@
 -- You move slower, sit lower (smaller target, harder to spot behind cover) and your
 -- shots spread less. Jumping stands you back up.
 --
--- The server bends the legs by changing the character's joints, so everyone sees it and
--- the hit boxes really are lower.
+-- The server lowers the body (hip height), so the hit boxes really are lower; every
+-- player's screen bends the legs (client/Crouch.client.luau).
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -15,26 +15,6 @@ local Crouch = {}
 
 local CROUCH_SPEED = 9
 local DROP = 1.0 -- how far the body sinks, in studs
-
--- Joint name -> how it changes when crouched (multiplied onto its normal C0).
-local POSE: { [string]: CFrame } = {
-	Root = CFrame.new(0, -DROP, 0),
-	RightHip = CFrame.Angles(math.rad(70), 0, 0),
-	LeftHip = CFrame.Angles(math.rad(70), 0, 0),
-	RightKnee = CFrame.Angles(math.rad(-100), 0, 0),
-	LeftKnee = CFrame.Angles(math.rad(-100), 0, 0),
-	Waist = CFrame.Angles(math.rad(-12), 0, 0),
-}
-
-local function joints(character: Model): { Motor6D }
-	local list = {}
-	for _, d in character:GetDescendants() do
-		if d:IsA("Motor6D") and POSE[d.Name] then
-			table.insert(list, d)
-		end
-	end
-	return list
-end
 
 local function canCrouch(player: Player, humanoid: Humanoid): boolean
 	if player:GetAttribute("Alive") ~= true or player:GetAttribute("OnCarrier") then
@@ -61,15 +41,16 @@ function Crouch.set(player: Player, on: boolean)
 		return
 	end
 	character:SetAttribute("Crouching", on)
+	-- The body really sits lower (so hit boxes drop too): a shorter hip height. The bent legs
+	-- are drawn on every screen by client/Crouch.client.luau. (Changing joint C0s, the old
+	-- way, does nothing on avatars that use Roblox's newer joints.)
 	if humanoid.RigType == Enum.HumanoidRigType.R15 then
-		for _, joint in joints(character) do
-			local rest = joint:GetAttribute("CrouchRestC0") :: CFrame?
-			if not rest then
-				rest = joint.C0
-				joint:SetAttribute("CrouchRestC0", rest)
-			end
-			joint.C0 = if on then (rest :: CFrame) * POSE[joint.Name] else rest :: CFrame
+		local rest = humanoid:GetAttribute("StandHipHeight") :: number?
+		if not rest then
+			rest = humanoid.HipHeight
+			humanoid:SetAttribute("StandHipHeight", rest)
 		end
+		humanoid.HipHeight = if on then math.max((rest :: number) - DROP, 0.6) else rest :: number
 	end
 	if on then
 		humanoid.WalkSpeed = CROUCH_SPEED

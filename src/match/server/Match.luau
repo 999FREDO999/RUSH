@@ -29,7 +29,9 @@ local TeleportHelper = require(ReplicatedStorage.Shared.TeleportHelper)
 local Combat = require(script.Parent.Combat)
 local Loot = require(script.Parent.Loot)
 local GunLockers = require(script.Parent.GunLockers)
+local KillCam = require(script.Parent.KillCam)
 local Storm = require(script.Parent.Storm)
+local Bots = require(script.Parent.Bots)
 
 local Match = {}
 
@@ -89,8 +91,9 @@ local function alivePlayers(): { Player }
 	return list
 end
 
+-- Bots still standing count too, so placement and the alive counter include them.
 local function aliveCount(): number
-	return #alivePlayers()
+	return #alivePlayers() + Bots.aliveCount()
 end
 
 local function updateAliveCount()
@@ -164,6 +167,9 @@ end
 -- Winning and eliminations
 ---------------------------------------------------------------------------
 
+-- The last elimination made by a player (for the final kill replay).
+local finalKill: { Killer: Player, Victim: Player }? = nil
+
 local function endMatch(winner: Player?)
 	if getState() == "Ended" then
 		return
@@ -198,6 +204,10 @@ local function endMatch(winner: Player?)
 		})
 		payOut(winner, coinsFor(1, kills, true), Progression.matchXP(1, kills, true))
 		announce(`{winner.DisplayName} is the last one standing!`, 6)
+		-- Final kill replay, if the winner got the last elimination.
+		if finalKill and finalKill.Killer == winner then
+			KillCam.play(winner, finalKill.Victim)
+		end
 	else
 		announce("Match over", 4)
 	end
@@ -209,7 +219,12 @@ local function checkForWinner()
 		return
 	end
 	local alive = alivePlayers()
-	if startingPlayers >= 2 and #alive <= 1 then
+	-- With bots in, nobody wins until every bot is down too.
+	local botsLeft = Bots.aliveCount()
+	if #alive >= 1 and botsLeft > 0 then
+		return
+	end
+	if (startingPlayers >= 2 or Bots.active()) and #alive <= 1 then
 		endMatch(alive[1] or lastEliminated)
 	elseif #alive == 0 then
 		-- Testing alone (or everyone went down at once): the last one out wins.
@@ -228,10 +243,14 @@ local function eliminate(player: Player, position: Vector3?, how: string?)
 	lastEliminated = player
 
 	local killer, weapon = Combat.getKiller(player)
+	local botKiller, botWeapon = Combat.getBotKiller(player)
+	finalKill = if killer then { Killer = killer, Victim = player } else nil
 	if killer then
 		killer:SetAttribute("Kills", ((killer:GetAttribute("Kills") :: number?) or 0) + 1)
 		addMastery(killer, Gunsmith.gunFromName(weapon), Gunsmith.MasteryPerElimination)
 		killFeedRemote:FireAllClients(`{killer.DisplayName} eliminated {player.DisplayName} ({weapon})`)
+	elseif botKiller then
+		killFeedRemote:FireAllClients(`{botKiller} eliminated {player.DisplayName} ({botWeapon})`)
 	elseif how then
 		killFeedRemote:FireAllClients(`{player.DisplayName} {how}`)
 	else
@@ -250,7 +269,7 @@ local function eliminate(player: Player, position: Vector3?, how: string?)
 		WinnerName = nil,
 		Coins = coinsFor(placement, kills, false),
 		XP = Progression.matchXP(placement, kills, false),
-		KilledBy = if killer then killer.DisplayName else nil,
+		KilledBy = if killer then killer.DisplayName else botKiller,
 	})
 	payOut(player, coinsFor(placement, kills, false), Progression.matchXP(placement, kills, false))
 
@@ -582,9 +601,11 @@ end
 
 local function resetRound()
 	Storm.stop()
+	Bots.clear()
 	Loot.clearAll()
 	carrierRiders = {}
 	lastEliminated = nil
+	finalKill = nil
 	startingPlayers = 0
 	matchState:SetAttribute("WinnerName", nil)
 	matchState:SetAttribute("StartingPlayers", 0)
@@ -644,6 +665,10 @@ local function roundLoop()
 			if getState() == "Drop" then
 				setState("Live")
 				Storm.start(startingPlayers, aliveCount)
+				Bots.spawn(lootSpots, function()
+					updateAliveCount()
+					checkForWinner()
+				end)
 				checkForWinner()
 			end
 

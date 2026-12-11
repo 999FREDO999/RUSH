@@ -91,4 +91,15 @@ MatchConfig.StormReferencePlayers = 50
 -- They never count as players. Set to 0 to turn them off.
 MatchConfig.PracticeDummies = if IS_STUDIO then 5 else 0
 
+-- Bots: computer players that loot-walk, fight and go down, so you can test a real match alone.
+-- They appear when the match goes Live, away from you. Set to 0 to turn them off.
+-- (Published games use 0, so bots never join real matches unless you change it.)
+MatchConfig.Bots = if IS_STUDIO then 8 else 0
+-- Extra aim spread in degrees on top of the gun's own (higher = bots miss more).
+MatchConfig.BotAccuracy = 3.5
+-- Bot damage multiplier (0.6 = 60% of a player's damage with the same gun).
+MatchConfig.BotDamage = 0.6
+-- Seconds a bot takes to react after spotting you.
+MatchConfig.BotReaction = 0.7
+
 return MatchConfig

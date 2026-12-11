@@ -65,6 +65,7 @@ What happens:
    Breaker selected, click to swing it. **C** (or Ctrl) to crouch: slower, lower and steadier
    aim; jump to stand up. Five
    **practice dummies** stand in Old Town (in Studio only) so you can try the weapons alone.
+   **Bots** (Studio only, 8 of them, `MatchConfig.Bots`) appear when the match goes Live, away from you. They wander between houses, move into the safe circle, fight you and each other, miss more and hit softer than a person, and drop their gun when they go down. You win once every bot is down.
    Press **Shift** for shift-lock if you prefer aiming with the camera.
 5. **Storm:** the purple wall shrinks in 7 stages. The minimap (top right) shows the
    current circle in white and the next one in light blue. Outside the circle you lose

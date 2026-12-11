@@ -288,6 +288,8 @@ function MapBuilder.build(): { LootSpot }
 	Kit.spots = {}
 	Kit.footprints = {}
 	Kit.interiors = {}
+	Kit.buildingRects = {}
+	Kit.doorZones = {}
 	table.clear(Kit.toSettle)
 	local templates = Kit.loadTreeTemplates(game:GetService("ServerStorage"):FindFirstChild("TreeModels"))
 	if templates > 0 then
