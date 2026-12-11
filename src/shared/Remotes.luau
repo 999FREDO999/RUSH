@@ -13,7 +13,10 @@ local NAMES = {
 	"ReturnToHub", -- () leave the match early and go back to the hub
 	"QueueJoin", -- () join the matchmaking queue (hub)
 	"QueueLeave", -- () leave the matchmaking queue (hub)
-	"Equip", -- (slot: "Outfit" | "Breaker", id: string) pick a look in the lobby Locker
+	"Equip", -- (category: "Outfit" | "Backpack" | "GunSkin" | "Breaker", id: string) pick a look in the Locker
+	"Buy", -- (category: string, id: string) buy a Store item
+	"BuyCoins", -- (pack: number) swap Rush Points for coins (Config.Economy.CoinPacks)
+	"BuyPoints", -- (pack: number) buy Rush Points with Robux (Config.Economy.PointPacks)
 
 	-- Server -> client
 	"Tracer", -- (from: Vector3, hits: {Vector3}) draw bullet lines

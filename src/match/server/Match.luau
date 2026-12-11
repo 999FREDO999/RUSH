@@ -21,6 +21,7 @@ local Cosmetics = require(ReplicatedStorage.Shared.Cosmetics)
 local MapLayout = require(ReplicatedStorage.Shared.MapLayout)
 local MatchConfig = require(ReplicatedStorage.Shared.MatchConfig)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
+local PlayerData = require(ReplicatedStorage.Shared.PlayerData)
 local TeleportHelper = require(ReplicatedStorage.Shared.TeleportHelper)
 local Combat = require(script.Parent.Combat)
 local Loot = require(script.Parent.Loot)
@@ -31,6 +32,7 @@ local Match = {}
 local announceRemote = Remotes.get("Announce")
 local killFeedRemote = Remotes.get("KillFeed")
 local resultRemote = Remotes.get("MatchResult")
+local toastRemote = Remotes.get("Toast")
 local dropJumpRemote = Remotes.get("DropJump")
 
 -- Everyone's device reads the match's state from attributes on this folder.
@@ -103,18 +105,32 @@ local function readyPlayers(): { Player }
 	return list
 end
 
--- Coins a player would earn (design doc, "Earning"). Saving coins comes in Phase 3,
--- so for now this number is only shown on the results screen.
+-- Coins a player earns for one match (amounts in Config.Economy), plus a bonus for
+-- finishing near the top.
 local function coinsFor(placement: number, kills: number, won: boolean): number
-	local coins = 5 + kills * 3
+	local economy = Config.Economy
+	local coins = economy.PlayCoins + kills * economy.EliminationCoins
 	if won then
-		coins += 100
+		coins += economy.WinCoins
 	elseif placement <= 10 then
 		coins += 25
 	elseif placement <= 25 then
 		coins += 10
 	end
 	return coins
+end
+
+-- Saves the coins straight away, so they're waiting in the lobby.
+local function payOut(player: Player, coins: number)
+	if player:GetAttribute("Paid") == true then
+		return
+	end
+	player:SetAttribute("Paid", true)
+	task.spawn(function()
+		if PlayerData.addCoinsAsync(player.UserId, coins) then
+			toastRemote:FireClient(player, `+{coins} coins saved`)
+		end
+	end)
 end
 
 local function rootPosition(player: Player): Vector3?
@@ -145,6 +161,7 @@ local function endMatch(winner: Player?)
 			WinnerName = winner.DisplayName,
 			Coins = coinsFor(1, kills, true),
 		})
+		payOut(winner, coinsFor(1, kills, true))
 		announce(`{winner.DisplayName} is the last one standing!`, 6)
 	else
 		announce("Match over", 4)
@@ -198,6 +215,7 @@ local function eliminate(player: Player, position: Vector3?, how: string?)
 		Coins = coinsFor(placement, kills, false),
 		KilledBy = if killer then killer.DisplayName else nil,
 	})
+	payOut(player, coinsFor(placement, kills, false))
 
 	updateAliveCount()
 	checkForWinner()
@@ -218,11 +236,33 @@ function applyLoadout(player: Player, humanoid: Humanoid)
 		handle.Material = skin.Material
 	end
 	local outfit = player:GetAttribute("EquippedOutfit") :: string?
-	if outfit and outfit ~= "Avatar" then
-		task.spawn(Cosmetics.applyOutfit, player, humanoid, outfit)
+	local pack = player:GetAttribute("EquippedBackpack") :: string?
+	if (outfit and outfit ~= "Avatar") or (pack and pack ~= "None") then
+		task.spawn(Cosmetics.applyOutfit, player, humanoid, outfit, pack)
 	end
 end
 
+-- Paints every gun the player picks up with their gun skin.
+local function watchGunSkins(player: Player, character: Model)
+	local function onTool(child: Instance)
+		if child:IsA("Tool") and child:GetAttribute("Kind") == "Gun" and child:GetAttribute("Skin") == nil then
+			local skin = player:GetAttribute("EquippedGunSkin") :: string?
+			child:SetAttribute("Skin", skin or "Factory")
+			Cosmetics.skinGun(child, skin)
+		end
+	end
+	local backpack = player:FindFirstChildOfClass("Backpack")
+	if backpack then
+		backpack.ChildAdded:Connect(onTool)
+		for _, child in backpack:GetChildren() do
+			onTool(child)
+		end
+	end
+	character.ChildAdded:Connect(onTool)
+end
+
+-- The looks the player picked in the Locker. Queued players bring them in the teleport;
+-- otherwise (testing the Match place in Studio) they're read from the saved data.
 local function readLoadout(player: Player)
 	local ok, joinData = pcall(function()
 		return player:GetJoinData()
@@ -230,12 +270,15 @@ local function readLoadout(player: Player)
 	local data = if ok and joinData then (joinData :: any).TeleportData else nil
 	local loadouts = type(data) == "table" and data.Loadouts
 	local mine = type(loadouts) == "table" and loadouts[tostring(player.UserId)]
+	if type(mine) ~= "table" then
+		local saved = PlayerData.readAsync(player.UserId)
+		mine = if saved then saved.Equipped else nil
+	end
 	if type(mine) == "table" then
-		if type(mine.Outfit) == "string" then
-			player:SetAttribute("EquippedOutfit", mine.Outfit)
-		end
-		if type(mine.Breaker) == "string" then
-			player:SetAttribute("EquippedBreaker", mine.Breaker)
+		for _, category in Cosmetics.Categories do
+			if type(mine[category]) == "string" and Cosmetics.find(category, mine[category]) then
+				player:SetAttribute(`Equipped{category}`, mine[category])
+			end
 		end
 	end
 end
@@ -248,6 +291,7 @@ local function onCharacterAdded(player: Player, character: Model)
 	player:SetAttribute("Shield", 0)
 	Loot.giveStarter(player)
 	applyLoadout(player, humanoid)
+	watchGunSkins(player, character)
 
 	humanoid.Died:Connect(function()
 		local state = getState()
@@ -291,6 +335,7 @@ local function onPlayerAdded(player: Player)
 	player:SetAttribute("Alive", false)
 	player:SetAttribute("InMatch", false)
 	player:SetAttribute("Kills", 0)
+	player:SetAttribute("Paid", false)
 	readLoadout(player)
 	player.CharacterAdded:Connect(function(character)
 		onCharacterAdded(player, character)
@@ -468,6 +513,7 @@ local function resetRound()
 		player:SetAttribute("Gliding", false)
 		player:SetAttribute("Placement", nil)
 		player:SetAttribute("Kills", 0)
+		player:SetAttribute("Paid", false)
 		Combat.clearAttacker(player)
 		task.spawn(function()
 			player:LoadCharacter()
@@ -501,6 +547,7 @@ local function roundLoop()
 				player:SetAttribute("Alive", true)
 				player:SetAttribute("InMatch", true)
 				player:SetAttribute("Kills", 0)
+				player:SetAttribute("Paid", false)
 				player:SetAttribute("Placement", nil)
 				Combat.clearAttacker(player)
 			end

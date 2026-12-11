@@ -1,5 +1,5 @@
 --!strict
--- Starts the lobby server: builds each player's stage, handles the Locker, and runs the
+-- Starts the lobby server: saved data and the Store, each player's stage, and the
 -- matchmaking queue.
 
 -- Rojo marks each Studio place with the project it was last connected to. Rojo never
@@ -12,14 +12,13 @@ end
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Config = require(ReplicatedStorage.Shared.Config)
-local Remotes = require(ReplicatedStorage.Shared.Remotes)
 
 local LobbyStage = require(script.Parent.LobbyStage)
 local Queue = require(script.Parent.Queue)
+local Shop = require(script.Parent.Shop)
 
 print(`[{Config.GameName}] Lobby server starting (v{Config.Version}).`)
 
-LobbyStage.init()
+Shop.init()
+LobbyStage.init(Shop.loadPlayer)
 Queue.start()
-
-Remotes.get("Equip").OnServerEvent:Connect(LobbyStage.equip)

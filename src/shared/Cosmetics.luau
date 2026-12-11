@@ -5,6 +5,9 @@
 -- to try, and your choice lasts until you leave the game.)
 
 local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Items = require(ReplicatedStorage.Shared.Items)
 
 local Cosmetics = {}
 
@@ -25,6 +28,8 @@ export type Outfit = {
 	Arms: Color3?,
 	Legs: Color3?,
 	Gear: { Gear }?,
+	Price: number?, -- coins in the Store; nil = everyone has it
+	PricePoints: number?, -- or Rush Points instead of coins (premium items)
 }
 
 export type BreakerSkin = {
@@ -32,6 +37,27 @@ export type BreakerSkin = {
 	Name: string,
 	Color: Color3,
 	Material: Enum.Material,
+	Price: number?,
+	PricePoints: number?,
+}
+
+export type Backpack = {
+	Id: string,
+	Name: string,
+	Gear: Gear?, -- nil = no backpack
+	Price: number?,
+	PricePoints: number?,
+}
+
+-- Recolours your guns in matches. nil colours = the gun's normal look.
+export type GunSkin = {
+	Id: string,
+	Name: string,
+	Primary: Color3?,
+	Secondary: Color3?,
+	Material: Enum.Material?,
+	Price: number?,
+	PricePoints: number?,
 }
 
 local SKIN = Color3.fromRGB(214, 172, 136)
@@ -129,6 +155,69 @@ Cosmetics.Outfits = {
 			{ Kind = "KneePads", Color = Color3.fromRGB(44, 44, 50), Material = PLASTIC },
 		},
 	},
+
+	-- Store outfits
+	{
+		Id = "Ashfall",
+		Name = "Ashfall",
+		Price = 800,
+		Head = SKIN,
+		Torso = Color3.fromRGB(92, 92, 94),
+		Arms = Color3.fromRGB(70, 70, 74),
+		Legs = Color3.fromRGB(52, 52, 56),
+		Gear = {
+			{ Kind = "Helmet", Color = Color3.fromRGB(60, 60, 64), Material = PLASTIC },
+			{ Kind = "Scarf", Color = Color3.fromRGB(140, 74, 50), Material = FABRIC },
+			{ Kind = "Vest", Color = Color3.fromRGB(48, 48, 52), Material = FABRIC },
+			{ Kind = "KneePads", Color = Color3.fromRGB(40, 40, 44), Material = PLASTIC },
+		},
+	},
+	{
+		Id = "RidgeRunner",
+		Name = "Ridge Runner",
+		Price = 800,
+		Head = SKIN,
+		Torso = Color3.fromRGB(150, 132, 98),
+		Arms = SKIN,
+		Legs = Color3.fromRGB(84, 90, 64),
+		Gear = {
+			{ Kind = "Cap", Color = Color3.fromRGB(84, 90, 64), Material = FABRIC },
+			{ Kind = "Scarf", Color = Color3.fromRGB(110, 60, 50), Material = FABRIC },
+			{ Kind = "Belt", Color = Color3.fromRGB(70, 52, 38), Material = PLASTIC },
+			{ Kind = "Gloves", Color = Color3.fromRGB(120, 96, 70), Material = FABRIC },
+		},
+	},
+	{
+		Id = "FieldMedic",
+		Name = "Field Medic",
+		Price = 900,
+		Head = SKIN,
+		Torso = Color3.fromRGB(196, 194, 186),
+		Arms = Color3.fromRGB(196, 194, 186),
+		Legs = Color3.fromRGB(70, 76, 84),
+		Gear = {
+			{ Kind = "Beanie", Color = Color3.fromRGB(150, 60, 56), Material = FABRIC },
+			{ Kind = "Vest", Color = Color3.fromRGB(150, 60, 56), Material = FABRIC },
+			{ Kind = "Belt", Color = Color3.fromRGB(56, 56, 60), Material = PLASTIC },
+			{ Kind = "Gloves", Color = Color3.fromRGB(110, 150, 170), Material = PLASTIC },
+		},
+	},
+	{
+		Id = "NightOps",
+		Name = "Night Ops",
+		PricePoints = 500,
+		Head = Color3.fromRGB(150, 116, 92),
+		Torso = Color3.fromRGB(30, 36, 38),
+		Arms = Color3.fromRGB(30, 36, 38),
+		Legs = Color3.fromRGB(24, 28, 30),
+		Gear = {
+			{ Kind = "Helmet", Color = Color3.fromRGB(34, 40, 42), Material = PLASTIC },
+			{ Kind = "Visor", Color = Color3.fromRGB(70, 140, 130), Material = Enum.Material.Glass },
+			{ Kind = "Vest", Color = Color3.fromRGB(26, 30, 32), Material = FABRIC },
+			{ Kind = "Gloves", Color = Color3.fromRGB(20, 22, 24), Material = FABRIC },
+			{ Kind = "KneePads", Color = Color3.fromRGB(36, 42, 44), Material = PLASTIC },
+		},
+	},
 } :: { Outfit }
 
 Cosmetics.BreakerSkins = {
@@ -137,7 +226,142 @@ Cosmetics.BreakerSkins = {
 	{ Id = "Gold", Name = "Gold Rush", Color = Color3.fromRGB(255, 200, 50), Material = Enum.Material.Foil },
 	{ Id = "Storm", Name = "Storm", Color = Color3.fromRGB(150, 60, 230), Material = Enum.Material.Neon },
 	{ Id = "Ice", Name = "Ice", Color = Color3.fromRGB(160, 220, 255), Material = Enum.Material.Glass },
+	-- Store Breakers
+	{ Id = "Ember", Name = "Ember", Price = 400, Color = Color3.fromRGB(130, 50, 40), Material = Enum.Material.Metal },
+	{ Id = "Rebar", Name = "Rebar", Price = 300, Color = Color3.fromRGB(120, 76, 50), Material = Enum.Material.CorrodedMetal },
 } :: { BreakerSkin }
+
+Cosmetics.Backpacks = {
+	{ Id = "None", Name = "No Backpack" },
+	{ Id = "Daypack", Name = "Daypack", Gear = { Kind = "Backpack", Color = Color3.fromRGB(96, 92, 80), Material = FABRIC } },
+	-- Store backpacks
+	{ Id = "Rucksack", Name = "Rucksack", Price = 400, Gear = { Kind = "Rucksack", Color = Color3.fromRGB(84, 92, 66), Material = FABRIC } },
+	{ Id = "SlingPack", Name = "Sling Pack", Price = 400, Gear = { Kind = "SlingPack", Color = Color3.fromRGB(70, 74, 84), Material = FABRIC } },
+	{ Id = "MedicPack", Name = "Medic Pack", Price = 500, Gear = { Kind = "Backpack", Color = Color3.fromRGB(190, 186, 176), Material = FABRIC } },
+	{ Id = "RadioPack", Name = "Radio Pack", Price = 600, Gear = { Kind = "RadioPack", Color = Color3.fromRGB(64, 70, 60), Material = PLASTIC } },
+} :: { Backpack }
+
+Cosmetics.GunSkins = {
+	{ Id = "Factory", Name = "Factory" },
+	-- Store gun skins
+	{ Id = "Woodland", Name = "Woodland", Price = 500, Primary = Color3.fromRGB(70, 84, 56), Secondary = Color3.fromRGB(96, 78, 56), Material = PLASTIC },
+	{ Id = "Desert", Name = "Desert", Price = 500, Primary = Color3.fromRGB(170, 150, 110), Secondary = Color3.fromRGB(120, 100, 72), Material = PLASTIC },
+	{ Id = "Arctic", Name = "Arctic", Price = 600, Primary = Color3.fromRGB(200, 206, 212), Secondary = Color3.fromRGB(120, 128, 138), Material = PLASTIC },
+	{ Id = "Carbon", Name = "Carbon", Price = 700, Primary = Color3.fromRGB(30, 30, 34), Secondary = Color3.fromRGB(62, 62, 68), Material = PLASTIC },
+	{ Id = "Rust", Name = "Rust", Price = 600, Primary = Color3.fromRGB(120, 70, 44), Secondary = Color3.fromRGB(80, 52, 36), Material = Enum.Material.CorrodedMetal },
+	{ Id = "Gilded", Name = "Gilded", PricePoints = 400, Primary = Color3.fromRGB(200, 160, 70), Secondary = Color3.fromRGB(60, 50, 34), Material = Enum.Material.Foil },
+} :: { GunSkin }
+
+---------------------------------------------------------------------------
+-- Categories, ownership and the Store
+---------------------------------------------------------------------------
+
+-- The four Locker slots. Each player's pick is saved as player attribute Equipped<Slot>.
+Cosmetics.Categories = { "Outfit", "Backpack", "GunSkin", "Breaker" }
+Cosmetics.CategoryNames = { Outfit = "OUTFIT", Backpack = "BACKPACK", GunSkin = "GUN SKIN", Breaker = "BREAKER (melee)" }
+Cosmetics.Defaults = { Outfit = "Avatar", Backpack = "None", GunSkin = "Factory", Breaker = "Classic" }
+
+-- How many items the Store shows at once, and how often they change.
+Cosmetics.ShopSize = 6
+Cosmetics.ShopRotationSeconds = 24 * 60 * 60
+
+function Cosmetics.list(category: string): { any }
+	if category == "Outfit" then
+		return Cosmetics.Outfits
+	elseif category == "Backpack" then
+		return Cosmetics.Backpacks
+	elseif category == "GunSkin" then
+		return Cosmetics.GunSkins
+	elseif category == "Breaker" then
+		return Cosmetics.BreakerSkins
+	end
+	return {}
+end
+
+-- The item with this id, or nil if there isn't one.
+function Cosmetics.find(category: string, id: any): any?
+	for _, item in Cosmetics.list(category) do
+		if item.Id == id then
+			return item
+		end
+	end
+	return nil
+end
+
+-- Free items (no price in coins or Rush Points) belong to everyone. Bought ones are in `owned`, keyed "Category:Id".
+function Cosmetics.owns(owned: { [string]: boolean }, category: string, id: string): boolean
+	local item = Cosmetics.find(category, id)
+	if not item then
+		return false
+	end
+	return (item.Price == nil and item.PricePoints == nil) or owned[`{category}:{id}`] == true
+end
+
+-- A few colours that show what an item looks like, for the Locker and Store cards.
+function Cosmetics.swatch(category: string, item: any): { Color3 }
+	if category == "Outfit" then
+		if item.Head then
+			return { item.Torso, item.Arms, item.Legs }
+		end
+		return { Color3.fromRGB(90, 90, 110) }
+	elseif category == "Backpack" then
+		return if item.Gear then { item.Gear.Color } else { Color3.fromRGB(50, 52, 60) }
+	elseif category == "GunSkin" then
+		return if item.Primary then { item.Primary, item.Secondary } else { Color3.fromRGB(46, 48, 52), Color3.fromRGB(88, 92, 98) }
+	end
+	return { item.Color }
+end
+
+-- Which rotation number it is at this time (server time, so every server agrees).
+function Cosmetics.shopRotation(serverTime: number): number
+	return math.floor(serverTime / Cosmetics.ShopRotationSeconds)
+end
+
+-- The items for sale in one rotation: the same on every server and every device.
+-- Always at least one of each kind, then filled up from the rest.
+function Cosmetics.shopItems(rotation: number): { { Category: string, Id: string } }
+	local random = Random.new(rotation * 7919 + 13)
+	local byCategory: { [string]: { { Category: string, Id: string } } } = {}
+	for _, category in Cosmetics.Categories do
+		local priced = {}
+		for _, item in Cosmetics.list(category) do
+			if item.Price or item.PricePoints then
+				table.insert(priced, { Category = category, Id = item.Id })
+			end
+		end
+		for i = #priced, 2, -1 do
+			local j = random:NextInteger(1, i)
+			priced[i], priced[j] = priced[j], priced[i]
+		end
+		byCategory[category] = priced
+	end
+	local picks = {}
+	for _, category in Cosmetics.Categories do
+		local first = table.remove(byCategory[category], 1)
+		if first then
+			table.insert(picks, first)
+		end
+	end
+	local rest = {}
+	for _, category in Cosmetics.Categories do
+		for _, entry in byCategory[category] do
+			table.insert(rest, entry)
+		end
+	end
+	while #picks < Cosmetics.ShopSize and #rest > 0 do
+		table.insert(picks, table.remove(rest, random:NextInteger(1, #rest)) :: { Category: string, Id: string })
+	end
+	return picks
+end
+
+function Cosmetics.inShop(serverTime: number, category: string, id: string): boolean
+	for _, entry in Cosmetics.shopItems(Cosmetics.shopRotation(serverTime)) do
+		if entry.Category == category and entry.Id == id then
+			return true
+		end
+	end
+	return false
+end
 
 function Cosmetics.getOutfit(id: string?): Outfit
 	for _, outfit in Cosmetics.Outfits do
@@ -172,7 +396,7 @@ local function bodyPart(character: Model, ...: string): BasePart?
 	return nil
 end
 
-local function addPart(folder: Model, attachTo: BasePart, size: Vector3, offset: CFrame, gear: Gear, round: boolean?): BasePart
+local function addPart(folder: Model, attachTo: BasePart, size: Vector3, offset: CFrame, gear: Gear, round: boolean?): Part
 	local part = Instance.new("Part")
 	part.Name = gear.Kind
 	part.Size = size
@@ -238,6 +462,30 @@ local function buildGear(character: Model, folder: Model, gear: Gear)
 		for _, side in { -1, 1 } do
 			addPart(folder, torso, Vector3.new(t.X * 0.1, t.Y * 0.95, t.Z * 1.12), CFrame.new(side * t.X * 0.26, 0, 0.02), trim)
 		end
+	elseif torso and kind == "Rucksack" then
+		local t = torso.Size
+		addPart(folder, torso, Vector3.new(t.X * 0.85, t.Y * (if isR15 then 1.05 else 0.85), t.Z * 0.8), CFrame.new(0, t.Y * 0.05, t.Z * 0.88), gear)
+		addPart(folder, torso, Vector3.new(t.X * 0.6, t.Y * 0.25, t.Z * 0.25), CFrame.new(0, -t.Y * 0.15, t.Z * 1.36), trim)
+		-- Rolled bedroll on top.
+		local roll: Part = addPart(folder, torso, Vector3.new(t.X * 0.95, t.Z * 0.45, t.Z * 0.45), CFrame.new(0, t.Y * 0.62, t.Z * 0.9), { Kind = kind, Color = Color3.fromRGB(120, 100, 76), Material = FABRIC })
+		roll.Shape = Enum.PartType.Cylinder
+		for _, side in { -1, 1 } do
+			addPart(folder, torso, Vector3.new(t.X * 0.1, t.Y * 0.95, t.Z * 1.12), CFrame.new(side * t.X * 0.26, 0, 0.02), trim)
+		end
+	elseif torso and kind == "SlingPack" then
+		local t = torso.Size
+		-- One strap across the chest, a small pack on the back.
+		addPart(folder, torso, Vector3.new(t.X * 0.14, t.Y * 1.25, t.Z * 1.14), CFrame.new(0, 0, 0) * CFrame.Angles(0, 0, math.rad(40)), trim)
+		addPart(folder, torso, Vector3.new(t.X * 0.55, t.Y * 0.5, t.Z * 0.45), CFrame.new(-t.X * 0.12, -t.Y * 0.12, t.Z * 0.7) * CFrame.Angles(0, 0, math.rad(40)), gear)
+	elseif torso and kind == "RadioPack" then
+		local t = torso.Size
+		addPart(folder, torso, Vector3.new(t.X * 0.7, t.Y * (if isR15 then 0.85 else 0.7), t.Z * 0.6), CFrame.new(0, 0, t.Z * 0.78), gear)
+		addPart(folder, torso, Vector3.new(t.X * 0.4, t.Y * 0.18, 0.08), CFrame.new(0, t.Y * 0.12, t.Z * 1.1), { Kind = kind, Color = Color3.fromRGB(30, 30, 32), Material = PLASTIC })
+		-- Antenna.
+		addPart(folder, torso, Vector3.new(0.06, t.Y * 1.6, 0.06), CFrame.new(t.X * 0.25, t.Y * 1.05, t.Z * 0.85), { Kind = kind, Color = Color3.fromRGB(30, 30, 32), Material = METAL })
+		for _, side in { -1, 1 } do
+			addPart(folder, torso, Vector3.new(t.X * 0.1, t.Y * 0.95, t.Z * 1.12), CFrame.new(side * t.X * 0.26, 0, 0.02), trim)
+		end
 	elseif torso and kind == "Scarf" then
 		local t = torso.Size
 		local top = if isR15 then t.Y * 0.46 else t.Y * 0.48
@@ -275,19 +523,27 @@ local function buildGear(character: Model, folder: Model, gear: Gear)
 	end
 end
 
-local function applyGear(character: Model, outfit: Outfit)
+local function isBackpackKind(kind: string): boolean
+	return kind == "Backpack" or kind == "Rucksack" or kind == "SlingPack" or kind == "RadioPack"
+end
+
+-- Builds the outfit's gear, plus the chosen backpack (which replaces any backpack the outfit has).
+local function applyGear(character: Model, outfit: Outfit, backpack: Backpack?)
 	local old = character:FindFirstChild("RushGear")
 	if old then
 		old:Destroy()
 	end
-	if not outfit.Gear then
-		return
-	end
 	local folder = Instance.new("Model")
 	folder.Name = "RushGear"
 	folder.Parent = character
-	for _, gear in outfit.Gear :: { Gear } do
-		buildGear(character, folder, gear)
+	local backpackGear = backpack and backpack.Gear
+	for _, gear in (outfit.Gear or {}) :: { Gear } do
+		if not (backpackGear and isBackpackKind(gear.Kind)) then
+			buildGear(character, folder, gear)
+		end
+	end
+	if backpackGear then
+		buildGear(character, folder, backpackGear)
 	end
 end
 
@@ -304,8 +560,9 @@ local avatarCache: { [number]: HumanoidDescription } = {}
 
 -- Changes a character's look (server only). Outfits recolour the body and take off
 -- clothing so the colours show; "My Avatar" puts your own avatar back.
-function Cosmetics.applyOutfit(player: Player, humanoid: Humanoid, outfitId: string?)
+function Cosmetics.applyOutfit(player: Player, humanoid: Humanoid, outfitId: string?, backpackId: string?)
 	local outfit = Cosmetics.getOutfit(outfitId)
+	local backpack = Cosmetics.find("Backpack", backpackId) :: Backpack?
 	local ok, err = pcall(function(): boolean
 		local base = avatarCache[player.UserId]
 		if not base then
@@ -332,12 +589,47 @@ function Cosmetics.applyOutfit(player: Player, humanoid: Humanoid, outfitId: str
 		humanoid:ApplyDescription(description)
 		local character = humanoid.Parent
 		if character and character:IsA("Model") then
-			applyGear(character, outfit)
+			applyGear(character, outfit, backpack)
 		end
 		return true
 	end)
 	if not ok then
 		warn(`[RUSH] Couldn't apply outfit: {err}`)
+	end
+end
+
+-- Recolours a gun tool with a gun skin (server, in matches). The rarity stripe, glass,
+-- glow and tiny details keep their colours; the body takes the skin's main colour and
+-- the bigger parts its second colour.
+function Cosmetics.skinGun(tool: Tool, skinId: string?)
+	local skin = Cosmetics.find("GunSkin", skinId) :: GunSkin?
+	if not skin or not skin.Primary then
+		return
+	end
+	local rarityColors = {}
+	for _, rarity in Items.Rarities do
+		table.insert(rarityColors, rarity.Color)
+	end
+	local keep = {
+		[Enum.Material.Glass] = true,
+		[Enum.Material.Neon] = true,
+		[Enum.Material.Rubber] = true,
+		[Enum.Material.Fabric] = true,
+	}
+	for _, part in tool:GetDescendants() do
+		if part:IsA("BasePart") and not keep[part.Material] then
+			local isRarity = false
+			for _, color in rarityColors do
+				if part.Color == color then
+					isRarity = true
+				end
+			end
+			local volume = part.Size.X * part.Size.Y * part.Size.Z
+			if not isRarity and (part.Name == "Handle" or volume >= 0.015) then
+				part.Color = if part.Name == "Handle" then skin.Primary :: Color3 else skin.Secondary or skin.Primary :: Color3
+				part.Material = skin.Material or part.Material
+			end
+		end
 	end
 end
 

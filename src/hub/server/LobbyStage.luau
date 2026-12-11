@@ -81,9 +81,11 @@ local function buildStage(slot: number): Vector3
 
 	-- Glowing ring where the floor meets the wall: one smooth neon disc with the floor
 	-- laid over it, so only a thin unbroken edge shows.
-	local ring = cylinder(stage, origin + Vector3.new(0, 0.1, 0), 0.2, radius * 2 - 0.4, GLOW, Enum.Material.Neon)
-	ring.Transparency = GLOW_TRANSPARENCY
-	cylinder(stage, origin + Vector3.new(0, 0.12, 0), 0.22, radius * 2 - 1.4, FLOOR, Enum.Material.SmoothPlastic)
+	-- It sits a little in front of the wall so the wall panels can't chop it into dashes.
+	local ring = cylinder(stage, origin + Vector3.new(0, 0.08, 0), 0.16, radius * 2 - 2, GLOW, Enum.Material.Neon)
+	ring.Transparency = 0.8 -- dimmer than the strips: it's long and close to the camera
+	ring.CastShadow = false
+	cylinder(stage, origin + Vector3.new(0, 0.1, 0), 0.2, radius * 2 - 2.6, FLOOR, Enum.Material.SmoothPlastic)
 
 	-- The wall: 120 thin panels make a smooth circle. Every tenth has a softly glowing strip.
 	local count = 120
@@ -156,29 +158,21 @@ function LobbyStage.place(player: Player, character: Model)
 	root.Anchored = true
 
 	task.spawn(function()
-		Cosmetics.applyOutfit(player, humanoid, player:GetAttribute("EquippedOutfit") :: string?)
+		Cosmetics.applyOutfit(player, humanoid, player:GetAttribute("EquippedOutfit") :: string?, player:GetAttribute("EquippedBackpack") :: string?)
 	end)
 end
 
--- Changes one Locker choice and shows it on the stage.
-function LobbyStage.equip(player: Player, slotName: any, id: any)
-	if type(id) ~= "string" then
-		return
-	end
+-- Re-dresses the character on the stage (after an outfit or backpack change).
+local function redress(player: Player)
 	local character = player.Character
 	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
-	if slotName == "Outfit" and Cosmetics.getOutfit(id).Id == id then
-		player:SetAttribute("EquippedOutfit", id)
-		if humanoid then
-			Cosmetics.applyOutfit(player, humanoid, id)
-		end
-	elseif slotName == "Breaker" and Cosmetics.getBreakerSkin(id).Id == id then
-		-- Saved for the match only: the lobby character stays empty-handed.
-		player:SetAttribute("EquippedBreaker", id)
+	if humanoid then
+		Cosmetics.applyOutfit(player, humanoid, player:GetAttribute("EquippedOutfit") :: string?, player:GetAttribute("EquippedBackpack") :: string?)
 	end
 end
 
-function LobbyStage.init()
+-- loadPlayer runs before a player's character is placed, so their saved look is ready.
+function LobbyStage.init(loadPlayer: (Player) -> ())
 	for _, name in { "Baseplate", "SpawnLocation" } do
 		local thing = workspace:FindFirstChild(name)
 		if thing and thing:IsA("BasePart") then
@@ -209,8 +203,13 @@ function LobbyStage.init()
 	spawn.Parent = folder
 
 	local function onPlayer(player: Player)
-		player:SetAttribute("EquippedOutfit", player:GetAttribute("EquippedOutfit") or "Avatar")
-		player:SetAttribute("EquippedBreaker", player:GetAttribute("EquippedBreaker") or "Classic")
+		loadPlayer(player)
+		player:GetAttributeChangedSignal("EquippedOutfit"):Connect(function()
+			redress(player)
+		end)
+		player:GetAttributeChangedSignal("EquippedBackpack"):Connect(function()
+			redress(player)
+		end)
 		player.CharacterAdded:Connect(function(character)
 			LobbyStage.place(player, character)
 		end)

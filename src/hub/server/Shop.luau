@@ -1,0 +1,182 @@
+--!strict
+-- The Locker and Store on the server: loads each player's saved data, equips looks,
+-- sells Store items for coins or Rush Points, swaps Rush Points for coins, and sells
+-- Rush Points for Robux (Developer Products).
+
+local MarketplaceService = game:GetService("MarketplaceService")
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Config = require(ReplicatedStorage.Shared.Config)
+local Cosmetics = require(ReplicatedStorage.Shared.Cosmetics)
+local PlayerData = require(ReplicatedStorage.Shared.PlayerData)
+local Remotes = require(ReplicatedStorage.Shared.Remotes)
+
+local Shop = {}
+
+local toastRemote = Remotes.get("Toast")
+local dirty: { [Player]: boolean } = {}
+local busy: { [Player]: boolean } = {}
+
+local function toast(player: Player, message: string)
+	toastRemote:FireClient(player, message)
+end
+
+local function changed(player: Player)
+	PlayerData.publish(player)
+	dirty[player] = true
+end
+
+local function equip(player: Player, category: any, id: any)
+	local data = PlayerData.get(player)
+	if not data or type(category) ~= "string" or type(id) ~= "string" then
+		return
+	end
+	if not Cosmetics.owns(data.Owned, category, id) then
+		return
+	end
+	data.Equipped[category] = id
+	changed(player)
+end
+
+local function buy(player: Player, category: any, id: any)
+	local data = PlayerData.get(player)
+	if not data or busy[player] or type(category) ~= "string" or type(id) ~= "string" then
+		return
+	end
+	local item = Cosmetics.find(category, id)
+	if not item or not (item.Price or item.PricePoints) then
+		return
+	end
+	if Cosmetics.owns(data.Owned, category, id) then
+		toast(player, "You already own that.")
+		return
+	end
+	if not Cosmetics.inShop(workspace:GetServerTimeNow(), category, id) then
+		toast(player, "That item has left the Store.")
+		return
+	end
+	if item.PricePoints then
+		if data.Points < item.PricePoints then
+			toast(player, `You need {item.PricePoints - data.Points} more Rush Points.`)
+			return
+		end
+		data.Points -= item.PricePoints
+	else
+		if data.Coins < item.Price then
+			toast(player, `You need {item.Price - data.Coins} more coins. Win matches to earn them.`)
+			return
+		end
+		data.Coins -= item.Price
+	end
+	data.Owned[`{category}:{id}`] = true
+	data.Equipped[category] = id
+	changed(player)
+	toast(player, `{item.Name} is yours, and it's equipped.`)
+	busy[player] = true
+	PlayerData.save(player)
+	dirty[player] = nil
+	busy[player] = nil
+end
+
+local function buyCoins(player: Player, packIndex: any)
+	local data = PlayerData.get(player)
+	local pack = if type(packIndex) == "number" then Config.Economy.CoinPacks[packIndex] else nil
+	if not data or not pack then
+		return
+	end
+	if data.Points < pack.Points then
+		toast(player, `You need {pack.Points - data.Points} more Rush Points.`)
+		return
+	end
+	data.Points -= pack.Points
+	data.Coins += pack.Coins
+	changed(player)
+	toast(player, `+{pack.Coins} coins`)
+end
+
+local function buyPoints(player: Player, packIndex: any)
+	local pack = if type(packIndex) == "number" then Config.Economy.PointPacks[packIndex] else nil
+	if not pack then
+		return
+	end
+	if pack.ProductId == 0 then
+		toast(player, "Rush Points go on sale once the game is published and the packs are set up.")
+		return
+	end
+	MarketplaceService:PromptProductPurchase(player, pack.ProductId)
+end
+
+-- Gives Rush Points after a Robux purchase. Roblox keeps asking until we say it's granted,
+-- and the receipt is saved so the same purchase never counts twice.
+local function processReceipt(receipt: any): Enum.ProductPurchaseDecision
+	local player = Players:GetPlayerByUserId(receipt.PlayerId)
+	local data = player and PlayerData.get(player)
+	if not player or not data then
+		return Enum.ProductPurchaseDecision.NotProcessedYet
+	end
+	local receiptId = tostring(receipt.PurchaseId)
+	if data.Receipts[receiptId] then
+		return Enum.ProductPurchaseDecision.PurchaseGranted
+	end
+	local pack = nil
+	for _, candidate in Config.Economy.PointPacks do
+		if candidate.ProductId == receipt.ProductId then
+			pack = candidate
+		end
+	end
+	if not pack then
+		return Enum.ProductPurchaseDecision.NotProcessedYet
+	end
+	data.Points += pack.Points
+	data.Receipts[receiptId] = true
+	PlayerData.publish(player)
+	if PlayerData.save(player) then
+		dirty[player] = nil
+		toast(player, `+{pack.Points} Rush Points. Thank you!`)
+		return Enum.ProductPurchaseDecision.PurchaseGranted
+	end
+	-- Not saved: undo, and Roblox will try again later.
+	data.Points -= pack.Points
+	data.Receipts[receiptId] = nil
+	PlayerData.publish(player)
+	return Enum.ProductPurchaseDecision.NotProcessedYet
+end
+
+-- Loads a player's data. The lobby stage waits for this before dressing the character.
+function Shop.loadPlayer(player: Player)
+	PlayerData.load(player)
+end
+
+function Shop.init()
+	Remotes.get("Equip").OnServerEvent:Connect(equip)
+	Remotes.get("Buy").OnServerEvent:Connect(buy)
+	Remotes.get("BuyCoins").OnServerEvent:Connect(buyCoins)
+	Remotes.get("BuyPoints").OnServerEvent:Connect(buyPoints)
+	MarketplaceService.ProcessReceipt = processReceipt
+
+	Players.PlayerRemoving:Connect(function(player)
+		PlayerData.save(player)
+		PlayerData.release(player)
+		dirty[player] = nil
+		busy[player] = nil
+	end)
+	game:BindToClose(function()
+		for _, player in Players:GetPlayers() do
+			task.spawn(PlayerData.save, player)
+		end
+		task.wait(3)
+	end)
+	-- Save changed players every minute, so a crash loses little.
+	task.spawn(function()
+		while true do
+			task.wait(60)
+			for player in dirty do
+				dirty[player] = nil
+				task.spawn(PlayerData.save, player)
+			end
+		end
+	end)
+end
+
+return Shop

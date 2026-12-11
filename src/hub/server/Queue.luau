@@ -170,6 +170,8 @@ local function onMatchFound(code: string, userIds: { number })
 	for _, player in going do
 		loadouts[tostring(player.UserId)] = {
 			Outfit = player:GetAttribute("EquippedOutfit"),
+			Backpack = player:GetAttribute("EquippedBackpack"),
+			GunSkin = player:GetAttribute("EquippedGunSkin"),
 			Breaker = player:GetAttribute("EquippedBreaker"),
 		}
 	end

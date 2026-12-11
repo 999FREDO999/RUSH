@@ -11,6 +11,7 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local GuiService = game:GetService("GuiService")
+local HttpService = game:GetService("HttpService")
 local StarterGui = game:GetService("StarterGui")
 local TweenService = game:GetService("TweenService")
 
@@ -132,7 +133,7 @@ local topGui = create("ScreenGui", {
 })
 
 local tabBar = create("Frame", {
-	Size = UDim2.fromOffset(520, 36),
+	Size = UDim2.fromOffset(760, 36),
 	BackgroundTransparency = 1,
 	Parent = topGui,
 }, {
@@ -179,7 +180,10 @@ local function makePage(name: string): Frame
 	return page
 end
 
+local currentPage = "HOME"
+
 local function showPage(name: string)
+	currentPage = name
 	for pageName, page in pages do
 		page.Visible = pageName == name
 		local button = tabButtons[pageName]
@@ -284,7 +288,7 @@ end)
 ---------------------------------------------------------------------------
 
 local lockerPage = makePage("LOCKER")
-local lockerScroll = create("ScrollingFrame", {
+local lockerScroll: ScrollingFrame = create("ScrollingFrame", {
 	Size = UDim2.fromScale(1, 1),
 	BackgroundColor3 = PANEL,
 	BackgroundTransparency = 0.3,
@@ -298,19 +302,53 @@ local lockerScroll = create("ScrollingFrame", {
 	create("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 10) }),
 })
 
-local cardStrokes: { [string]: { [string]: UIStroke } } = { Outfit = {}, Breaker = {} }
+local GREY_TEXT = Color3.fromRGB(170, 170, 185)
+local COIN = Color3.fromRGB(226, 180, 78)
+local POINTS = Color3.fromRGB(140, 170, 220)
 
-local function refreshSelection()
-	for slotName, strokes in cardStrokes do
-		local equipped = player:GetAttribute(`Equipped{slotName}`)
-		for id, stroke in strokes do
-			stroke.Color = if id == equipped then YELLOW else Color3.fromRGB(60, 62, 76)
-			stroke.Thickness = if id == equipped then 3 else 1
+-- The bought items, as the server publishes them ("Category:Id" = true).
+local function ownedSet(): { [string]: boolean }
+	local raw = player:GetAttribute("OwnedItems")
+	if type(raw) == "string" then
+		local ok, decoded = pcall(function()
+			return HttpService:JSONDecode(raw)
+		end)
+		if ok and type(decoded) == "table" then
+			return decoded
 		end
+	end
+	return {}
+end
+
+local function swatchRow(parent: Instance, colors: { Color3 }, height: number)
+	local row = create("Frame", {
+		Position = UDim2.fromOffset(10, 10),
+		Size = UDim2.new(1, -20, 0, height),
+		BackgroundTransparency = 1,
+		Parent = parent,
+	}, { create("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, 3) }) })
+	for _, color in colors do
+		create("Frame", {
+			Size = UDim2.new(1 / #colors, -3, 1, 0),
+			BackgroundColor3 = color,
+			Parent = row,
+		}, { corner(6) })
 	end
 end
 
-local function section(title: string, order: number): Frame
+local function grid(parent: Instance, order: number, cell: Vector2): Frame
+	return create("Frame", {
+		Size = UDim2.new(1, 0, 0, 0),
+		AutomaticSize = Enum.AutomaticSize.Y,
+		BackgroundTransparency = 1,
+		LayoutOrder = order,
+		Parent = parent,
+	}, {
+		create("UIGridLayout", { CellSize = UDim2.fromOffset(cell.X, cell.Y), CellPadding = UDim2.fromOffset(10, 10), SortOrder = Enum.SortOrder.LayoutOrder }),
+	})
+end
+
+local function heading(parent: Instance, title: string, order: number)
 	text({
 		Size = UDim2.new(1, 0, 0, 24),
 		Font = FONT_HEAVY,
@@ -318,104 +356,231 @@ local function section(title: string, order: number): Frame
 		TextColor3 = PURPLE,
 		TextXAlignment = Enum.TextXAlignment.Left,
 		LayoutOrder = order,
-		Parent = lockerScroll,
+		Parent = parent,
 	})
-	return create("Frame", {
-		Size = UDim2.new(1, 0, 0, 0),
-		AutomaticSize = Enum.AutomaticSize.Y,
-		BackgroundTransparency = 1,
-		LayoutOrder = order + 1,
-		Parent = lockerScroll,
+end
+
+local function scrollPage(page: Frame): ScrollingFrame
+	return create("ScrollingFrame", {
+		Size = UDim2.fromScale(1, 1),
+		BackgroundColor3 = PANEL,
+		BackgroundTransparency = 0.3,
+		ScrollBarThickness = 6,
+		AutomaticCanvasSize = Enum.AutomaticSize.Y,
+		CanvasSize = UDim2.new(),
+		Parent = page,
 	}, {
-		create("UIGridLayout", { CellSize = UDim2.fromOffset(110, 110), CellPadding = UDim2.fromOffset(10, 10), SortOrder = Enum.SortOrder.LayoutOrder }),
+		corner(),
+		create("UIPadding", { PaddingLeft = UDim.new(0, 16), PaddingRight = UDim.new(0, 16), PaddingTop = UDim.new(0, 14), PaddingBottom = UDim.new(0, 14) }),
+		create("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 10) }),
 	})
 end
 
-local function card(grid: Frame, slotName: string, id: string, name: string, colors: { Color3 }, order: number)
-	local button = create("TextButton", {
-		BackgroundColor3 = Color3.fromRGB(34, 36, 48),
-		Text = "",
-		AutoButtonColor = true,
-		LayoutOrder = order,
-		Parent = grid,
-	}, { corner(8) })
-	local stroke = create("UIStroke", { ApplyStrokeMode = Enum.ApplyStrokeMode.Border, Parent = button })
-	cardStrokes[slotName][id] = stroke
+-- Only what you own shows here: free items plus what you bought in the Store.
+-- Your picks are saved and go with you into every match.
+lockerScroll:Destroy()
+lockerScroll = scrollPage(lockerPage)
 
-	local swatch = create("Frame", {
-		Position = UDim2.fromOffset(10, 10),
-		Size = UDim2.new(1, -20, 0, 62),
-		BackgroundTransparency = 1,
-		Parent = button,
-	}, { create("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, 3) }) })
-	for _, color in colors do
-		create("Frame", {
-			Size = UDim2.new(1 / #colors, -3, 1, 0),
-			BackgroundColor3 = color,
-			Parent = swatch,
-		}, { corner(4) })
+local function rebuildLocker()
+	for _, child in lockerScroll:GetChildren() do
+		if not child:IsA("UIComponent") and not child:IsA("UIListLayout") then
+			child:Destroy()
+		end
 	end
-	text({ Position = UDim2.new(0, 6, 1, -32), Size = UDim2.new(1, -12, 0, 24), Text = name, Parent = button })
-
-	button.Activated:Connect(function()
-		equipRemote:FireServer(slotName, id)
-	end)
+	local owned = ownedSet()
+	for index, category in Cosmetics.Categories do
+		heading(lockerScroll, Cosmetics.CategoryNames[category], index * 2)
+		local cards = grid(lockerScroll, index * 2 + 1, Vector2.new(110, 110))
+		local equipped = player:GetAttribute(`Equipped{category}`)
+		for order, item in Cosmetics.list(category) do
+			if Cosmetics.owns(owned, category, item.Id) then
+				local isOn = item.Id == equipped
+				local button = create("TextButton", {
+					BackgroundColor3 = Color3.fromRGB(34, 36, 48),
+					Text = "",
+					AutoButtonColor = true,
+					LayoutOrder = order,
+					Parent = cards,
+				}, {
+					corner(12),
+					create("UIStroke", {
+						ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
+						Color = if isOn then YELLOW else Color3.fromRGB(60, 62, 76),
+						Thickness = if isOn then 3 else 1,
+					}),
+				})
+				swatchRow(button, Cosmetics.swatch(category, item), 62)
+				text({ Position = UDim2.new(0, 6, 1, -32), Size = UDim2.new(1, -12, 0, 24), Text = item.Name, Parent = button })
+				button.Activated:Connect(function()
+					equipRemote:FireServer(category, item.Id)
+				end)
+			end
+		end
+	end
+	text({
+		Size = UDim2.new(1, 0, 0, 40),
+		TextScaled = false,
+		TextSize = 15,
+		TextWrapped = true,
+		Text = "Looks never change how you play. Your picks are saved and go with you into every match.",
+		TextColor3 = GREY_TEXT,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		LayoutOrder = 100,
+		Parent = lockerScroll,
+	})
 end
-
-local outfitGrid = section("OUTFIT", 1)
-for index, outfit in Cosmetics.Outfits do
-	local colors = if outfit.Head
-		then { outfit.Torso :: Color3, outfit.Arms :: Color3, outfit.Legs :: Color3 }
-		else { Color3.fromRGB(90, 90, 110) }
-	card(outfitGrid, "Outfit", outfit.Id, outfit.Name, colors, index)
-end
-local breakerGrid = section("BREAKER (melee)", 3)
-for index, skin in Cosmetics.BreakerSkins do
-	card(breakerGrid, "Breaker", skin.Id, skin.Name, { skin.Color }, index)
-end
-text({
-	Size = UDim2.new(1, 0, 0, 40),
-	TextScaled = false,
-	TextSize = 15,
-	TextWrapped = true,
-	Text = "Looks never change how you play. Saving your picks comes in a later update.",
-	TextColor3 = Color3.fromRGB(170, 170, 185),
-	TextXAlignment = Enum.TextXAlignment.Left,
-	LayoutOrder = 5,
-	Parent = lockerScroll,
-})
-
-player:GetAttributeChangedSignal("EquippedOutfit"):Connect(refreshSelection)
-player:GetAttributeChangedSignal("EquippedBreaker"):Connect(refreshSelection)
-refreshSelection()
 
 ---------------------------------------------------------------------------
--- STORE page (placeholder until coins arrive)
+-- STORE page: items change every day; Rush Points and coin packs below them
 ---------------------------------------------------------------------------
 
 local storePage = makePage("STORE")
-create("Frame", {
-	Size = UDim2.new(1, 0, 0, 170),
-	BackgroundColor3 = PANEL,
-	BackgroundTransparency = 0.3,
-	Parent = storePage,
-}, {
-	corner(),
-	create("UIStroke", { Color = WHITE, Transparency = 0.85, Thickness = 1 }),
-	text({ Position = UDim2.fromOffset(18, 14), Size = UDim2.new(1, -36, 0, 22), Text = "STORE", TextColor3 = PURPLE, TextXAlignment = Enum.TextXAlignment.Left }),
-	text({ Position = UDim2.fromOffset(18, 40), Size = UDim2.new(1, -36, 0, 34), Font = FONT_HEAVY, Text = "COMING SOON", TextXAlignment = Enum.TextXAlignment.Left }),
-	text({
-		Position = UDim2.fromOffset(18, 84),
-		Size = UDim2.new(1, -36, 0, 70),
+local storeScroll = scrollPage(storePage)
+local rotationLabel: TextLabel
+local shownRotation = -1
+
+local function priceText(item: any): (string, Color3)
+	if item.PricePoints then
+		return `{item.PricePoints} RP`, POINTS
+	end
+	return `{item.Price} coins`, COIN
+end
+
+local function rebuildStore()
+	for _, child in storeScroll:GetChildren() do
+		if not child:IsA("UIComponent") and not child:IsA("UIListLayout") then
+			child:Destroy()
+		end
+	end
+	local owned = ownedSet()
+	shownRotation = Cosmetics.shopRotation(workspace:GetServerTimeNow())
+
+	heading(storeScroll, "TODAY'S ITEMS", 1)
+	rotationLabel = text({
+		Size = UDim2.new(1, 0, 0, 18),
 		TextScaled = false,
-		TextSize = 16,
-		TextWrapped = true,
-		TextYAlignment = Enum.TextYAlignment.Top,
+		TextSize = 14,
+		Text = "",
+		TextColor3 = GREY_TEXT,
 		TextXAlignment = Enum.TextXAlignment.Left,
-		TextColor3 = Color3.fromRGB(170, 170, 185),
-		Text = "Win matches to earn coins, then spend them here on outfits and Breaker skins. Looks only, never an advantage.",
-	}),
+		LayoutOrder = 2,
+		Parent = storeScroll,
+	})
+	local items = grid(storeScroll, 3, Vector2.new(165, 150))
+	for order, entry in Cosmetics.shopItems(shownRotation) do
+		local item = Cosmetics.find(entry.Category, entry.Id)
+		if item then
+			local isOwned = Cosmetics.owns(owned, entry.Category, entry.Id)
+			local cardFrame = create("Frame", {
+				BackgroundColor3 = Color3.fromRGB(34, 36, 48),
+				LayoutOrder = order,
+				Parent = items,
+			}, { corner(12), create("UIStroke", { Color = Color3.fromRGB(60, 62, 76), Thickness = 1 }) })
+			swatchRow(cardFrame, Cosmetics.swatch(entry.Category, item), 52)
+			text({ Position = UDim2.fromOffset(10, 66), Size = UDim2.new(1, -20, 0, 20), Text = item.Name, TextXAlignment = Enum.TextXAlignment.Left, Parent = cardFrame })
+			text({
+				Position = UDim2.fromOffset(10, 86),
+				Size = UDim2.new(1, -20, 0, 14),
+				TextScaled = false,
+				TextSize = 12,
+				Text = Cosmetics.CategoryNames[entry.Category],
+				TextColor3 = GREY_TEXT,
+				TextXAlignment = Enum.TextXAlignment.Left,
+				Parent = cardFrame,
+			})
+			local label, color = priceText(item)
+			local buyButton = create("TextButton", {
+				Position = UDim2.new(0, 10, 1, -40),
+				Size = UDim2.new(1, -20, 0, 30),
+				BackgroundColor3 = if isOwned then Color3.fromRGB(60, 62, 70) else color,
+				AutoButtonColor = not isOwned,
+				Font = FONT_HEAVY,
+				Text = if isOwned then "OWNED" else label,
+				TextScaled = true,
+				TextColor3 = if isOwned then GREY_TEXT else DARK_TEXT,
+				Parent = cardFrame,
+			}, { create("UICorner", { CornerRadius = UDim.new(0.5, 0) }), create("UIPadding", { PaddingTop = UDim.new(0, 6), PaddingBottom = UDim.new(0, 6) }) })
+			if not isOwned then
+				buyButton.Activated:Connect(function()
+					Remotes.get("Buy"):FireServer(entry.Category, entry.Id)
+				end)
+			end
+		end
+	end
+
+	heading(storeScroll, "RUSH POINTS", 4)
+	text({
+		Size = UDim2.new(1, 0, 0, 34),
+		TextScaled = false,
+		TextSize = 14,
+		TextWrapped = true,
+		Text = "Bought with Robux. Use them on premium items, or swap them for coins.",
+		TextColor3 = GREY_TEXT,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		TextYAlignment = Enum.TextYAlignment.Top,
+		LayoutOrder = 5,
+		Parent = storeScroll,
+	})
+	local packs = grid(storeScroll, 6, Vector2.new(108, 74))
+	for index, pack in Config.Economy.PointPacks do
+		local button = create("TextButton", {
+			BackgroundColor3 = Color3.fromRGB(34, 36, 48),
+			Text = "",
+			LayoutOrder = index,
+			Parent = packs,
+		}, { corner(12), create("UIStroke", { Color = POINTS, Transparency = 0.5, Thickness = 1, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }) })
+		text({ Position = UDim2.fromOffset(8, 8), Size = UDim2.new(1, -16, 0, 30), Font = FONT_HEAVY, Text = `{pack.Points} RP`, TextColor3 = POINTS, Parent = button })
+		text({ Position = UDim2.fromOffset(8, 44), Size = UDim2.new(1, -16, 0, 20), Text = `R$ {pack.Robux}`, Parent = button })
+		button.Activated:Connect(function()
+			Remotes.get("BuyPoints"):FireServer(index)
+		end)
+	end
+
+	heading(storeScroll, "COINS", 7)
+	local coinPacks = grid(storeScroll, 8, Vector2.new(165, 74))
+	for index, pack in Config.Economy.CoinPacks do
+		local button = create("TextButton", {
+			BackgroundColor3 = Color3.fromRGB(34, 36, 48),
+			Text = "",
+			LayoutOrder = index,
+			Parent = coinPacks,
+		}, { corner(12), create("UIStroke", { Color = COIN, Transparency = 0.5, Thickness = 1, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }) })
+		text({ Position = UDim2.fromOffset(8, 8), Size = UDim2.new(1, -16, 0, 30), Font = FONT_HEAVY, Text = `{pack.Coins} coins`, TextColor3 = COIN, Parent = button })
+		text({ Position = UDim2.fromOffset(8, 44), Size = UDim2.new(1, -16, 0, 20), Text = `{pack.Points} RP`, Parent = button })
+		button.Activated:Connect(function()
+			Remotes.get("BuyCoins"):FireServer(index)
+		end)
+	end
+end
+
+-- Your coins and Rush Points, in the top bar.
+local wallet = text({
+	Size = UDim2.fromOffset(190, 30),
+	TextScaled = false,
+	TextSize = 17,
+	RichText = true,
+	Text = "",
+	LayoutOrder = 10,
+	Parent = tabBar,
 })
+local function refreshWallet()
+	local coins = (player:GetAttribute("Coins") :: number?) or 0
+	local points = (player:GetAttribute("Points") :: number?) or 0
+	wallet.Text = `<font color="#E2B44E">{coins} coins</font>   <font color="#8CAADC">{points} RP</font>`
+end
+
+player:GetAttributeChangedSignal("Coins"):Connect(refreshWallet)
+player:GetAttributeChangedSignal("Points"):Connect(refreshWallet)
+player:GetAttributeChangedSignal("OwnedItems"):Connect(function()
+	rebuildLocker()
+	rebuildStore()
+end)
+for _, category in Cosmetics.Categories do
+	player:GetAttributeChangedSignal(`Equipped{category}`):Connect(rebuildLocker)
+end
+refreshWallet()
+rebuildLocker()
+rebuildStore()
 
 ---------------------------------------------------------------------------
 -- Messages from the server
@@ -453,6 +618,26 @@ local FIELD_OF_VIEW = 50
 local PODIUM_SPAN = 27 -- studs from the outside of the left podium to the right one, plus a little room
 local MENU_WIDTH = 440 -- the menu column on the right, with padding
 
+-- Bottom-of-screen warning while you're queued but browsing the Locker or Store.
+local WARN_SECONDS = 15
+local queueBanner = create("Frame", {
+	AnchorPoint = Vector2.new(0.5, 1),
+	Position = UDim2.new(0.5, 0, 1, -70),
+	Size = UDim2.fromOffset(420, 46),
+	BackgroundColor3 = PANEL,
+	BackgroundTransparency = 0.15,
+	Visible = false,
+	Parent = gui,
+}, { create("UICorner", { CornerRadius = UDim.new(0.5, 0) }) })
+local bannerStroke = create("UIStroke", { Color = YELLOW, Thickness = 2, Transparency = 0.6, Parent = queueBanner })
+local bannerText = text({
+	Position = UDim2.fromOffset(20, 10),
+	Size = UDim2.new(1, -40, 1, -20),
+	Font = FONT_HEAVY,
+	Text = "",
+	Parent = queueBanner,
+})
+
 local startsIn = -1
 local startsInSetAt = os.clock()
 player:GetAttributeChangedSignal("QueueStartsIn"):Connect(function()
@@ -485,7 +670,37 @@ RunService.RenderStepped:Connect(function()
 		camera.FieldOfView = FIELD_OF_VIEW
 	end
 
+	-- New Store items at the end of each day (server time).
+	local serverTime = workspace:GetServerTimeNow()
+	if Cosmetics.shopRotation(serverTime) ~= shownRotation then
+		rebuildStore()
+	end
+	local nextRotation = (shownRotation + 1) * Cosmetics.ShopRotationSeconds
+	local left = math.max(0, nextRotation - serverTime)
+	rotationLabel.Text = string.format("New items in %d:%02d:%02d", left // 3600, (left % 3600) // 60, left % 60)
+
 	local state = player:GetAttribute("QueueState") or "Idle"
+	local remaining = if startsIn >= 0 then startsIn - (os.clock() - startsInSetAt) else -1
+	if (state == "Queued" or state == "Teleporting") and currentPage ~= "HOME" then
+		queueBanner.Visible = true
+		if state == "Teleporting" then
+			bannerText.Text = "MATCH FOUND. DROPPING YOU IN..."
+			bannerText.TextColor3 = YELLOW
+			bannerStroke.Transparency = 0
+		elseif remaining >= 0 and remaining <= WARN_SECONDS then
+			bannerText.Text = `MATCH STARTING IN {math.max(0, math.ceil(remaining))}`
+			bannerText.TextColor3 = YELLOW
+			-- Pulses to catch your eye.
+			bannerStroke.Transparency = 0.5 + 0.5 * math.sin(os.clock() * 8)
+		else
+			bannerText.Text = if remaining >= 0 then `In queue. Match starts in {formatTime(remaining)}` else "In queue. Waiting for players..."
+			bannerText.TextColor3 = WHITE
+			bannerStroke.Transparency = 0.6
+		end
+	else
+		queueBanner.Visible = false
+	end
+
 	if state == "Queued" then
 		queuePanel.Visible = true
 		queueTitle.Text = "IN QUEUE"
