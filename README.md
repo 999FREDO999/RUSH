@@ -1,6 +1,6 @@
 # RUSH
 
-An original Roblox battle royale. Up to ~100 players queue from their own saved base,
+An original Roblox battle royale. Up to ~100 players queue from the lobby,
 drop into a match, loot, survive the shrinking zone, and the last one standing wins.
 Winners earn coins that are spent on cosmetics only (no pay-to-win).
 
@@ -26,11 +26,11 @@ RUSH is one Roblox experience with two places:
 
 | Place | What it is | Rojo project file | Code folder |
 |-------|------------|-------------------|-------------|
-| **Hub** (start place) | Your personal saved base, the shop, and the queue | `default.project.json` | `src/hub/` |
+| **Hub** (start place) | The menu lobby: your character, the Locker, and the queue | `default.project.json` | `src/hub/` |
 | **Match** | The battle royale map where the match is played | `match.project.json` | `src/match/` |
 
 Code used by both places goes in `src/shared/`. Players are moved between the places
-with `TeleportService`, and progress (coins, cosmetics, base) is saved with DataStores.
+with `TeleportService`, and progress (coins, cosmetics) is saved with DataStores.
 
 ## Folder layout
 
@@ -47,9 +47,10 @@ src/
     StormMath.luau       storm circle math (server and clients agree)
     Remotes.luau         messages between server and players
     TeleportHelper.luau  teleports between hub and match, with retries
+    Cosmetics.luau       Locker outfits and Breaker skins (looks only)
   hub/
-    server/              ServerScriptService.Hub (hub builder, matchmaking queue)
-    client/              StarterPlayer.StarterPlayerScripts.Hub (Play button, queue status)
+    server/              ServerScriptService.Hub (lobby stages, Locker, matchmaking queue)
+    client/              StarterPlayer.StarterPlayerScripts.Hub (lobby menu, camera, queue panel)
   match/
     server/              ServerScriptService.Match (map, loot, weapons, storm, match flow)
     client/              StarterPlayer.StarterPlayerScripts.Match (HUD, controls, storm wall)
@@ -71,8 +72,9 @@ File name endings tell Rojo what to make in Studio:
 **Phase 1: playable match prototype.** The Match place has a grey-box island, 3 weapons,
 floor loot, the 7-stage dynamic storm, eliminations and a winner screen.
 **To try it, follow [docs/MATCH_PROTOTYPE.md](docs/MATCH_PROTOTYPE.md).**
-**Phase 2: hub, queue and teleport.** The Hub place has a plaza with a Play pad and a
-shared Solo queue that sends players into a private match and back.
+**Phase 2: lobby, queue and teleport.** The Hub place is a menu lobby (your character on a
+stage, PLAY and LOCKER tabs) with a shared Solo queue that sends players into a private
+match and back.
 **To publish and test it, follow [docs/PUBLISHING.md](docs/PUBLISHING.md).**
 
 ## Cost

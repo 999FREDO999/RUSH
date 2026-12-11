@@ -13,6 +13,7 @@ local NAMES = {
 	"ReturnToHub", -- () leave the match early and go back to the hub
 	"QueueJoin", -- () join the matchmaking queue (hub)
 	"QueueLeave", -- () leave the matchmaking queue (hub)
+	"Equip", -- (slot: "Outfit" | "Breaker", id: string) pick a look in the lobby Locker
 
 	-- Server -> client
 	"Tracer", -- (from: Vector3, hits: {Vector3}) draw bullet lines

@@ -165,7 +165,15 @@ local function onMatchFound(code: string, userIds: { number })
 		return
 	end
 
-	local data = { Mode = "Solo", Expected = #userIds }
+	-- Each player's Locker choices travel with them into the match.
+	local loadouts = {}
+	for _, player in going do
+		loadouts[tostring(player.UserId)] = {
+			Outfit = player:GetAttribute("EquippedOutfit"),
+			Breaker = player:GetAttribute("EquippedBreaker"),
+		}
+	end
+	local data = { Mode = "Solo", Expected = #userIds, Loadouts = loadouts }
 	if not TeleportHelper.teleportToReserved(TeleportHelper.resolvePlaceId(Config.PlaceIds.Match), code, going, data) then
 		for _, player in going do
 			setStatus(player, "Idle")

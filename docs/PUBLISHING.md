@@ -1,9 +1,10 @@
-# Hub, queue and teleport (Phase 2): how to test it
+# Lobby, queue and teleport (Phase 2): how to test it
 
 RUSH is now one experience with two places:
 
-- **Hub** (the start place): where players join. Step on the yellow **PLAY** pad or press
-  the **PLAY (Solo)** button to join the queue.
+- **Hub** (the start place): the lobby. Your character stands on a stage. The **LOCKER** tab
+  changes your outfit and Breaker look; the **PLAY** tab has the big PLAY button, and once
+  you're queued it shows how many players are in the queue and when the match starts.
 - **Match**: the battle royale. The queue makes a private match server, sends the group
   there together, and everyone comes back to the hub when the match ends.
 
@@ -12,14 +13,16 @@ So there are two kinds of test: a quick one in Studio, and the real one in the p
 
 ---
 
-## Quick test in Studio (hub only)
+## Quick test in Studio (lobby only)
 
 1. Make sure a Rojo window is serving the **Hub** on port **34872** (`rojo serve`).
 2. In Studio, open a fresh **Baseplate**, then **Plugins > Rojo**, set the port to **34872**,
    and click **Connect**.
-3. Press **Play**. You spawn on the plaza. Step on the **PLAY** pad or press **PLAY (Solo)**.
-4. The button turns into **CANCEL** and counts down. When it reaches 0 you see
-   "Match found! ... Teleports only work in the published game". That means the queue works.
+3. Press **Play**. You see your character on a stage with the PLAY and LOCKER tabs.
+4. Try the **LOCKER**: click outfits and Breaker skins and watch your character change.
+5. Go back to **PLAY** and press **PLAY**. The queue panel shows the player count and a
+   countdown. When it reaches 0 you see "Match found! ... Teleports only work in the
+   published game". That means the queue works.
 
 ## One-time setup: publish both places
 
@@ -52,12 +55,12 @@ In the **Hub** window: **Home > Game Settings > Security**, turn on
 
 1. Go to your RUSH experience page on roblox.com (or **File > Game Settings > Basic Info**
    to find it) and press **Play**.
-2. You join the hub. Press **PLAY (Solo)**.
-3. After the countdown, you're sent to the Match. The warm-up starts when you arrive.
+2. You arrive in the lobby. Pick a look in the **LOCKER** if you like, then press **PLAY**.
+3. After the countdown, you're sent to the Match wearing your Locker picks. The warm-up starts when you arrive.
 4. Play the match. When it ends (or after you're eliminated, with **Back to hub**), you're
-   sent back to the hub.
+   sent back to the lobby.
 
-To test with a friend: both press Play in the hub within the countdown, and you land in the
+To test with a friend: both press PLAY in the lobby within the countdown, and you land in the
 same match.
 
 ## After code changes
@@ -85,5 +88,5 @@ Queue settings are in `src/shared/Config.luau` under `Queue`. They are set for t
 ## Not in this phase
 
 - Duos (the queue is Solo only for now)
-- Saving coins and stats (Phase 3)
-- Bases on the plots (Phase 3)
+- Saving coins, stats and your Locker picks (Phase 3)
+- Real outfit art (the Locker has simple colour styles for now)

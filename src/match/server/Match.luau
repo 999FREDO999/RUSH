@@ -17,6 +17,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
 local Config = require(ReplicatedStorage.Shared.Config)
+local Cosmetics = require(ReplicatedStorage.Shared.Cosmetics)
 local MapLayout = require(ReplicatedStorage.Shared.MapLayout)
 local MatchConfig = require(ReplicatedStorage.Shared.MatchConfig)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
@@ -38,6 +39,7 @@ matchState.Name = "MatchState"
 matchState.Parent = ReplicatedStorage
 
 local rng = Random.new()
+local applyLoadout: (Player, Humanoid) -> ()
 
 -- True when this server was made by the hub's queue for one match.
 local IS_RESERVED = game.PrivateServerId ~= "" and game.PrivateServerOwnerId == 0
@@ -205,6 +207,39 @@ end
 -- Spawning
 ---------------------------------------------------------------------------
 
+-- Shows the looks the player picked in the lobby Locker (they arrive with the teleport).
+function applyLoadout(player: Player, humanoid: Humanoid)
+	local backpack = player:FindFirstChildOfClass("Backpack")
+	local breaker = backpack and backpack:FindFirstChild("Breaker")
+	local handle = breaker and breaker:FindFirstChild("Handle")
+	if handle and handle:IsA("BasePart") then
+		local skin = Cosmetics.getBreakerSkin(player:GetAttribute("EquippedBreaker") :: string?)
+		handle.Color = skin.Color
+		handle.Material = skin.Material
+	end
+	local outfit = player:GetAttribute("EquippedOutfit") :: string?
+	if outfit and outfit ~= "Avatar" then
+		task.spawn(Cosmetics.applyOutfit, player, humanoid, outfit)
+	end
+end
+
+local function readLoadout(player: Player)
+	local ok, joinData = pcall(function()
+		return player:GetJoinData()
+	end)
+	local data = if ok and joinData then (joinData :: any).TeleportData else nil
+	local loadouts = type(data) == "table" and data.Loadouts
+	local mine = type(loadouts) == "table" and loadouts[tostring(player.UserId)]
+	if type(mine) == "table" then
+		if type(mine.Outfit) == "string" then
+			player:SetAttribute("EquippedOutfit", mine.Outfit)
+		end
+		if type(mine.Breaker) == "string" then
+			player:SetAttribute("EquippedBreaker", mine.Breaker)
+		end
+	end
+end
+
 local function onCharacterAdded(player: Player, character: Model)
 	local humanoid = character:WaitForChild("Humanoid") :: Humanoid
 	humanoid.MaxHealth = 100
@@ -212,6 +247,7 @@ local function onCharacterAdded(player: Player, character: Model)
 	humanoid.WalkSpeed = MatchConfig.WalkSpeed
 	player:SetAttribute("Shield", 0)
 	Loot.giveStarter(player)
+	applyLoadout(player, humanoid)
 
 	humanoid.Died:Connect(function()
 		local state = getState()
@@ -255,6 +291,7 @@ local function onPlayerAdded(player: Player)
 	player:SetAttribute("Alive", false)
 	player:SetAttribute("InMatch", false)
 	player:SetAttribute("Kills", 0)
+	readLoadout(player)
 	player.CharacterAdded:Connect(function(character)
 		onCharacterAdded(player, character)
 	end)
