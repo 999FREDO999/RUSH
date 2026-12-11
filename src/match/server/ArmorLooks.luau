@@ -68,7 +68,13 @@ local function fallbackPlate(character: Model, level: number): Model?
 end
 
 local function build(player: Player, character: Model, slot: string, current: Model?): Model?
-	if current then
+	-- Take the old piece off with the lobby's remover when there is one (it also brings
+	-- back outfit gear the armour was hiding).
+	local remover = if slot == "Helmet" then Cosmetics.removeHelmet else Cosmetics.removeChestPlate
+	if type(remover) == "function" then
+		pcall(remover, character)
+	end
+	if current and current.Parent then
 		current:Destroy()
 	end
 	local level = (player:GetAttribute(slot .. "Level") :: number?) or 0

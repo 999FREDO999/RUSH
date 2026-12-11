@@ -517,7 +517,8 @@ local function attachGlider(player: Player, root: BasePart): Model?
 		return nil
 	end
 	glider.PrimaryPart = base
-	glider:PivotTo(root.CFrame * CFrame.new(0, 1.5, 0))
+	-- Hands' bar just above the head: lobby gliders have it ~0.6 above Root, the plain one 0.2.
+	glider:PivotTo(root.CFrame * CFrame.new(0, if model then 2.8 else 3.2, 0))
 	for _, d in glider:GetDescendants() do
 		if d:IsA("BasePart") then
 			d.Anchored = false
