@@ -229,6 +229,10 @@ Cosmetics.BreakerSkins = {
 	-- Store Breakers
 	{ Id = "Ember", Name = "Ember", Price = 400, Color = Color3.fromRGB(130, 50, 40), Material = Enum.Material.Metal },
 	{ Id = "Rebar", Name = "Rebar", Price = 300, Color = Color3.fromRGB(120, 76, 50), Material = Enum.Material.CorrodedMetal },
+	{ Id = "Gunmetal", Name = "Gunmetal", Price = 350, Color = Color3.fromRGB(58, 62, 68), Material = Enum.Material.Metal },
+	{ Id = "Olive", Name = "Olive Drab", Price = 300, Color = Color3.fromRGB(84, 90, 62), Material = Enum.Material.SmoothPlastic },
+	{ Id = "Copper", Name = "Copper", Price = 450, Color = Color3.fromRGB(150, 96, 66), Material = Enum.Material.Metal },
+	{ Id = "Bone", Name = "Bone", PricePoints = 300, Color = Color3.fromRGB(206, 198, 178), Material = Enum.Material.SmoothPlastic },
 } :: { BreakerSkin }
 
 Cosmetics.Backpacks = {
@@ -258,11 +262,14 @@ Cosmetics.GunSkins = {
 
 -- The four Locker slots. Each player's pick is saved as player attribute Equipped<Slot>.
 Cosmetics.Categories = { "Outfit", "Backpack", "GunSkin", "Breaker" }
-Cosmetics.CategoryNames = { Outfit = "OUTFIT", Backpack = "BACKPACK", GunSkin = "GUN SKIN", Breaker = "BREAKER (melee)" }
+Cosmetics.CategoryNames = { Outfit = "OUTFIT", Backpack = "BACKPACK", GunSkin = "GUN CAMO", Breaker = "MELEE CAMO" }
+-- Section titles in the Store.
+Cosmetics.StoreSectionNames = { Outfit = "OUTFITS", Backpack = "BACKPACKS", GunSkin = "GUN CAMOS", Breaker = "MELEE CAMOS" }
 Cosmetics.Defaults = { Outfit = "Avatar", Backpack = "None", GunSkin = "Factory", Breaker = "Classic" }
 
 -- How many items the Store shows at once, and how often they change.
-Cosmetics.ShopSize = 6
+-- How many items of each kind are in the Store each day.
+Cosmetics.ShopPerCategory = 2
 Cosmetics.ShopRotationSeconds = 24 * 60 * 60
 
 function Cosmetics.list(category: string): { any }
@@ -318,10 +325,10 @@ function Cosmetics.shopRotation(serverTime: number): number
 end
 
 -- The items for sale in one rotation: the same on every server and every device.
--- Always at least one of each kind, then filled up from the rest.
+-- ShopPerCategory of each kind, in Cosmetics.Categories order.
 function Cosmetics.shopItems(rotation: number): { { Category: string, Id: string } }
 	local random = Random.new(rotation * 7919 + 13)
-	local byCategory: { [string]: { { Category: string, Id: string } } } = {}
+	local picks = {}
 	for _, category in Cosmetics.Categories do
 		local priced = {}
 		for _, item in Cosmetics.list(category) do
@@ -333,23 +340,9 @@ function Cosmetics.shopItems(rotation: number): { { Category: string, Id: string
 			local j = random:NextInteger(1, i)
 			priced[i], priced[j] = priced[j], priced[i]
 		end
-		byCategory[category] = priced
-	end
-	local picks = {}
-	for _, category in Cosmetics.Categories do
-		local first = table.remove(byCategory[category], 1)
-		if first then
-			table.insert(picks, first)
+		for i = 1, math.min(Cosmetics.ShopPerCategory, #priced) do
+			table.insert(picks, priced[i])
 		end
-	end
-	local rest = {}
-	for _, category in Cosmetics.Categories do
-		for _, entry in byCategory[category] do
-			table.insert(rest, entry)
-		end
-	end
-	while #picks < Cosmetics.ShopSize and #rest > 0 do
-		table.insert(picks, table.remove(rest, random:NextInteger(1, #rest)) :: { Category: string, Id: string })
 	end
 	return picks
 end

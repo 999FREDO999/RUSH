@@ -4,7 +4,7 @@
 - **Coins** are earned in matches: `Config.Economy.PlayCoins` for playing, plus `EliminationCoins` per elimination, plus `WinCoins` for winning, plus a small bonus for the top 10 or top 25. They can also be bought with Robux (`CoinPacks`). They're saved as soon as you're out or you win.
 - **Rush Points (RP)** are only bought with Robux (`PointPacks`). They buy premium items.
 - **XP and levels:** XP is earned in matches for finishing, eliminations, placement (top 25 / 10 / 5) and winning (`Config.Progression`). It fills the level bar in the lobby's top bar. Levels don't buy anything yet; level rewards can come later.
-- **Store:** 6 items a day, the same on every server, changing at midnight UTC. Prices are on each item in `src/shared/Cosmetics.luau` (`Price` = coins, `PricePoints` = RP, neither = free for everyone).
+- **Store:** one section per slot (Outfits, Backpacks, Melee camos, Gun camos) with `Cosmetics.ShopPerCategory` items each per day (2), the same on every server, changing at midnight UTC. Below them: Get Rush Points and Get Coins (Robux packs). Owned items show Equip / Unequip. Prices are on each item in `src/shared/Cosmetics.luau` (`Price` = coins, `PricePoints` = RP, neither = free for everyone).
 - **Locker:** shows only what you own. Your Outfit, Backpack, Gun skin and Breaker are saved and go with you into every match.
 
 Everything only changes looks, never how you play.

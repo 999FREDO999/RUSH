@@ -350,8 +350,8 @@ local function grid(parent: Instance, order: number, cell: Vector2): Frame
 	})
 end
 
-local function heading(parent: Instance, title: string, order: number)
-	text({
+local function heading(parent: Instance, title: string, order: number): TextLabel
+	return text({
 		Size = UDim2.new(1, 0, 0, 24),
 		Font = FONT_HEAVY,
 		Text = title,
@@ -452,8 +452,60 @@ end
 
 local storePage = makePage("STORE")
 local storeScroll = scrollPage(storePage)
+-- Leave room at the top for the section buttons.
+storeScroll.Position = UDim2.fromOffset(0, 46)
+storeScroll.Size = UDim2.new(1, 0, 1, -46)
 local rotationLabel: TextLabel
 local shownRotation = -1
+local sectionAnchors: { [string]: GuiObject } = {}
+
+local SECTION_INFO = {
+	Outfit = "Body colours and gear. Worn in the lobby and in matches.",
+	Backpack = "Sits on your back in the lobby and in matches.",
+	Breaker = "Paints your Breaker, the melee you always carry.",
+	GunSkin = "Paints every gun you pick up in a match.",
+}
+local STORE_ORDER = { "Outfit", "Backpack", "Breaker", "GunSkin" }
+
+-- Section buttons above the Store: tap one to jump to it.
+local jumpBar = create("Frame", {
+	Size = UDim2.new(1, 0, 0, 38),
+	BackgroundTransparency = 1,
+	Parent = storePage,
+}, {
+	create("UIGridLayout", {
+		CellSize = UDim2.new(1 / 3, -4, 0, 17),
+		CellPadding = UDim2.fromOffset(6, 4),
+		SortOrder = Enum.SortOrder.LayoutOrder,
+	}),
+})
+local JUMPS = {
+	{ "OUTFITS", "Outfit" },
+	{ "BACKPACKS", "Backpack" },
+	{ "MELEE CAMOS", "Breaker" },
+	{ "GUN CAMOS", "GunSkin" },
+	{ "GET RP", "Points" },
+	{ "GET COINS", "Coins" },
+}
+for order, jump in JUMPS do
+	local button = create("TextButton", {
+		BackgroundColor3 = PANEL,
+		BackgroundTransparency = 0.25,
+		Font = FONT_HEAVY,
+		Text = jump[1],
+		TextSize = 12,
+		TextColor3 = if jump[2] == "Points" then POINTS elseif jump[2] == "Coins" then COIN else WHITE,
+		LayoutOrder = order,
+		Parent = jumpBar,
+	}, { create("UICorner", { CornerRadius = UDim.new(0.5, 0) }), create("UIStroke", { Color = WHITE, Transparency = 0.85, Thickness = 1, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }) })
+	button.Activated:Connect(function()
+		local anchor = sectionAnchors[jump[2]]
+		if anchor then
+			local y = anchor.AbsolutePosition.Y - storeScroll.AbsolutePosition.Y + storeScroll.CanvasPosition.Y - 6
+			storeScroll.CanvasPosition = Vector2.new(0, math.max(0, y))
+		end
+	end)
+end
 
 local function priceText(item: any): (string, Color3)
 	if item.PricePoints then
@@ -462,16 +514,93 @@ local function priceText(item: any): (string, Color3)
 	return `{item.Price} coins`, COIN
 end
 
+local function storeCard(parent: Instance, order: number, category: string, item: any, owned: { [string]: boolean })
+	local isOwned = Cosmetics.owns(owned, category, item.Id)
+	local premium = item.PricePoints ~= nil
+	local cardFrame = create("Frame", {
+		BackgroundColor3 = Color3.fromRGB(34, 36, 48),
+		LayoutOrder = order,
+		Parent = parent,
+	}, { corner(12), create("UIStroke", { Color = if premium then POINTS else Color3.fromRGB(60, 62, 76), Transparency = if premium then 0.4 else 0, Thickness = 1 }) })
+	swatchRow(cardFrame, Cosmetics.swatch(category, item), 56)
+	text({ Position = UDim2.fromOffset(10, 72), Size = UDim2.new(1, -20, 0, 20), Text = item.Name, TextXAlignment = Enum.TextXAlignment.Left, Parent = cardFrame })
+	text({
+		Position = UDim2.fromOffset(10, 92),
+		Size = UDim2.new(1, -20, 0, 14),
+		TextScaled = false,
+		TextSize = 12,
+		Text = if isOwned then `{Cosmetics.CategoryNames[category]}  ·  OWNED` elseif premium then `{Cosmetics.CategoryNames[category]}  ·  PREMIUM` else Cosmetics.CategoryNames[category],
+		TextColor3 = if premium and not isOwned then POINTS else GREY_TEXT,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		Parent = cardFrame,
+	})
+	local label, color = priceText(item)
+	-- Owned items get EQUIP / UNEQUIP instead of a price.
+	local isOn = isOwned and player:GetAttribute(`Equipped{category}`) == item.Id
+	local buttonText = if not isOwned then label elseif isOn then "UNEQUIP" else "EQUIP"
+	local buyButton = create("TextButton", {
+		Position = UDim2.new(0, 10, 1, -40),
+		Size = UDim2.new(1, -20, 0, 30),
+		BackgroundColor3 = if not isOwned then color elseif isOn then Color3.fromRGB(60, 62, 70) else WHITE,
+		AutoButtonColor = true,
+		Font = FONT_HEAVY,
+		Text = buttonText,
+		TextScaled = true,
+		TextColor3 = if isOn then WHITE else DARK_TEXT,
+		Parent = cardFrame,
+	}, { create("UICorner", { CornerRadius = UDim.new(0.5, 0) }), create("UIPadding", { PaddingTop = UDim.new(0, 6), PaddingBottom = UDim.new(0, 6) }) })
+	buyButton.Activated:Connect(function()
+		if not isOwned then
+			Remotes.get("Buy"):FireServer(category, item.Id)
+		elseif isOn then
+			-- Unequip: back to the free default for that slot.
+			equipRemote:FireServer(category, Cosmetics.Defaults[category])
+		else
+			equipRemote:FireServer(category, item.Id)
+		end
+		showOff(category)
+	end)
+end
+
+local function smallNote(parent: Instance, message: string, order: number)
+	text({
+		Size = UDim2.new(1, 0, 0, 18),
+		TextScaled = false,
+		TextSize = 13,
+		TextWrapped = true,
+		AutomaticSize = Enum.AutomaticSize.Y,
+		Text = message,
+		TextColor3 = GREY_TEXT,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		TextYAlignment = Enum.TextYAlignment.Top,
+		LayoutOrder = order,
+		Parent = parent,
+	})
+end
+
+local function robuxPack(parent: Instance, order: number, amount: string, robux: number, color: Color3, onBuy: () -> ())
+	local button = create("TextButton", {
+		BackgroundColor3 = Color3.fromRGB(34, 36, 48),
+		Text = "",
+		LayoutOrder = order,
+		Parent = parent,
+	}, { corner(12), create("UIStroke", { Color = color, Transparency = 0.5, Thickness = 1, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }) })
+	text({ Position = UDim2.fromOffset(8, 8), Size = UDim2.new(1, -16, 0, 26), Font = FONT_HEAVY, Text = amount, TextColor3 = color, Parent = button })
+	text({ Position = UDim2.fromOffset(8, 40), Size = UDim2.new(1, -16, 0, 22), Text = `R$ {robux}`, Parent = button })
+	button.Activated:Connect(onBuy)
+end
+
 local function rebuildStore()
 	for _, child in storeScroll:GetChildren() do
 		if not child:IsA("UIComponent") and not child:IsA("UIListLayout") then
 			child:Destroy()
 		end
 	end
+	table.clear(sectionAnchors)
 	local owned = ownedSet()
 	shownRotation = Cosmetics.shopRotation(workspace:GetServerTimeNow())
 
-	heading(storeScroll, "TODAY'S ITEMS", 1)
+	heading(storeScroll, "TODAY'S STORE", 1)
 	rotationLabel = text({
 		Size = UDim2.new(1, 0, 0, 18),
 		TextScaled = false,
@@ -482,109 +611,43 @@ local function rebuildStore()
 		LayoutOrder = 2,
 		Parent = storeScroll,
 	})
-	local items = grid(storeScroll, 3, Vector2.new(165, 150))
-	for order, entry in Cosmetics.shopItems(shownRotation) do
+
+	-- One section per slot, with today's items for it.
+	local byCategory: { [string]: { any } } = {}
+	for _, entry in Cosmetics.shopItems(shownRotation) do
 		local item = Cosmetics.find(entry.Category, entry.Id)
 		if item then
-			local isOwned = Cosmetics.owns(owned, entry.Category, entry.Id)
-			local cardFrame = create("Frame", {
-				BackgroundColor3 = Color3.fromRGB(34, 36, 48),
-				LayoutOrder = order,
-				Parent = items,
-			}, { corner(12), create("UIStroke", { Color = Color3.fromRGB(60, 62, 76), Thickness = 1 }) })
-			swatchRow(cardFrame, Cosmetics.swatch(entry.Category, item), 52)
-			text({ Position = UDim2.fromOffset(10, 66), Size = UDim2.new(1, -20, 0, 20), Text = item.Name, TextXAlignment = Enum.TextXAlignment.Left, Parent = cardFrame })
-			text({
-				Position = UDim2.fromOffset(10, 86),
-				Size = UDim2.new(1, -20, 0, 14),
-				TextScaled = false,
-				TextSize = 12,
-				Text = Cosmetics.CategoryNames[entry.Category],
-				TextColor3 = GREY_TEXT,
-				TextXAlignment = Enum.TextXAlignment.Left,
-				Parent = cardFrame,
-			})
-			local label, color = priceText(item)
-			-- Owned items get EQUIP / UNEQUIP instead of a price.
-			local isOn = isOwned and player:GetAttribute(`Equipped{entry.Category}`) == entry.Id
-			local buttonText = if not isOwned then label elseif isOn then "UNEQUIP" else "EQUIP"
-			local buyButton = create("TextButton", {
-				Position = UDim2.new(0, 10, 1, -40),
-				Size = UDim2.new(1, -20, 0, 30),
-				BackgroundColor3 = if not isOwned then color elseif isOn then Color3.fromRGB(60, 62, 70) else WHITE,
-				AutoButtonColor = true,
-				Font = FONT_HEAVY,
-				Text = buttonText,
-				TextScaled = true,
-				TextColor3 = if isOn then WHITE else DARK_TEXT,
-				Parent = cardFrame,
-			}, { create("UICorner", { CornerRadius = UDim.new(0.5, 0) }), create("UIPadding", { PaddingTop = UDim.new(0, 6), PaddingBottom = UDim.new(0, 6) }) })
-			buyButton.Activated:Connect(function()
-				if not isOwned then
-					Remotes.get("Buy"):FireServer(entry.Category, entry.Id)
-				elseif isOn then
-					-- Unequip: back to the free default for that slot.
-					equipRemote:FireServer(entry.Category, Cosmetics.Defaults[entry.Category])
-				else
-					equipRemote:FireServer(entry.Category, entry.Id)
-				end
-				showOff(entry.Category)
-			end)
+			byCategory[entry.Category] = byCategory[entry.Category] or {}
+			table.insert(byCategory[entry.Category], item)
 		end
 	end
+	local order = 10
+	for _, category in STORE_ORDER do
+		sectionAnchors[category] = heading(storeScroll, Cosmetics.StoreSectionNames[category], order)
+		smallNote(storeScroll, SECTION_INFO[category], order + 1)
+		local cards = grid(storeScroll, order + 2, Vector2.new(165, 160))
+		local todays: { any } = byCategory[category] or {}
+		for index, item in todays do
+			storeCard(cards, index, category, item, owned)
+		end
+		order += 10
+	end
 
-	heading(storeScroll, "RUSH POINTS", 4)
-	text({
-		Size = UDim2.new(1, 0, 0, 34),
-		TextScaled = false,
-		TextSize = 14,
-		TextWrapped = true,
-		Text = "Bought with Robux. Spend them on premium items in the Store.",
-		TextColor3 = GREY_TEXT,
-		TextXAlignment = Enum.TextXAlignment.Left,
-		TextYAlignment = Enum.TextYAlignment.Top,
-		LayoutOrder = 5,
-		Parent = storeScroll,
-	})
-	local packs = grid(storeScroll, 6, Vector2.new(108, 74))
+	sectionAnchors.Points = heading(storeScroll, "GET RUSH POINTS", order)
+	smallNote(storeScroll, "Bought with Robux. Spend them on PREMIUM items.", order + 1)
+	local packs = grid(storeScroll, order + 2, Vector2.new(108, 70))
 	for index, pack in Config.Economy.PointPacks do
-		local button = create("TextButton", {
-			BackgroundColor3 = Color3.fromRGB(34, 36, 48),
-			Text = "",
-			LayoutOrder = index,
-			Parent = packs,
-		}, { corner(12), create("UIStroke", { Color = POINTS, Transparency = 0.5, Thickness = 1, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }) })
-		text({ Position = UDim2.fromOffset(8, 8), Size = UDim2.new(1, -16, 0, 30), Font = FONT_HEAVY, Text = `{pack.Points} RP`, TextColor3 = POINTS, Parent = button })
-		text({ Position = UDim2.fromOffset(8, 44), Size = UDim2.new(1, -16, 0, 20), Text = `R$ {pack.Robux}`, Parent = button })
-		button.Activated:Connect(function()
+		robuxPack(packs, index, `{pack.Points} RP`, pack.Robux, POINTS, function()
 			Remotes.get("BuyPoints"):FireServer(index)
 		end)
 	end
+	order += 10
 
-	heading(storeScroll, "COINS", 7)
-	text({
-		Size = UDim2.new(1, 0, 0, 34),
-		TextScaled = false,
-		TextSize = 14,
-		TextWrapped = true,
-		Text = "Earned in every match (more for eliminations and wins), or bought with Robux.",
-		TextColor3 = GREY_TEXT,
-		TextXAlignment = Enum.TextXAlignment.Left,
-		TextYAlignment = Enum.TextYAlignment.Top,
-		LayoutOrder = 8,
-		Parent = storeScroll,
-	})
-	local coinPacks = grid(storeScroll, 9, Vector2.new(108, 74))
+	sectionAnchors.Coins = heading(storeScroll, "GET COINS", order)
+	smallNote(storeScroll, "Earned in every match (more for eliminations and wins), or bought with Robux.", order + 1)
+	local coinPacks = grid(storeScroll, order + 2, Vector2.new(108, 70))
 	for index, pack in Config.Economy.CoinPacks do
-		local button = create("TextButton", {
-			BackgroundColor3 = Color3.fromRGB(34, 36, 48),
-			Text = "",
-			LayoutOrder = index,
-			Parent = coinPacks,
-		}, { corner(12), create("UIStroke", { Color = COIN, Transparency = 0.5, Thickness = 1, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }) })
-		text({ Position = UDim2.fromOffset(8, 8), Size = UDim2.new(1, -16, 0, 30), Font = FONT_HEAVY, Text = `{pack.Coins} coins`, TextColor3 = COIN, Parent = button })
-		text({ Position = UDim2.fromOffset(8, 44), Size = UDim2.new(1, -16, 0, 20), Text = `R$ {pack.Robux}`, Parent = button })
-		button.Activated:Connect(function()
+		robuxPack(coinPacks, index, `{pack.Coins} coins`, pack.Robux, COIN, function()
 			Remotes.get("BuyCoins"):FireServer(index)
 		end)
 	end
