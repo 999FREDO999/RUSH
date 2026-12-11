@@ -1832,11 +1832,11 @@ local benchShown = false
 local meleeBlend = 0
 -- Both hands forward, holding the Breaker level across the chest.
 local MELEE_POSE = {
-	RightShoulder = Vector3.new(28, 0, -14),
-	LeftShoulder = Vector3.new(28, 0, 14),
-	RightElbow = Vector3.new(62, 0, 0),
-	LeftElbow = Vector3.new(62, 0, 0),
-	Neck = Vector3.new(-12, 0, 0),
+	RightShoulder = Vector3.new(48, 0, -13),
+	LeftShoulder = Vector3.new(48, 0, 13),
+	RightElbow = Vector3.new(42, 0, 0),
+	LeftElbow = Vector3.new(42, 0, 0),
+	Neck = Vector3.new(-9, 0, 0),
 }
 local wasShowingMelee = false
 -- While showing off, the Breaker leaves the hand's weld and is held up level in front of
