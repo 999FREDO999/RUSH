@@ -60,8 +60,15 @@ end
 -- Your own swing plays the moment you click; other players' swings play when the server
 -- says they swung (see watchSwings).
 local function swingArm(character: Model, kind: string)
+	-- R15 avatars have RightUpperArm.RightShoulder; R6 (blocky) avatars have Torso["Right Shoulder"].
 	local arm = character:FindFirstChild("RightUpperArm")
 	local shoulder = arm and arm:FindFirstChild("RightShoulder")
+	local isR6 = false
+	if not (shoulder and shoulder:IsA("Motor6D")) then
+		local torso = character:FindFirstChild("Torso")
+		shoulder = torso and torso:FindFirstChild("Right Shoulder")
+		isR6 = true
+	end
 	if not (shoulder and shoulder:IsA("Motor6D")) then
 		return
 	end
@@ -72,16 +79,26 @@ local function swingArm(character: Model, kind: string)
 	end
 	local restC0 = rest :: CFrame
 	type Step = { C0: CFrame, Time: number }
+	-- "Raise the arm forward by up degrees, and across the body by side degrees."
+	-- R15 shoulders turn about X; R6 shoulders turn about their own Z.
+	local function pose(up: number, side: number): CFrame
+		if isR6 then
+			return restC0 * CFrame.Angles(math.rad(side), 0, math.rad(up))
+		end
+		return restC0 * CFrame.Angles(math.rad(up), 0, math.rad(side))
+	end
 	local steps: { Step }
 	if kind == "Fists" then
 		steps = {
-			{ C0 = restC0 * CFrame.Angles(math.rad(95), 0, math.rad(-10)), Time = 0.07 },
+			{ C0 = pose(95, -10), Time = 0.07 },
 			{ C0 = restC0, Time = 0.18 },
 		}
 	else
 		steps = {
-			{ C0 = restC0 * CFrame.Angles(math.rad(160), 0, math.rad(25)), Time = 0.1 },
-			{ C0 = restC0 * CFrame.Angles(math.rad(35), 0, math.rad(-35)), Time = 0.09 },
+			-- The Breaker is already held out in front, so: lift it back over the shoulder,
+			-- then chop down hard past the start.
+			{ C0 = pose(70, 15), Time = 0.12 },
+			{ C0 = pose(-60, -20), Time = 0.08 },
 			{ C0 = restC0, Time = 0.22 },
 		}
 	end

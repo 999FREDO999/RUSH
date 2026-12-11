@@ -137,34 +137,36 @@ end
 local function houseRow(m: Instance, block: CFrame, tier: string)
 	-- Back yards: lawn over the whole inside of the block.
 	box(m, block * CFrame.new(0, 0.15, 0), Vector3.new(LOT_HALF * 2, 0.3, LOT_HALF * 2), LAWN, M.Grass)
+	-- One roomy house per side (bigger houses fit their furniture properly).
 	for _, side in { "N", "S", "W", "E" } do
-		for _, along in { -12, 12 } do
-			-- Houses are 22 deep (the front stays where it was; they reach further back).
-			local lot = sideFrame(block, side, along, LOT_HALF - 5 - 11)
+		for _, along in { 0 } do
+			-- 30 wide, 24 deep; the front stays on the same line as before.
+			local lot = sideFrame(block, side, along, LOT_HALF - 5 - 12)
 			local tall = rng:NextNumber() < 0.6
 			Kit.building(m, lot, {
-				Size = Vector3.new(20, 12, 22),
+				Size = Vector3.new(30, 12, 24),
 				Floors = if tall then 2 else 1,
-				Loot = 2,
+				Loot = 3,
 				Tier = tier,
 				Roof = "Gable",
 			})
 			-- Front garden: path to the door, a low fence with a gap for the gate, a bush.
-			local front = lot * CFrame.new(0, 0, -11)
+			local front = lot * CFrame.new(0, 0, -12)
 			box(m, front * CFrame.new(0, 0.32, -2.5), Vector3.new(3, 0.1, 5), PAVEMENT, M.Concrete)
-			Kit.fence(m, (front * CFrame.new(-10, 0, -4.6)).Position, (front * CFrame.new(-2, 0, -4.6)).Position, Color3.fromRGB(230, 228, 220))
-			Kit.fence(m, (front * CFrame.new(2, 0, -4.6)).Position, (front * CFrame.new(10, 0, -4.6)).Position, Color3.fromRGB(230, 228, 220))
-			Kit.bush(m, (front * CFrame.new(-6, 0, -2)).Position, 0.7)
-			Kit.bush(m, (front * CFrame.new(6, 0, -2)).Position, 0.7)
+			Kit.fence(m, (front * CFrame.new(-14, 0, -4.6)).Position, (front * CFrame.new(-2, 0, -4.6)).Position, Color3.fromRGB(230, 228, 220))
+			Kit.fence(m, (front * CFrame.new(2, 0, -4.6)).Position, (front * CFrame.new(14, 0, -4.6)).Position, Color3.fromRGB(230, 228, 220))
+			Kit.bush(m, (front * CFrame.new(-8, 0, -2)).Position, 0.7)
+			Kit.bush(m, (front * CFrame.new(8, 0, -2)).Position, 0.7)
 		end
 	end
 	-- Fences splitting the back yards, a shed and a washing line.
+	-- Back yards meet in the middle: fences on the diagonals, a shed, a crate and a barrel.
 	for _, s in { -1, 1 } do
-		Kit.fence(m, (block * CFrame.new(s * 2, 0, -22)).Position, (block * CFrame.new(s * 2, 0, 22)).Position)
+		Kit.fence(m, (block * CFrame.new(s * 2, 0, -15)).Position, (block * CFrame.new(s * 2, 0, 15)).Position)
 	end
-	Kit.shed(m, block * CFrame.new(-12, 0, 0) * Kit.randomYaw(), tier)
-	Kit.crate(m, block * CFrame.new(12, 0, -8) * Kit.anyYaw(), 4)
-	Kit.barrel(m, block * CFrame.new(10, 0, 10))
+	Kit.shed(m, block * CFrame.new(-11, 0, 0) * Kit.randomYaw(), tier)
+	Kit.crate(m, block * CFrame.new(9, 0, -6) * Kit.anyYaw(), 4)
+	Kit.barrel(m, block * CFrame.new(8, 0, 7))
 end
 
 local SHOP_SIGNS = {

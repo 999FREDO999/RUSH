@@ -104,3 +104,57 @@ RunService.PreSimulation:Connect(function()
 		lastShip = cf
 	end
 end)
+
+-- The toolbar (and the Breaker) only work once you've landed: not on the warm-up island,
+-- not on the airship and not while gliding down.
+local StarterGui = game:GetService("StarterGui")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local matchState = ReplicatedStorage:WaitForChild("MatchState")
+local toolbarOn: boolean? = nil
+
+local function updateToolbar()
+	local state = (matchState:GetAttribute("State") :: string?) or "Waiting"
+	local landed = player:GetAttribute("Alive") == true
+		and (state == "Live" or state == "Drop" or state == "Ended")
+		and player:GetAttribute("OnCarrier") ~= true
+		and player:GetAttribute("Gliding") ~= true
+	if landed == toolbarOn then
+		return
+	end
+	local ok = pcall(function()
+		StarterGui:SetCoreGuiEnabled(Enum.CoreGuiType.Backpack, landed)
+	end)
+	if not ok then
+		return -- Roblox's UI isn't ready yet; try again next time
+	end
+	toolbarOn = landed
+	if not landed then
+		local humanoid = parts()
+		if humanoid then
+			humanoid:UnequipTools()
+		end
+	end
+end
+
+for _, name in { "Alive", "OnCarrier", "Gliding" } do
+	player:GetAttributeChangedSignal(name):Connect(updateToolbar)
+end
+matchState:GetAttributeChangedSignal("State"):Connect(updateToolbar)
+player.CharacterAdded:Connect(function()
+	toolbarOn = nil
+	task.defer(updateToolbar)
+end)
+task.spawn(function()
+	-- Also re-check now and then (covers equipping with a number key before the UI hides).
+	while true do
+		updateToolbar()
+		if toolbarOn == false then
+			local humanoid = parts()
+			local character = player.Character
+			if humanoid and character and character:FindFirstChildOfClass("Tool") then
+				humanoid:UnequipTools()
+			end
+		end
+		task.wait(0.25)
+	end
+end)

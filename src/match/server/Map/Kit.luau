@@ -248,7 +248,10 @@ end
 -- the hinge edge, in the middle of the wall; the door runs along hinge +X and swings to +Z.
 function Kit.door(parent: Instance, hinge: CFrame, width: number, height: number): Part
 	local closed = hinge * CFrame.new(width / 2, height / 2, 0)
-	local open = hinge * CFrame.Angles(0, math.rad(-95), 0) * CFrame.new(width / 2, height / 2, 0)
+	-- Swing about the inside corner of the doorway (not the middle of the wall), and stop at
+	-- 90 degrees, so the open door lies flat beside the wall instead of cutting into it.
+	local pivot = hinge * CFrame.new(0, 0, 0.5)
+	local open = pivot * CFrame.Angles(0, math.rad(-90), 0) * pivot:Inverse() * closed * CFrame.new(0, 0, 0.05)
 	local door = Kit.box(parent, closed, Vector3.new(width - 0.15, height - 0.1, 0.4), C.DarkWood, M.Wood)
 	door.Name = "Door"
 	door:SetAttribute("ClosedCFrame", closed)
@@ -552,30 +555,92 @@ local function furnish(parent: Instance, base: CFrame, w: number, d: number, kin
 		return spots
 	end
 
-	-- Back wall: kitchen on the ground floor, bedroom upstairs.
-	local backLen = math.min(innerW - 4, 14)
-	local backX = x0 + backLen / 2 + 0.5
+	-- Every piece takes a rectangle of floor (x0, z0, x1, z1 in this floor's space). A piece
+	-- is only placed if its rectangle is free, so nothing overlaps, blocks the door's swing
+	-- or the stairs, and bigger rooms simply get more furniture.
+	type Rect = { number }
+	local taken: { Rect } = {}
+	local function free(r: Rect): boolean
+		if r[1] < x0 - 0.01 or r[3] > x1 + 0.01 or r[2] < z0 - 0.01 or r[4] > z1 + 0.01 then
+			return false
+		end
+		for _, t in taken do
+			if r[1] < t[3] and r[3] > t[1] and r[2] < t[4] and r[4] > t[2] then
+				return false
+			end
+		end
+		return true
+	end
+	local function take(r: Rect): boolean
+		if free(r) then
+			table.insert(taken, r)
+			return true
+		end
+		return false
+	end
 	if ground then
-		add(counter(parent, base * CFrame.new(backX, 0, z1 - 1.4), backLen))
-		if backX + backLen / 2 + 3.5 < x1 then
-			fridge(parent, base * CFrame.new(backX + backLen / 2 + 2, 0, z1 - 1.5))
+		-- The front door swings in here, and you need room to walk in.
+		table.insert(taken, { -4.5, z0 - 1, 4.5, z0 + 7.5 })
+	end
+
+	if ground then
+		-- Kitchen along the back wall: counter, then the fridge.
+		local backLen = math.min(innerW - 4, 14)
+		local backX = x0 + backLen / 2 + 0.5
+		if take({ backX - backLen / 2, z1 - 3, backX + backLen / 2, z1 }) then
+			add(counter(parent, base * CFrame.new(backX, 0, z1 - 1.4), backLen))
+			if take({ backX + backLen / 2 + 0.3, z1 - 3, backX + backLen / 2 + 3.7, z1 }) then
+				fridge(parent, base * CFrame.new(backX + backLen / 2 + 2, 0, z1 - 1.5))
+			end
 		end
-		if innerW > 14 and innerD > 14 then
-			add(diningTable(parent, base * CFrame.new((x0 + x1) / 2 + 2, 0, (z0 + z1) / 2 + 1)))
+		-- Living area against the left wall (sofa facing a TV); a bookshelf if it won't fit.
+		local placedSofa = false
+		for _, f in { 0.55, 0.4, 0.7, 0.3 } do
+			local zc = z0 + innerD * f
+			if take({ x0, zc - 3.7, x0 + 10.6, zc + 3.7 }) then
+				add(sofaAndTv(parent, base * CFrame.new(x0 + 1.6, 0, zc) * CFrame.Angles(0, math.rad(-90), 0)))
+				placedSofa = true
+				break
+			end
 		end
-		-- Living area against the left wall.
-		if innerD > 18 then
-			add(sofaAndTv(parent, base * CFrame.new(x0 + 1.6, 0, z0 + innerD * 0.35) * CFrame.Angles(0, math.rad(-90), 0)))
-		else
-			add(bookshelf(parent, base * CFrame.new(x0 + 0.9, 0, (z0 + z1) / 2) * CFrame.Angles(0, math.rad(-90), 0)))
+		if not placedSofa then
+			for _, f in { 0.5, 0.3, 0.7 } do
+				local zc = z0 + innerD * f
+				if take({ x0, zc - 3.1, x0 + 1.8, zc + 3.1 }) then
+					add(bookshelf(parent, base * CFrame.new(x0 + 0.9, 0, zc) * CFrame.Angles(0, math.rad(-90), 0)))
+					break
+				end
+			end
+		end
+		-- A dining table wherever there's a clear 8 x 9 space.
+		local cx = (x0 + x1) / 2
+		local cz = (z0 + z1) / 2
+		for _, offset in { Vector2.new(2, 1), Vector2.new(4, 2), Vector2.new(0, 3), Vector2.new(5, -2), Vector2.new(-2, 4) } do
+			local x, z = cx + offset.X, cz + offset.Y
+			if take({ x - 3.6, z - 4.4, x + 3.6, z + 4.4 }) then
+				add(diningTable(parent, base * CFrame.new(x, 0, z)))
+				break
+			end
 		end
 	else
-		add(bed(parent, base * CFrame.new(x0 + 3, 0, z1 - 4.2)))
-		if innerW > 16 then
-			add(bed(parent, base * CFrame.new(x0 + 11, 0, z1 - 4.2)))
+		-- Upstairs: beds along the back wall, a bookshelf and a desk.
+		local bx = x0 + 3
+		while bx + 2.4 <= x1 do
+			if take({ bx - 2.5, z1 - 8.2, bx + 2.5, z1 }) then
+				add(bed(parent, base * CFrame.new(bx, 0, z1 - 4.2)))
+			end
+			bx += 8
+			if #taken >= 3 then
+				break
+			end
 		end
-		add(bookshelf(parent, base * CFrame.new(x0 + 0.9, 0, z0 + 6) * CFrame.Angles(0, math.rad(-90), 0)))
-		add(desk(parent, base * CFrame.new((x0 + x1) / 2, 0, z0 + 2.4) * CFrame.Angles(0, math.pi, 0)))
+		if take({ x0, z0 + 2.9, x0 + 1.8, z0 + 9.1 }) then
+			add(bookshelf(parent, base * CFrame.new(x0 + 0.9, 0, z0 + 6) * CFrame.Angles(0, math.rad(-90), 0)))
+		end
+		local dx = (x0 + x1) / 2
+		if take({ dx - 2.6, z0, dx + 2.6, z0 + 3.8 }) then
+			add(desk(parent, base * CFrame.new(dx, 0, z0 + 2.4) * CFrame.Angles(0, math.pi, 0)))
+		end
 	end
 	return spots
 end
@@ -591,7 +656,7 @@ function Kit.building(parent: Instance, cframe: CFrame, opts: BuildingOptions): 
 	local windows = opts.Windows ~= false
 	local doorWidth = opts.DoorWidth or 6
 	-- More loot than the number asked for: houses felt empty.
-	local lootPerFloor = math.ceil((opts.Loot or 2) * 1.75)
+	local lootPerFloor = math.ceil((opts.Loot or 2) * 1.4)
 	local foundation = opts.Foundation or 0
 	local wallMaterial = opts.Material or Kit.pick(Kit.WallMaterials)
 	local interior = opts.Interior or (if w > 36 or d > 36 then "Warehouse" else "Home")

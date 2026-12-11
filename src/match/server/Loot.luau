@@ -23,7 +23,7 @@ export type ItemData = {
 }
 
 -- "vault" is the inside of a locked house: always loot, and much better rarity.
-local TIER_SPAWN_CHANCE = { vault = 1, high = 0.97, medium = 0.9, low = 0.8 }
+local TIER_SPAWN_CHANCE = { vault = 1, high = 0.93, medium = 0.85, low = 0.72 }
 local TIER_RARITY_BONUS = { vault = 3, high = 0.8, medium = 0.3, low = 0 }
 local PICKUP_DISTANCE = 14
 
@@ -99,6 +99,10 @@ function Loot.makeTool(itemId: string, data: ItemData): Tool
 	handle.Massless = true
 	WeaponModels.dressHandle(handle, itemId, Items.getRarity(rarity).Color)
 	handle.Parent = tool
+	if itemId == "Breaker" then
+		-- Roll the bar over so the head and hook point at the ground, not up at your face.
+		tool.Grip = CFrame.Angles(0, 0, math.pi)
+	end
 	return tool
 end
 

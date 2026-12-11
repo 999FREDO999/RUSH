@@ -128,11 +128,12 @@ local function buildLobby()
 	end
 	-- The big rock balls bulge up through the top (that was the "rock over the spawn"),
 	-- so clear everything above the surface, then lay the grass and earth again.
-	terrain:FillCylinder(CFrame.new(top + Vector3.new(0, 40, 0)), 80, radius + 30, Enum.Material.Air)
-	terrain:FillCylinder(CFrame.new(top - Vector3.new(0, 3, 0)), 6, radius, Enum.Material.Grass)
-	terrain:FillCylinder(CFrame.new(top - Vector3.new(0, 8, 0)), 4, radius - 2, Enum.Material.Ground)
+	-- The grass sits half a stud under the plaza and paths so it doesn't swallow them.
+	terrain:FillCylinder(CFrame.new(top + Vector3.new(0, 39.5, 0)), 80, radius + 30, Enum.Material.Air)
+	terrain:FillCylinder(CFrame.new(top - Vector3.new(0, 3.5, 0)), 6, radius, Enum.Material.Grass)
+	terrain:FillCylinder(CFrame.new(top - Vector3.new(0, 8.5, 0)), 4, radius - 2, Enum.Material.Ground)
 	-- An invisible solid floor just under the grass, so nobody can ever drop through the island.
-	local floor = Kit.cylinder(lobby, CFrame.new(top - Vector3.new(0, 1.5, 0)), 3, (radius - 2) * 2, Color3.new(1, 1, 1))
+	local floor = Kit.cylinder(lobby, CFrame.new(top - Vector3.new(0, 2, 0)), 3, (radius - 2) * 2, Color3.new(1, 1, 1))
 	floor.Transparency = 1
 	floor.Name = "SafetyFloor"
 
@@ -153,12 +154,18 @@ local function buildLobby()
 		Kit.box(lobby, cf, Vector3.new(1.6, 1.8, radius * 2 * math.pi / 40 + 0.2), Color3.fromRGB(140, 136, 128), Enum.Material.Cobblestone)
 	end
 
-	-- Cobbled plaza in the middle with the spawn pad, and paths out to the edge.
-	Kit.cylinder(lobby, CFrame.new(top + Vector3.new(0, 0.15, 0)), 0.3, 44, Color3.fromRGB(150, 145, 136), Enum.Material.Cobblestone)
+	-- Cobbled plaza in the middle with the spawn pad, and paths out to the edge. They're thick
+	-- slabs reaching down into the ground, and the tall grass blades are cleared off them.
+	Kit.cylinder(lobby, CFrame.new(top + Vector3.new(0, -0.6, 0)), 1.8, 44, Color3.fromRGB(150, 145, 136), Enum.Material.Cobblestone)
+	Kit.addFootprint(CFrame.new(top), Vector3.new(46, 0, 46))
 	for i = 0, 3 do
 		local a = i * math.pi / 2 + math.pi / 4
-		local cf = CFrame.new(top) * CFrame.Angles(0, a, 0) * CFrame.new(0, 0.12, -40)
-		Kit.box(lobby, cf, Vector3.new(6, 0.24, 36), Color3.fromRGB(150, 145, 136), Enum.Material.Cobblestone)
+		local cf = CFrame.new(top) * CFrame.Angles(0, a, 0) * CFrame.new(0, -0.6, -40)
+		Kit.box(lobby, cf, Vector3.new(6, 1.68, 36), Color3.fromRGB(150, 145, 136), Enum.Material.Cobblestone)
+		-- In short pieces, so only the path loses its grass (not a big square around it).
+		for k = -2, 2 do
+			Kit.addFootprint(cf * CFrame.new(0, 0, k * 8), Vector3.new(2, 0, 2))
+		end
 	end
 
 	-- Trees, benches, lamps, a hut and crates around the plaza.

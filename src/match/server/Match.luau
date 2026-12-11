@@ -35,6 +35,7 @@ matchState.Name = "MatchState"
 matchState.Parent = ReplicatedStorage
 
 local rng = Random.new()
+local lastFlyoverAngle = -100
 local lootSpots: { { Position: Vector3, Tier: string } } = {}
 local startingPlayers = 0
 local lastEliminated: Player? = nil
@@ -318,8 +319,16 @@ end
 local function runDrop(participants: { Player })
 	setState("Drop", MatchConfig.FlyoverSeconds)
 
-	-- A random straight line across the island.
+	-- A random straight line across the island, from a clearly different direction each round.
 	local angle = rng:NextNumber(0, math.pi * 2)
+	for _ = 1, 10 do
+		local diff = math.abs((angle - lastFlyoverAngle + math.pi) % (math.pi * 2) - math.pi)
+		if diff > math.rad(70) then
+			break
+		end
+		angle = rng:NextNumber(0, math.pi * 2)
+	end
+	lastFlyoverAngle = angle
 	local dir = Vector3.new(math.cos(angle), 0, math.sin(angle))
 	local side = Vector3.new(-dir.Z, 0, dir.X) * rng:NextNumber(-0.35, 0.35) * MapLayout.Radius
 	local height = Vector3.new(0, MatchConfig.FlyoverHeight, 0)

@@ -198,7 +198,7 @@ Items.LootCategories = {
 	{ Kind = "Weapon", Weight = 38 },
 	{ Kind = "Ammo", Weight = 32 },
 	{ Kind = "Bandage", Weight = 16 },
-	{ Kind = "ShieldCell", Weight = 12 },
+	{ Kind = "ShieldCell", Weight = 9 },
 	{ Kind = "Nothing", Weight = 6 },
 }
 
