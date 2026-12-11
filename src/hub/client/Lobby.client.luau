@@ -18,6 +18,8 @@ local UserInputService = game:GetService("UserInputService")
 
 local Config = require(ReplicatedStorage.Shared.Config)
 local Cosmetics = require(ReplicatedStorage.Shared.Cosmetics)
+local Gunsmith = require(ReplicatedStorage.Shared.Gunsmith)
+local Items = require(ReplicatedStorage.Shared.Items)
 local Progression = require(ReplicatedStorage.Shared.Progression)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
 
@@ -409,6 +411,7 @@ local LOCKER_JUMPS = {
 	{ "BACKPACKS", "Backpack" },
 	{ "MELEE", "Breaker" },
 	{ "GUNS", "GunSkin" },
+	{ "GUNSMITH", "Gunsmith" },
 }
 local LOCKER_ORDER = { "Outfit", "Backpack", "Breaker", "GunSkin" }
 local lockerAnchors: { [string]: GuiObject } = {}
@@ -427,7 +430,7 @@ local lockerJumpBar = create("Frame", {
 	Parent = lockerPage,
 }, {
 	create("UIGridLayout", {
-		CellSize = UDim2.new(1 / 4, -5, 0, 38),
+		CellSize = UDim2.new(1 / 5, -5, 0, 38),
 		CellPadding = UDim2.fromOffset(6, 4),
 		SortOrder = Enum.SortOrder.LayoutOrder,
 	}),
@@ -584,6 +587,169 @@ lockerScroll:GetPropertyChangedSignal("AbsoluteWindowSize"):Connect(function()
 	end
 end)
 
+local function pillButton(parent: Instance, props: { [string]: any }): TextButton
+	local base: { [string]: any } = {
+		AutoButtonColor = true,
+		Font = FONT_HEAVY,
+		TextScaled = true,
+		Parent = parent,
+	}
+	for key, value in props do
+		base[key] = value
+	end
+	return create("TextButton", base, {
+		create("UICorner", { CornerRadius = UDim.new(0.5, 0) }),
+		create("UIPadding", { PaddingTop = UDim.new(0, 7), PaddingBottom = UDim.new(0, 7), PaddingLeft = UDim.new(0, 6), PaddingRight = UDim.new(0, 6) }),
+	})
+end
+
+---------------------------------------------------------------------------
+-- GUNSMITH (bottom of the Locker): attachments for each gun type. Your build goes on
+-- every gun of that type you pick up in a match.
+---------------------------------------------------------------------------
+
+local GOOD = Color3.fromRGB(130, 190, 110)
+local BAD = Color3.fromRGB(206, 110, 96)
+local gunsmithGun = Gunsmith.Guns[1]
+local gunsmithBox: Frame? = nil
+-- Set once the "Are you sure?" box exists (further down).
+local askToBuy: ((what: string, price: string, color: Color3, action: () -> ()) -> ())? = nil
+
+local function decodeAttribute(name: string): { [string]: any }
+	local raw = player:GetAttribute(name)
+	if type(raw) == "string" then
+		local ok, decoded = pcall(function()
+			return HttpService:JSONDecode(raw)
+		end)
+		if ok and type(decoded) == "table" then
+			return decoded
+		end
+	end
+	return {}
+end
+
+local function rebuildGunsmith()
+	local box = gunsmithBox
+	if not box or not box.Parent then
+		return
+	end
+	for _, child in box:GetChildren() do
+		if not child:IsA("UIComponent") and not child:IsA("UIListLayout") then
+			child:Destroy()
+		end
+	end
+	local builds = decodeAttribute("GunBuilds")
+	local mastery = decodeAttribute("GunMastery")
+	local unlocks = decodeAttribute("GunUnlocks")
+	local build = if type(builds[gunsmithGun]) == "table" then builds[gunsmithGun] else {}
+	local points = tonumber(mastery[gunsmithGun]) or 0
+	local level, progress = Gunsmith.masteryLevel(points)
+
+	-- Gun picker
+	local picker = create("Frame", {
+		Size = UDim2.new(1, 0, 0, 38),
+		BackgroundTransparency = 1,
+		LayoutOrder = 1,
+		Parent = box,
+	}, {
+		create("UIGridLayout", { CellSize = UDim2.new(1 / #Gunsmith.Guns, -6, 0, 38), CellPadding = UDim2.fromOffset(6, 0), SortOrder = Enum.SortOrder.LayoutOrder }),
+	})
+	for order, gunId in Gunsmith.Guns do
+		local on = gunId == gunsmithGun
+		local button = create("TextButton", {
+			BackgroundColor3 = if on then WHITE else Color3.fromRGB(34, 36, 48),
+			AutoButtonColor = true,
+			Font = FONT_HEAVY,
+			Text = string.upper(Items.Defs[gunId].DisplayName),
+			TextScaled = true,
+			TextColor3 = if on then DARK_TEXT else WHITE,
+			LayoutOrder = order,
+			Parent = picker,
+		}, {
+			create("UICorner", { CornerRadius = UDim.new(0.5, 0) }),
+			create("UITextSizeConstraint", { MaxTextSize = 18 }),
+			create("UIPadding", { PaddingTop = UDim.new(0, 7), PaddingBottom = UDim.new(0, 7), PaddingLeft = UDim.new(0, 6), PaddingRight = UDim.new(0, 6) }),
+		})
+		button.Activated:Connect(function()
+			gunsmithGun = gunId
+			rebuildGunsmith()
+		end)
+	end
+
+	-- Mastery bar
+	local masteryText = if level >= Gunsmith.MaxMastery
+		then `MASTERY {level} (MAX)`
+		else `MASTERY {level}  ·  {points - Gunsmith.MasteryLevels[level]}/{Gunsmith.MasteryLevels[level + 1] - Gunsmith.MasteryLevels[level]} to level {level + 1}`
+	text({ Size = UDim2.new(1, 0, 0, 20), TextScaled = false, TextSize = 17, Font = FONT_HEAVY, Text = masteryText, TextXAlignment = Enum.TextXAlignment.Left, LayoutOrder = 2, Parent = box })
+	local bar = create("Frame", { Size = UDim2.new(1, 0, 0, 8), BackgroundColor3 = Color3.fromRGB(40, 42, 54), LayoutOrder = 3, Parent = box }, { corner(4) })
+	create("Frame", { Size = UDim2.fromScale(math.clamp(progress, 0, 1), 1), BackgroundColor3 = YELLOW, Parent = bar }, { corner(4) })
+	text({
+		Size = UDim2.new(1, 0, 0, 18),
+		TextScaled = false,
+		TextSize = 15,
+		TextWrapped = true,
+		AutomaticSize = Enum.AutomaticSize.Y,
+		Text = `Eliminations with this gun raise its mastery, and each level unlocks an attachment. Every attachment is a trade-off, and none adds damage.`,
+		TextColor3 = GREY_TEXT,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		LayoutOrder = 4,
+		Parent = box,
+	})
+
+	-- One row per slot: STOCK plus its attachments.
+	local order = 10
+	for _, slot in Gunsmith.Slots do
+		text({ Size = UDim2.new(1, 0, 0, 20), TextScaled = false, TextSize = 16, Font = FONT_HEAVY, Text = Gunsmith.SlotNames[slot], TextColor3 = PURPLE, TextXAlignment = Enum.TextXAlignment.Left, LayoutOrder = order, Parent = box })
+		local cards = grid(box, order + 1, Vector2.new(165, 172))
+		local options: { any } = { { Id = nil, Name = "Stock", Good = "No changes", Bad = "" } }
+		for _, attachment in Gunsmith.Attachments do
+			if attachment.Slot == slot then
+				table.insert(options, attachment)
+			end
+		end
+		for cardOrder, option in options do
+			local fitted = build[slot] == option.Id
+			local isUnlocked = option.Id == nil or Gunsmith.unlocked(unlocks, mastery, gunsmithGun, option.Id)
+			local card = create("Frame", {
+				BackgroundColor3 = Color3.fromRGB(34, 36, 48),
+				LayoutOrder = cardOrder,
+				Parent = cards,
+			}, { corner(12), create("UIStroke", { Color = if fitted then YELLOW else Color3.fromRGB(60, 62, 76), Thickness = if fitted then 3 else 1 }) })
+			text({ Position = UDim2.fromOffset(10, 8), Size = UDim2.new(1, -20, 0, 26), Font = FONT_HEAVY, Text = option.Name, TextXAlignment = Enum.TextXAlignment.Left, Parent = card })
+			text({ Position = UDim2.fromOffset(10, 38), Size = UDim2.new(1, -20, 0, 34), TextScaled = false, TextSize = 14, TextWrapped = true, Text = `+ {option.Good}`, TextColor3 = GOOD, TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top, Parent = card })
+			if option.Bad ~= "" then
+				text({ Position = UDim2.fromOffset(10, 72), Size = UDim2.new(1, -20, 0, 34), TextScaled = false, TextSize = 14, TextWrapped = true, Text = `- {option.Bad}`, TextColor3 = BAD, TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top, Parent = card })
+			end
+			if fitted then
+				text({ Position = UDim2.new(0, 10, 1, -36), Size = UDim2.new(1, -20, 0, 26), Font = FONT_HEAVY, Text = "FITTED", TextColor3 = YELLOW, Parent = card })
+			elseif isUnlocked then
+				local fit = pillButton(card, { Position = UDim2.new(0, 8, 1, -42), Size = UDim2.new(1, -16, 0, 34), BackgroundColor3 = WHITE, Text = "FIT", TextColor3 = DARK_TEXT })
+				fit.Activated:Connect(function()
+					Remotes.get("SetAttachment"):FireServer(gunsmithGun, slot, option.Id)
+				end)
+			else
+				local label = `{option.Coins} coins`
+				local buy = pillButton(card, { Position = UDim2.new(0, 8, 1, -42), Size = UDim2.new(1, -16, 0, 34), BackgroundColor3 = COIN, Text = label, TextColor3 = DARK_TEXT })
+				text({ Position = UDim2.new(0, 10, 1, -62), Size = UDim2.new(1, -20, 0, 18), TextScaled = false, TextSize = 14, Text = `Free at mastery {option.Mastery}`, TextColor3 = GREY_TEXT, TextXAlignment = Enum.TextXAlignment.Left, Parent = card })
+				local gunName = Items.Defs[gunsmithGun].DisplayName
+				local gunId = gunsmithGun
+				buy.Activated:Connect(function()
+					if askToBuy then
+						askToBuy(`{option.Name} for the {gunName}`, label, COIN, function()
+							Remotes.get("BuyAttachment"):FireServer(gunId, option.Id)
+						end)
+					end
+				end)
+			end
+		end
+		order += 10
+	end
+end
+
+for _, name in { "GunBuilds", "GunMastery", "GunUnlocks" } do
+	player:GetAttributeChangedSignal(name):Connect(rebuildGunsmith)
+end
+
 rebuildLocker = function()
 	for _, child in lockerScroll:GetChildren() do
 		if not child:IsA("UIComponent") and not child:IsA("UIListLayout") then
@@ -647,6 +813,15 @@ rebuildLocker = function()
 			end
 		end
 	end
+	lockerAnchors.Gunsmith = heading(lockerScroll, "GUNSMITH", 50)
+	gunsmithBox = create("Frame", {
+		Size = UDim2.new(1, 0, 0, 0),
+		AutomaticSize = Enum.AutomaticSize.Y,
+		BackgroundTransparency = 1,
+		LayoutOrder = 51,
+		Parent = lockerScroll,
+	}, { create("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 8) }) })
+	rebuildGunsmith()
 	text({
 		Size = UDim2.new(1, 0, 0, 58),
 		TextScaled = false,
@@ -822,21 +997,6 @@ local function stopTryOn()
 	end
 end
 
-local function pillButton(parent: Instance, props: { [string]: any }): TextButton
-	local base: { [string]: any } = {
-		AutoButtonColor = true,
-		Font = FONT_HEAVY,
-		TextScaled = true,
-		Parent = parent,
-	}
-	for key, value in props do
-		base[key] = value
-	end
-	return create("TextButton", base, {
-		create("UICorner", { CornerRadius = UDim.new(0.5, 0) }),
-		create("UIPadding", { PaddingTop = UDim.new(0, 7), PaddingBottom = UDim.new(0, 7), PaddingLeft = UDim.new(0, 6), PaddingRight = UDim.new(0, 6) }),
-	})
-end
 
 -- "Are you sure?" before spending coins or RP.
 local confirmShade = create("TextButton", {
@@ -906,6 +1066,7 @@ local function confirmBuy(what: string, price: string, priceColor: Color3, actio
 	confirmAction = action
 	confirmShade.Visible = true
 end
+askToBuy = confirmBuy
 
 local function storeCard(parent: Instance, order: number, category: string, item: any, owned: { [string]: boolean })
 	local isOwned = Cosmetics.owns(owned, category, item.Id)
