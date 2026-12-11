@@ -72,6 +72,9 @@ local function show()
 		if Kit.loadHouseTemplates then
 			Kit.loadHouseTemplates(ServerStorage:FindFirstChild("HouseModels"))
 		end
+		if Kit.loadRockTemplates then
+			Kit.loadRockTemplates(ServerStorage:FindFirstChild("RockModels"))
+		end
 		if Kit.loadCarTemplates then
 			Kit.loadCarTemplates(ServerStorage:FindFirstChild("CarModels"))
 		end

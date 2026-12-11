@@ -1341,7 +1341,41 @@ function Kit.bush(parent: Instance, position: Vector3, scale: number?)
 end
 
 -- A boulder made of a few overlapping tilted blocks.
+-- Your own rocks (FREDO): free rock models (frozen rocks, boulders, cliffs...) in
+-- ServerStorage > RockModels replace the built-in rocks everywhere on the map. Each is
+-- sized to the rock it replaces, turned randomly and sunk a little into the ground.
+local rockTemplates: { { Model: Model, Offset: CFrame, Size: number } } = {}
+
+function Kit.loadRockTemplates(folder: Instance?): number
+	table.clear(rockTemplates)
+	for _, child in Kit.collectModels(folder) do
+		local copy = child:Clone()
+		for _, d in copy:GetDescendants() do
+			if d:IsA("LuaSourceContainer") then
+				d:Destroy()
+			elseif d:IsA("BasePart") then
+				d.Anchored = true
+			end
+		end
+		local box, size = copy:GetBoundingBox()
+		local bottom = CFrame.new(box.Position - Vector3.new(0, size.Y / 2, 0))
+		table.insert(rockTemplates, { Model = copy, Offset = bottom:ToObjectSpace(copy:GetPivot()), Size = math.max(size.X, size.Z, 0.5) })
+	end
+	return #rockTemplates
+end
+
 function Kit.rock(parent: Instance, position: Vector3, size: number)
+	if #rockTemplates > 0 then
+		local template = rockTemplates[rng:NextInteger(1, #rockTemplates)]
+		local rock = template.Model:Clone()
+		local scale = math.clamp(size * 1.3 / template.Size, 0.05, 20)
+		rock:ScaleTo(rock:GetScale() * scale)
+		local offset = CFrame.new(template.Offset.Position * scale) * template.Offset.Rotation
+		rock:PivotTo(CFrame.new(position - Vector3.new(0, size * 0.12, 0)) * Kit.anyYaw() * offset)
+		rock.Name = "Rock"
+		rock.Parent = parent
+		return
+	end
 	local m = Kit.model("Rock", parent)
 	local shade = rng:NextInteger(-12, 12)
 	local color = Color3.fromRGB(C.Rock.R * 255 + shade, C.Rock.G * 255 + shade, C.Rock.B * 255 + shade)

@@ -43,6 +43,10 @@
       "HouseModels": {
         "$className": "Folder",
         "$ignoreUnknownInstances": true
+      },
+      "RockModels": {
+        "$className": "Folder",
+        "$ignoreUnknownInstances": true
       }
     },
     "Workspace": {
