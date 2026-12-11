@@ -23,6 +23,12 @@
           "$path": "src/match/character/Health.server.luau"
         }
       }
+    },
+    "ServerStorage": {
+      "TreeModels": {
+        "$className": "Folder",
+        "$ignoreUnknownInstances": true
+      }
     }
   }
 }
