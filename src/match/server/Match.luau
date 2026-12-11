@@ -505,7 +505,7 @@ local function attachGlider(player: Player, root: BasePart): Model?
 	local model: Model? = nil
 	local builder = (Cosmetics :: any).buildGlider
 	if type(builder) == "function" then
-		local ok, built = pcall(builder, player:GetAttribute("EquippedGlider"))
+		local ok, built = pcall(builder, player:GetAttribute("EquippedGlider"), player:GetAttribute("EquippedGliderCamo"))
 		if ok and typeof(built) == "Instance" and built:IsA("Model") then
 			model = built
 		end
