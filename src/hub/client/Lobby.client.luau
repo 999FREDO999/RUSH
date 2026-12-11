@@ -696,6 +696,83 @@ local function rebuildGunsmith()
 		Parent = box,
 	})
 
+	-- The gun's numbers with this whole build, next to stock, and an overall change.
+	local base = Items.Defs[gunsmithGun]
+	local built = Gunsmith.stats(gunsmithGun, Gunsmith.encode(build))
+	local STATS: { { any } } = {
+		-- name, value from a def, higher is better?, how to show it, the most any gun can have (for the bar)
+		{ "DAMAGE", function(d: any) return d.Damage * (d.Pellets or 1) end, true, function(v: number) return string.format("%d", v) end, 110 },
+		{ "FIRE RATE", function(d: any) return 1 / d.FireDelay end, true, function(v: number) return string.format("%.1f/s", v) end, 9 },
+		{ "RANGE", function(d: any) return d.Range end, true, function(v: number) return string.format("%d", v) end, 1150 },
+		{ "ACCURACY", function(d: any) return 1 / d.Spread end, true, function(v: number) return string.format("%d", math.floor(math.clamp(100 - (1 / v) * 12, 0, 100) + 0.5)) end, 1 },
+		{ "MAG SIZE", function(d: any) return d.MagSize end, true, function(v: number) return string.format("%d", v) end, 45 },
+		{ "RELOAD", function(d: any) return d.ReloadTime end, false, function(v: number) return string.format("%.1fs", v) end, 4.5 },
+	}
+	local statsBox = create("Frame", {
+		Size = UDim2.new(1, 0, 0, 0),
+		AutomaticSize = Enum.AutomaticSize.Y,
+		BackgroundColor3 = Color3.fromRGB(28, 30, 40),
+		LayoutOrder = 5,
+		Parent = box,
+	}, {
+		corner(12),
+		create("UIPadding", { PaddingLeft = UDim.new(0, 12), PaddingRight = UDim.new(0, 12), PaddingTop = UDim.new(0, 10), PaddingBottom = UDim.new(0, 10) }),
+		create("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 6) }),
+	})
+	local overall = 0
+	for index, stat in STATS do
+		local getValue = stat[2] :: (any) -> number
+		local higherBetter = stat[3] :: boolean
+		local show = stat[4] :: (number) -> string
+		local before, after = getValue(base), getValue(built)
+		local change = if before ~= 0 then (after - before) / before else 0
+		local better = if higherBetter then change else -change
+		overall += better
+		local row = create("Frame", { Size = UDim2.new(1, 0, 0, 22), BackgroundTransparency = 1, LayoutOrder = index, Parent = statsBox })
+		text({ Size = UDim2.new(0.28, 0, 1, 0), TextScaled = false, TextSize = 15, Font = FONT_HEAVY, Text = stat[1] :: string, TextColor3 = GREY_TEXT, TextXAlignment = Enum.TextXAlignment.Left, Parent = row })
+		-- Bar: grey = stock, coloured end = what the build adds or takes away.
+		local barFrame = create("Frame", { Position = UDim2.new(0.28, 0, 0.5, -4), Size = UDim2.new(0.44, 0, 0, 8), BackgroundColor3 = Color3.fromRGB(44, 46, 58), Parent = row }, { corner(4) })
+		local maxValue = stat[5] :: number
+		local function share(v: number): number
+			if stat[1] == "ACCURACY" then
+				return math.clamp((100 - (1 / v) * 12) / 100, 0.03, 1)
+			elseif not higherBetter then
+				return math.clamp(1 - v / maxValue, 0.05, 1)
+			end
+			return math.clamp(v / maxValue, 0, 1)
+		end
+		local a, b = share(before), share(after)
+		create("Frame", { Size = UDim2.fromScale(math.min(a, b), 1), BackgroundColor3 = Color3.fromRGB(150, 152, 164), Parent = barFrame }, { corner(4) })
+		if math.abs(b - a) > 0.001 then
+			create("Frame", { Position = UDim2.fromScale(math.min(a, b), 0), Size = UDim2.fromScale(math.abs(b - a), 1), BackgroundColor3 = if b > a then GOOD else BAD, Parent = barFrame }, { corner(4) })
+		end
+		text({ Position = UDim2.fromScale(0.74, 0), Size = UDim2.new(0.12, 0, 1, 0), TextScaled = false, TextSize = 15, Text = show(after), TextXAlignment = Enum.TextXAlignment.Right, Parent = row })
+		local percent = math.floor(math.abs(better) * 100 + 0.5)
+		text({
+			Position = UDim2.fromScale(0.87, 0),
+			Size = UDim2.new(0.13, 0, 1, 0),
+			TextScaled = false,
+			TextSize = 15,
+			Font = FONT_HEAVY,
+			Text = if percent == 0 then "" elseif better > 0 then `+{percent}%` else `-{percent}%`,
+			TextColor3 = if better > 0 then GOOD else BAD,
+			TextXAlignment = Enum.TextXAlignment.Right,
+			Parent = row,
+		})
+	end
+	local overallPercent = math.floor(math.abs(overall) * 100 + 0.5)
+	text({
+		Size = UDim2.new(1, 0, 0, 24),
+		TextScaled = false,
+		TextSize = 17,
+		Font = FONT_HEAVY,
+		Text = if overallPercent == 0 then "OVERALL: STOCK BALANCE" elseif overall > 0 then `OVERALL: +{overallPercent}%` else `OVERALL: -{overallPercent}%`,
+		TextColor3 = if overallPercent == 0 then WHITE elseif overall > 0 then GOOD else BAD,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		LayoutOrder = 100,
+		Parent = statsBox,
+	})
+
 	-- One row per slot: STOCK plus its attachments.
 	local order = 10
 	for _, slot in Gunsmith.Slots do
