@@ -22,7 +22,12 @@ Items.Rarities = {
 	{ Name = "Uncommon", Color = Color3.fromRGB(86, 200, 86), Damage = 1.06, Reload = 0.95, Weight = 30 },
 	{ Name = "Rare", Color = Color3.fromRGB(70, 140, 255), Damage = 1.12, Reload = 0.90, Weight = 15 },
 	{ Name = "Epic", Color = Color3.fromRGB(176, 90, 240), Damage = 1.20, Reload = 0.85, Weight = 5 },
+	-- Never rolled: exactly LegendaryPerGame of these are placed each match (Loot.spawnFromSpots).
+	{ Name = "Legendary", Color = Color3.fromRGB(232, 172, 52), Damage = 1.28, Reload = 0.78, Weight = 0 },
 } :: { Rarity }
+
+Items.Legendary = 5
+Items.LegendaryPerGame = { Min = 2, Max = 3 }
 
 function Items.getRarity(index: number?): Rarity
 	return Items.Rarities[index or 1] or Items.Rarities[1]
@@ -237,6 +242,9 @@ function Items.rollRarity(rng: Random, bonus: number): number
 	local weighted = {}
 	local previous = math.huge
 	for index, rarity in Items.Rarities do
+		if rarity.Weight <= 0 then
+			continue -- Legendary is placed, never rolled
+		end
 		local weight = rarity.Weight * (1 + bonus * (BONUS_SHARE[index] or 0.6))
 		-- Each tier stays clearly rarer than the one below it.
 		weight = math.min(weight, previous * 0.85)

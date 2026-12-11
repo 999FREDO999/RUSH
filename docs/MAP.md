@@ -115,3 +115,7 @@ tables, beds and shelves rather than on the floor.
 - Terrain: shingle along parts of the shore, chalk and slate mixed on steep scarps, limestone outcrops on steep slopes, small wildflower patches in the meadows.
 - Trees: oaks have a dark inner core and rounder outer clumps, pines have dense dark filler in each tier and a flared base, birches have side branches.
 - Glass plays a shatter sound when smashed or shot.
+
+## Legendary guns and a more detailed map
+- Legendary (gold) is a 5th rarity that is never rolled: exactly 2 or 3 are placed each match at random good loot spots at least 400 studs apart, with a soft gold glow (Items.LegendaryPerGame, Loot.spawnFromSpots).
+- The map and minimap now show every building outline and crisp roads (ReplicatedStorage.MapDetail, JSON from MapBuilder), hill shading (upper-case cells = shaded slopes) and a finer grid (MapGridSize 150).

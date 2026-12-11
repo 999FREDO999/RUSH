@@ -15,6 +15,7 @@
 
 local Lighting = game:GetService("Lighting")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local HttpService = game:GetService("HttpService")
 
 local MapLayout = require(ReplicatedStorage.Shared.MapLayout)
 local Kit = require(script.Parent.Map.Kit)
@@ -32,23 +33,68 @@ export type LootSpot = Kit.LootSpot
 local mapFolder: Folder
 
 -- Samples the island into a small grid of letters for the players' map screen.
+local SHADED = { d = true, e = true, f = true, k = true, j = true, c = true }
+
 local function publishMapData()
 	local n = MapLayout.MapGridSize
 	local half = MapLayout.MapHalfWidth
+	local step = 2 * half / n
+	-- Map details drawn as crisp shapes on top of the picture: every building's outline
+	-- and every road (MapView.client draws them). Set before MapData, which the client watches.
+	local buildings = {}
+	local seen: { [string]: boolean } = {}
+	for _, f in Kit.footprints do
+		local p = f.CFrame.Position
+		local size = math.max(f.Size.X, f.Size.Z)
+		local key = `{math.round(p.X / 2)},{math.round(p.Z / 2)}`
+		if size >= 8 and size <= 160 and math.abs(p.X - MapLayout.Center.X) < half and math.abs(p.Z - MapLayout.Center.Z) < half and not seen[key] then
+			seen[key] = true
+			local _, yaw = f.CFrame:ToOrientation()
+			table.insert(buildings, { math.round(p.X), math.round(p.Z), math.round(f.Size.X), math.round(f.Size.Z), math.round(math.deg(yaw)) })
+		end
+	end
+	local roads = {}
+	for _, s in IslandTerrain.roadSegments() do
+		table.insert(roads, { math.round(s.AX), math.round(s.AZ), math.round(s.BX), math.round(s.BZ) })
+	end
+	local detail = ReplicatedStorage:FindFirstChild("MapDetail") :: StringValue?
+	if not detail then
+		local created = Instance.new("StringValue")
+		created.Name = "MapDetail"
+		created.Parent = ReplicatedStorage
+		detail = created
+	end
+	(detail :: StringValue).Value = HttpService:JSONEncode({ b = buildings, r = roads, w = IslandTerrain.RoadHalfWidth * 2 })
+
 	local rows = table.create(n)
 	for row = 1, n do
-		local z = MapLayout.Center.Z - half + (row - 0.5) * (2 * half / n)
+		local z = MapLayout.Center.Z - half + (row - 0.5) * step
 		local cells = table.create(n)
 		for col = 1, n do
-			local x = MapLayout.Center.X - half + (col - 0.5) * (2 * half / n)
+			local x = MapLayout.Center.X - half + (col - 0.5) * step
 			local cell = IslandTerrain.mapCell(x, z)
+			-- Roads are drawn as lines on top, so the cells under them show the ground.
+			if cell == "g" then
+				cell = "d"
+			end
 			-- Darker green where the woods are thick.
 			if cell == "d" and Wilds.forestDensity(x, z) > 0.12 then
 				cell = "k"
 			end
+			-- Hill shading: slopes facing away from the light (north-west) are drawn darker
+			-- (upper-case letter), so hills and valleys show on the map.
+			if SHADED[cell] then
+				local fall = IslandTerrain.height(x + step, z + step) - IslandTerrain.height(x - step, z - step)
+				if fall < -step * 0.22 then
+					cell = string.upper(cell)
+				end
+			end
 			cells[col] = cell
 		end
 		rows[row] = table.concat(cells)
+		if row % 15 == 0 then
+			task.wait()
+		end
 	end
 	local value = ReplicatedStorage:FindFirstChild("MapData") :: StringValue?
 	if not value then

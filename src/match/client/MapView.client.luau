@@ -12,6 +12,7 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
+local HttpService = game:GetService("HttpService")
 
 local MapLayout = require(ReplicatedStorage.Shared.MapLayout)
 local Settings = require(script.Parent.Settings)
@@ -73,6 +74,67 @@ end
 
 -- Draws the island picture into a frame (sized however the parent likes).
 -- Neighbouring cells of the same colour are merged, so it's a few hundred frames, not thousands.
+local function cellColor(cell: string): Color3
+	local base = CELL_COLORS[string.lower(cell)] or CELL_COLORS.d
+	if cell ~= string.lower(cell) then
+		return base:Lerp(Color3.new(0.05, 0.07, 0.05), 0.22) -- shaded hillside
+	end
+	return base
+end
+
+local ROAD_COLOR = Color3.fromRGB(64, 64, 68)
+local ROAD_EDGE = Color3.fromRGB(176, 170, 150)
+local BUILDING_COLOR = Color3.fromRGB(86, 80, 76)
+local BUILDING_EDGE = Color3.fromRGB(46, 42, 40)
+
+-- Roads and buildings as crisp shapes on top of the picture (from ReplicatedStorage.MapDetail).
+local function buildDetail(parent: GuiObject)
+	local value = ReplicatedStorage:FindFirstChild("MapDetail") :: StringValue?
+	if not value or value.Value == "" then
+		return
+	end
+	local ok, detail = pcall(function()
+		return HttpService:JSONDecode(value.Value)
+	end)
+	if not ok or type(detail) ~= "table" then
+		return
+	end
+	local span = 2 * HALF
+	local width = (detail.w or 18) / span
+	-- Each road twice: a pale verge underneath, then the dark asphalt.
+	for pass = 1, 2 do
+		for _, r in detail.r or {} do
+			local a, b = Vector3.new(r[1], 0, r[2]), Vector3.new(r[3], 0, r[4])
+			local mid = toMap((a + b) / 2)
+			local len = (b - a).Magnitude / span
+			make("Frame", {
+				AnchorPoint = Vector2.new(0.5, 0.5),
+				BorderSizePixel = 0,
+				BackgroundColor3 = if pass == 1 then ROAD_EDGE else ROAD_COLOR,
+				Position = UDim2.fromScale(mid.X, mid.Y),
+				-- A little longer than the piece, so joins at bends have no gaps.
+				Size = if pass == 1 then UDim2.new(len + width * 0.6, 2, width * 1.3, 2) else UDim2.new(len + width * 0.5, 1, width, 1),
+				Rotation = math.deg(math.atan2(r[4] - r[2], r[3] - r[1])),
+				ZIndex = pass + 1,
+				Parent = parent,
+			})
+		end
+	end
+	for _, f in detail.b or {} do
+		local p = toMap(Vector3.new(f[1], 0, f[2]))
+		make("Frame", {
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			BackgroundColor3 = BUILDING_COLOR,
+			BorderSizePixel = 0,
+			Position = UDim2.fromScale(p.X, p.Y),
+			Size = UDim2.new(f[3] / span, 1, f[4] / span, 1),
+			Rotation = -f[5],
+			ZIndex = 4,
+			Parent = parent,
+		}, { make("UIStroke", { Color = BUILDING_EDGE, Thickness = 1, Transparency = 0.3 }) })
+	end
+end
+
 local function buildPicture(parent: GuiObject)
 	local data = mapData.Value
 	for row = 1, N do
@@ -87,7 +149,7 @@ local function buildPicture(parent: GuiObject)
 			if cell ~= "a" then -- deep sea is the background colour
 				make("Frame", {
 					BorderSizePixel = 0,
-					BackgroundColor3 = CELL_COLORS[cell] or CELL_COLORS.d,
+					BackgroundColor3 = cellColor(cell),
 					Position = UDim2.fromScale((col - 1) / N, (row - 1) / N),
 					Size = UDim2.new(run / N, 1, 1 / N, 1), -- +1 pixel hides seams
 					Parent = parent,
@@ -301,6 +363,7 @@ local function drawPictures()
 		local holder = make("Frame", { BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1), ZIndex = 1, Parent = canvas })
 		holder:SetAttribute("Picture", true)
 		buildPicture(holder)
+		buildDetail(holder)
 	end
 end
 

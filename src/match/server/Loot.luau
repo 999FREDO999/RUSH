@@ -344,7 +344,44 @@ function Loot.spawnFromSpots(spots: { { Position: Vector3, Tier: string } })
 			count += 1
 		end
 	end
-	print(`[RUSH] Spawned {count} loot items.`)
+	-- Only 2 or 3 Legendary guns in the whole match, at random good spots (never the same
+	-- place twice in one game, and spread out so one house doesn't hold them all).
+	local good = {}
+	for _, spot in spots do
+		if spot.Tier == "high" or spot.Tier == "vault" or spot.Tier == "medium" then
+			table.insert(good, spot)
+		end
+	end
+	local wanted = rng:NextInteger(Items.LegendaryPerGame.Min, Items.LegendaryPerGame.Max)
+	local placed: { Vector3 } = {}
+	for _ = 1, 200 do
+		if #placed >= wanted or #good == 0 then
+			break
+		end
+		local spot = good[rng:NextInteger(1, #good)]
+		local far = true
+		for _, p in placed do
+			if (p - spot.Position).Magnitude < 400 then
+				far = false
+			end
+		end
+		if far then
+			table.insert(placed, spot.Position)
+			local weaponId = Items.pickWeighted(Items.WeaponWeights, rng).Id
+			local def = Items.Defs[weaponId]
+			local gun = Loot.spawnItem(weaponId, spot.Position + Vector3.new(0.8, 0, 0.8), { Rarity = Items.Legendary, Mag = def.MagSize })
+			gun:SetAttribute("SpareAmmo", def.MagSize * Items.SpareMagsWithGun)
+			-- A soft gold glow so it stands out once you're in the room.
+			local glow = Instance.new("PointLight")
+			glow.Color = Items.getRarity(Items.Legendary).Color
+			glow.Range = 7
+			glow.Brightness = 1.2
+			glow.Shadows = false
+			glow.Parent = gun
+			count += 1
+		end
+	end
+	print(`[RUSH] Spawned {count} loot items ({#placed} Legendary).`)
 end
 
 function Loot.clearAll()

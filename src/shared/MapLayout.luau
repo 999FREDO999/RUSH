@@ -79,7 +79,7 @@ MapLayout.Hills = {
 
 -- The paper map (M key and minimap) is a grid of cells the server fills in when it builds
 -- the island, stored in ReplicatedStorage.MapData as one letter per cell, row by row.
-MapLayout.MapGridSize = 112
+MapLayout.MapGridSize = 150
 MapLayout.MapHalfWidth = 1500 -- studs from the center to the edge of the paper map
 
 function MapLayout.findPlace(name: string): Place?
