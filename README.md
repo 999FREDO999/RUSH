@@ -46,9 +46,10 @@ src/
     MapLayout.luau       island size and named places
     StormMath.luau       storm circle math (server and clients agree)
     Remotes.luau         messages between server and players
+    TeleportHelper.luau  teleports between hub and match, with retries
   hub/
-    server/              ServerScriptService.Hub
-    client/              StarterPlayer.StarterPlayerScripts.Hub
+    server/              ServerScriptService.Hub (hub builder, matchmaking queue)
+    client/              StarterPlayer.StarterPlayerScripts.Hub (Play button, queue status)
   match/
     server/              ServerScriptService.Match (map, loot, weapons, storm, match flow)
     client/              StarterPlayer.StarterPlayerScripts.Match (HUD, controls, storm wall)
@@ -56,6 +57,7 @@ src/
 docs/
   SETUP.md               beginner setup guide
   MATCH_PROTOTYPE.md     how to test the match
+  PUBLISHING.md          publish both places and test the queue
 ```
 
 File name endings tell Rojo what to make in Studio:
@@ -69,7 +71,9 @@ File name endings tell Rojo what to make in Studio:
 **Phase 1: playable match prototype.** The Match place has a grey-box island, 3 weapons,
 floor loot, the 7-stage dynamic storm, eliminations and a winner screen.
 **To try it, follow [docs/MATCH_PROTOTYPE.md](docs/MATCH_PROTOTYPE.md).**
-The Hub place still only has its `Hello` sync-test scripts; it comes in Phase 2.
+**Phase 2: hub, queue and teleport.** The Hub place has a plaza with a Play pad and a
+shared Solo queue that sends players into a private match and back.
+**To publish and test it, follow [docs/PUBLISHING.md](docs/PUBLISHING.md).**
 
 ## Cost
 

@@ -8,16 +8,19 @@
 -- Live:    the storm runs. Last one standing wins.
 -- Ended:   the winner screen shows, then a fresh round starts.
 --
--- In this prototype the whole loop stays inside the Match place. Sending players back to
--- the hub comes in Phase 2.
+-- In the published game each match runs in its own private (reserved) server made by the
+-- hub's queue. When it ends, everyone is sent back to the hub. In Studio, or in a server
+-- that wasn't made by the queue, rounds simply repeat so you can keep testing.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
+local Config = require(ReplicatedStorage.Shared.Config)
 local MapLayout = require(ReplicatedStorage.Shared.MapLayout)
 local MatchConfig = require(ReplicatedStorage.Shared.MatchConfig)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
+local TeleportHelper = require(ReplicatedStorage.Shared.TeleportHelper)
 local Combat = require(script.Parent.Combat)
 local Loot = require(script.Parent.Loot)
 local Storm = require(script.Parent.Storm)
@@ -35,6 +38,15 @@ matchState.Name = "MatchState"
 matchState.Parent = ReplicatedStorage
 
 local rng = Random.new()
+
+-- True when this server was made by the hub's queue for one match.
+local IS_RESERVED = game.PrivateServerId ~= "" and game.PrivateServerOwnerId == 0
+-- True when players can be sent back to the hub from here.
+local HUB_PLACE_ID = if IS_RESERVED then TeleportHelper.resolvePlaceId(Config.PlaceIds.Hub) else Config.PlaceIds.Hub
+local HUB_AVAILABLE = IS_RESERVED and (TeleportHelper.canTeleport(HUB_PLACE_ID))
+-- In a queued match the warm-up starts as soon as the first player arrives,
+-- and the others load in during it.
+local MIN_PLAYERS = if IS_RESERVED then 1 else MatchConfig.MinPlayers
 local lootSpots: { { Position: Vector3, Tier: string } } = {}
 local startingPlayers = 0
 local lastEliminated: Player? = nil
@@ -223,7 +235,23 @@ local function onCharacterAdded(player: Player, character: Model)
 	end)
 end
 
+local function sendToHub(players: { Player })
+	if #players > 0 then
+		task.spawn(TeleportHelper.teleport, HUB_PLACE_ID, players)
+	end
+end
+
 local function onPlayerAdded(player: Player)
+	-- Someone opened the Match place directly in the published game: send them to the hub.
+	if not IS_RESERVED and not MatchConfig.IsStudio then
+		task.spawn(TeleportHelper.teleport, TeleportHelper.resolvePlaceId(Config.PlaceIds.Hub), { player })
+		return
+	end
+	-- Arrived after this match finished: straight back to the hub.
+	if HUB_AVAILABLE and (getState() == "Ended" or getState() == "Returning") then
+		sendToHub({ player })
+		return
+	end
 	player:SetAttribute("Alive", false)
 	player:SetAttribute("InMatch", false)
 	player:SetAttribute("Kills", 0)
@@ -414,7 +442,7 @@ end
 local function roundLoop()
 	while true do
 		setState("Waiting")
-		while #readyPlayers() < MatchConfig.MinPlayers do
+		while #readyPlayers() < MIN_PLAYERS do
 			task.wait(1)
 		end
 
@@ -422,7 +450,7 @@ local function roundLoop()
 		Loot.clearAll()
 		Loot.spawnFromSpots(lootSpots)
 		local warmedUp = waitForState(MatchConfig.WarmupSeconds, function()
-			return #readyPlayers() >= MatchConfig.MinPlayers
+			return #readyPlayers() >= MIN_PLAYERS
 		end)
 
 		if warmedUp then
@@ -453,6 +481,15 @@ local function roundLoop()
 				task.wait(0.5)
 			end
 			task.wait(MatchConfig.ResultsSeconds)
+			if HUB_AVAILABLE then
+				setState("Returning")
+				announce("Heading back to the hub...", 5)
+				-- Keep trying for anyone whose teleport didn't go through.
+				while true do
+					sendToHub(Players:GetPlayers())
+					task.wait(10)
+				end
+			end
 			resetRound()
 		end
 	end
@@ -465,6 +502,7 @@ function Match.start(spots: { { Position: Vector3, Tier: string } })
 	Storm.init(matchState, announce)
 	matchState:SetAttribute("AliveCount", 0)
 	matchState:SetAttribute("StartingPlayers", 0)
+	matchState:SetAttribute("HubAvailable", HUB_AVAILABLE)
 
 	Players.CharacterAutoLoads = false
 	Players.PlayerAdded:Connect(onPlayerAdded)
@@ -472,6 +510,13 @@ function Match.start(spots: { { Position: Vector3, Tier: string } })
 	for _, player in Players:GetPlayers() do
 		task.spawn(onPlayerAdded, player)
 	end
+
+	-- Eliminated players can go back to the hub early (they keep what they earned).
+	Remotes.get("ReturnToHub").OnServerEvent:Connect(function(player)
+		if HUB_AVAILABLE and player:GetAttribute("Alive") ~= true then
+			sendToHub({ player })
+		end
+	end)
 
 	dropJumpRemote.OnServerEvent:Connect(function(player)
 		if getState() == "Drop" then
