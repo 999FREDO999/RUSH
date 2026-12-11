@@ -2,6 +2,11 @@
 -- The lobby menu on each player's screen: your character on a stage, the PLAY and LOCKER
 -- tabs, and the queue panel with the player count and countdown.
 
+-- Leftover Hub scripts in the Match place switch themselves off (see the server Main script).
+if workspace:GetAttribute("RushPlace") == "Match" then
+	return
+end
+
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")

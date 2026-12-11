@@ -23,6 +23,11 @@
           "$path": "src/match/character/Health.server.luau"
         }
       }
+    },
+    "Workspace": {
+      "$attributes": {
+        "RushPlace": "Match"
+      }
     }
   }
 }
