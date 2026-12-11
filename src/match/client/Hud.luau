@@ -244,9 +244,9 @@ local function buildScreen()
 		Parent = top,
 	})
 
-	-- Bottom left: shield and health.
-	shieldFill, shieldText = bar(UDim2.new(0, 16, 1, -112), Color3.fromRGB(70, 160, 255))
-	healthFill, healthText = bar(UDim2.new(0, 16, 1, -84), Color3.fromRGB(80, 200, 90))
+	-- Bottom-left corner: shield and health.
+	shieldFill, shieldText = bar(UDim2.new(0, 8, 1, -60), Color3.fromRGB(70, 160, 255))
+	healthFill, healthText = bar(UDim2.new(0, 8, 1, -32), Color3.fromRGB(80, 200, 90))
 
 	-- Bottom right: weapon and ammo.
 	weaponName = label({
