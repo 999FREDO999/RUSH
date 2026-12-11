@@ -2279,13 +2279,22 @@ local GLIDE_POSE = {
 	Neck = Vector3.new(6, 0, 0),
 }
 local function kickLegs(clock: number)
+	-- Loose body: the torso sways and twists with the kicks, the head looks around, and the
+	-- arms flex a little on the bar, so it doesn't look stiff.
+	local sway = math.sin(clock * 2.5)
+	GLIDE_POSE.Waist = Vector3.new(6 + 5 * math.sin(clock * 5 + 1), 10 * sway, 4 * math.sin(clock * 1.7))
+	GLIDE_POSE.Neck = Vector3.new(6 + 6 * math.sin(clock * 0.8), -14 * math.sin(clock * 0.6), 0)
+	GLIDE_POSE.RightShoulder = Vector3.new(170 + 4 * sway, 0, -4 - 3 * sway)
+	GLIDE_POSE.LeftShoulder = Vector3.new(170 - 4 * sway, 0, 4 - 3 * sway)
+	GLIDE_POSE.RightElbow = Vector3.new(6 + 6 * math.max(0, sway), 0, 0)
+	GLIDE_POSE.LeftElbow = Vector3.new(6 + 6 * math.max(0, -sway), 0, 0)
 	local swing = math.sin(clock * 5)
 	GLIDE_POSE.RightHip = Vector3.new(10 + 28 * swing, 0, 0)
 	GLIDE_POSE.LeftHip = Vector3.new(10 - 28 * swing, 0, 0)
 	GLIDE_POSE.RightKnee = Vector3.new(-30 - 25 * math.max(0, -swing), 0, 0)
 	GLIDE_POSE.LeftKnee = Vector3.new(-30 - 25 * math.max(0, swing), 0, 0)
 end
-local GLIDE_LIFT = 3.2 -- how high your character floats while showing a glider
+local GLIDE_LIFT = 1.6 -- how high your character floats while showing a glider
 local wasShowingMelee = false
 -- While showing off, the Breaker leaves the hand's weld and is held up level in front of
 -- the chest (blended smoothly), so its whole length faces the camera.
@@ -2557,11 +2566,11 @@ RunService.RenderStepped:Connect(function()
 		closeTarget = closeTarget:Lerp(meleeTarget, meleeBlend)
 		closeEye = closeEye:Lerp(meleeEye, meleeBlend)
 		-- Glider: further back and higher, so the whole wing fits.
-		local gliderDistance = 19
+		local gliderDistance = 23
 		local gliderShift = (0.5 - (left + right) / 2) * 2 * gliderDistance * tanHalf * aspect
 		-- (Looking slightly up, under the wing, with you floating in the air.)
-		closeTarget = closeTarget:Lerp(you + Vector3.new(-gliderShift, 7.6, 0), gliderBlend)
-		closeEye = closeEye:Lerp(you + Vector3.new(-gliderShift, 5.6, -gliderDistance), gliderBlend)
+		closeTarget = closeTarget:Lerp(you + Vector3.new(-gliderShift, 9, 0), gliderBlend)
+		closeEye = closeEye:Lerp(you + Vector3.new(-gliderShift, 7, -gliderDistance), gliderBlend)
 
 		local blend = if roomShown then 1 else lockerBlend
 		camera.CFrame = CFrame.lookAt(eye:Lerp(closeEye, blend), target:Lerp(closeTarget, blend))
