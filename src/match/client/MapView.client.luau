@@ -160,11 +160,12 @@ local gui = make("ScreenGui", {
 	Parent = player:WaitForChild("PlayerGui"),
 })
 
--- Minimap: bottom right, above the weapon and ammo, away from the player list.
+-- Minimap: in the very top-right corner (the match leaderboard sits top left instead
+-- of Roblox's player list; see Leaderboard.client.luau).
 local minimap = make("Frame", {
 	Name = "Minimap",
-	AnchorPoint = Vector2.new(1, 1),
-	Position = UDim2.new(1, -16, 1, -150),
+	AnchorPoint = Vector2.new(1, 0),
+	Position = UDim2.new(1, -8, 0, 8),
 	Size = UDim2.fromOffset(MINIMAP_SIZE, MINIMAP_SIZE),
 	BackgroundColor3 = CELL_COLORS.a,
 	ClipsDescendants = true,
