@@ -30,6 +30,20 @@ Between places: about 1,300 trees (oak, pine, birch) in woods and clearings, 1,0
 you can hide in, boulders, fallen logs, ~35 cabins and sheds, campsites, crate and hay stacks,
 roadside stops, power lines and abandoned cars along the roads.
 
+## Houses
+
+Every building has glass windows that smash when shot or hit with the Breaker (bullets carry
+on through), and furniture: kitchens, dining tables, sofas and TVs downstairs, beds, desks and
+bookshelves upstairs, shelving racks in shops and warehouses. Loot sits on the counters,
+tables, beds and shelves rather than on the floor.
+
+## Map screen
+
+- Minimap in the bottom-right corner (no names, so it stays readable), only once you're on the
+  flyover or the island.
+- Press **M** (or the MAP button on the minimap) for the full map with every place name, the
+  storm circles and where you are. Press M again to close.
+
 ## Where to change things
 
 - `src/shared/MapLayout.luau`: where places, roads and big hills are, and the island size.
@@ -39,3 +53,5 @@ roadside stops, power lines and abandoned cars along the roads.
 - `src/match/server/Map/Kit.luau`: buildings, trees, props and the colour palette.
 - `src/match/server/Map/IslandTerrain.luau`: ground shape, water, terrain colours.
 - `src/match/server/MapBuilder.luau`: lighting (time of day, haze, colour grading).
+- `src/match/client/MapView.client.luau`: the minimap and the M map.
+- `src/match/server/Breakables.luau`: breaking glass.

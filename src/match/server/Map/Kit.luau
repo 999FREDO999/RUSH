@@ -120,6 +120,48 @@ function Kit.ghost(p: BasePart): BasePart
 	return p
 end
 
+-- A breakable glass pane. Bullets smash it (see Breakables.luau).
+function Kit.glass(parent: Instance, cframe: CFrame, size: Vector3): Part
+	local g = Kit.box(parent, cframe, size, Color3.fromRGB(170, 195, 205), M.Glass)
+	g.Name = "Window"
+	g.Transparency = 0.55
+	g.Reflectance = 0.1
+	g.CastShadow = false
+	g:SetAttribute("Breakable", "Glass")
+	return g
+end
+
+---------------------------------------------------------------------------
+-- Footprints: where buildings stand. Used to clear terrain grass from under floors
+-- and to keep trees and rocks from growing inside buildings.
+---------------------------------------------------------------------------
+
+export type Footprint = { CFrame: CFrame, Size: Vector3 }
+Kit.footprints = {} :: { Footprint }
+local CELL = 32
+local blockedCells: { [number]: boolean } = {}
+
+local function cellKey(cx: number, cz: number): number
+	return (cx + 1000) * 4000 + (cz + 1000)
+end
+
+function Kit.addFootprint(cframe: CFrame, size: Vector3)
+	table.insert(Kit.footprints, { CFrame = cframe, Size = size })
+	-- Mark every grid cell the (rotated) footprint touches, with a little margin.
+	local r = math.sqrt(size.X * size.X + size.Z * size.Z) / 2 + 4
+	local p = cframe.Position
+	for cx = math.floor((p.X - r) / CELL), math.floor((p.X + r) / CELL) do
+		for cz = math.floor((p.Z - r) / CELL), math.floor((p.Z + r) / CELL) do
+			blockedCells[cellKey(cx, cz)] = true
+		end
+	end
+end
+
+-- True if something is already built near this point.
+function Kit.isBlocked(x: number, z: number): boolean
+	return blockedCells[cellKey(math.floor(x / CELL), math.floor(z / CELL))] == true
+end
+
 function Kit.addSpot(position: Vector3, tier: string)
 	table.insert(Kit.spots, { Position = position, Tier = tier })
 end
@@ -164,9 +206,17 @@ function Kit.wall(parent: Instance, cframe: CFrame, length: number, height: numb
 		piece(cursor, left, 0, height)
 		piece(left, right, 0, o.Bottom)
 		piece(left, right, o.Top, height)
-		-- A white frame around windows, for a bit of detail.
 		if o.Bottom > 0.5 then
+			-- A window: sill, frame, and a glass pane that smashes when shot.
+			local mid = (o.Bottom + o.Top) / 2
+			local tall = o.Top - o.Bottom
 			Kit.box(parent, cframe * CFrame.new(o.X, o.Bottom - 0.2, 0), Vector3.new(o.Width + 0.6, 0.4, thickness + 0.6), C.Trim)
+			Kit.box(parent, cframe * CFrame.new(o.X, o.Top + 0.15, 0), Vector3.new(o.Width + 0.4, 0.3, thickness + 0.2), C.Trim)
+			for _, sx in { -1, 1 } do
+				Kit.box(parent, cframe * CFrame.new(o.X + sx * (o.Width / 2 - 0.12), mid, 0), Vector3.new(0.24, tall, thickness + 0.2), C.Trim)
+			end
+			Kit.ghost(Kit.box(parent, cframe * CFrame.new(o.X, mid, 0), Vector3.new(0.16, tall, thickness + 0.1), C.Trim))
+			Kit.glass(parent, cframe * CFrame.new(o.X, mid, 0), Vector3.new(o.Width - 0.4, tall, 0.2))
 		end
 		cursor = right
 	end
@@ -203,6 +253,7 @@ export type BuildingOptions = {
 	Foundation: number?, -- how far down to extend the floor, for sloped ground
 	DoorWidth: number?,
 	Material: Enum.Material?,
+	Interior: string?, -- "Home", "Shop", "Warehouse" or "None"
 }
 
 local WALL = 1
@@ -234,20 +285,213 @@ function Kit.stairs(parent: Instance, cframe: CFrame, width: number, rise: numbe
 	end
 end
 
-local function furnish(parent: Instance, cframe: CFrame, w: number, d: number)
-	-- A few blocky pieces of furniture for cover: a table, a sofa, a shelf.
-	local x = rng:NextNumber(-w / 2 + 5, w / 2 - 5)
-	local z = rng:NextNumber(-d / 2 + 5, d / 2 - 5)
-	local tableCf = cframe * CFrame.new(x, 0, z)
-	Kit.box(parent, tableCf * CFrame.new(0, 3, 0), Vector3.new(5, 0.4, 3), C.Wood, M.Wood)
-	for _, leg in { Vector3.new(-2.2, 1.4, -1.2), Vector3.new(2.2, 1.4, -1.2), Vector3.new(-2.2, 1.4, 1.2), Vector3.new(2.2, 1.4, 1.2) } do
-		Kit.box(parent, tableCf * CFrame.new(leg), Vector3.new(0.4, 2.8, 0.4), C.DarkWood, M.Wood)
+-- Furniture. Each piece returns the points on its top surfaces where loot can sit.
+local FABRICS = {
+	Color3.fromRGB(120, 90, 80),
+	Color3.fromRGB(80, 95, 110),
+	Color3.fromRGB(110, 115, 90),
+	Color3.fromRGB(140, 125, 105),
+	Color3.fromRGB(95, 80, 100),
+}
+
+-- All furniture CFrames are on the floor, with the piece's back against a wall at +Z.
+local function counter(parent: Instance, cf: CFrame, length: number): { Vector3 }
+	local top = Color3.fromRGB(200, 195, 185)
+	local body = Kit.pick({ Color3.fromRGB(110, 85, 65), Color3.fromRGB(170, 170, 165), Color3.fromRGB(90, 105, 100) })
+	Kit.box(parent, cf * CFrame.new(0, 1.6, 0), Vector3.new(length, 3.2, 2.6), body, M.Wood)
+	Kit.box(parent, cf * CFrame.new(0, 3.35, -0.1), Vector3.new(length + 0.2, 0.3, 2.9), top, M.Marble)
+	-- Cupboard doors and handles.
+	for x = -length / 2 + 1.5, length / 2 - 1.5, 3 do
+		Kit.ghost(Kit.box(parent, cf * CFrame.new(x, 1.6, -1.32), Vector3.new(2.6, 2.6, 0.06), body:Lerp(Color3.new(1, 1, 1), 0.12), M.Wood))
+		Kit.ghost(Kit.box(parent, cf * CFrame.new(x + 0.9, 2.4, -1.4), Vector3.new(0.15, 0.6, 0.12), C.Metal, M.Metal))
 	end
-	local sofaColor = Color3.fromHSV(rng:NextNumber(), 0.3, 0.55)
-	local sofaCf = cframe * CFrame.new(-w / 2 + 3, 0, rng:NextNumber(-d / 4, d / 4)) * CFrame.Angles(0, math.rad(90), 0)
-	Kit.box(parent, sofaCf * CFrame.new(0, 1.2, 0), Vector3.new(7, 2.4, 3), sofaColor, M.Fabric)
-	Kit.box(parent, sofaCf * CFrame.new(0, 2.8, 1.1), Vector3.new(7, 2.4, 0.8), sofaColor, M.Fabric)
-	Kit.box(parent, cframe * CFrame.new(rng:NextNumber(-w / 4, 0), 3.5, d / 2 - 1.8), Vector3.new(6, 7, 1.6), C.DarkWood, M.Wood)
+	-- Wall cupboards above.
+	Kit.box(parent, cf * CFrame.new(0, 7.2, 0.4), Vector3.new(length, 2.4, 1.6), body, M.Wood)
+	-- Sink.
+	Kit.ghost(Kit.box(parent, cf * CFrame.new(length / 2 - 2, 3.45, 0), Vector3.new(2, 0.1, 1.6), C.Metal, M.Metal))
+	local spots = {}
+	for x = -length / 2 + 1.5, length / 2 - 3.5, 3.5 do
+		table.insert(spots, (cf * CFrame.new(x, 4.6, -0.3)).Position)
+	end
+	return spots
+end
+
+local function fridge(parent: Instance, cf: CFrame)
+	Kit.box(parent, cf * CFrame.new(0, 3.6, 0), Vector3.new(3, 7.2, 2.8), Color3.fromRGB(215, 215, 210), M.SmoothPlastic)
+	Kit.ghost(Kit.box(parent, cf * CFrame.new(1, 4.5, -1.45), Vector3.new(0.15, 2.4, 0.15), C.Metal, M.Metal))
+	Kit.ghost(Kit.box(parent, cf * CFrame.new(0, 5, -1.41), Vector3.new(2.9, 0.06, 0.05), Color3.fromRGB(150, 150, 150)))
+end
+
+local function diningTable(parent: Instance, cf: CFrame): { Vector3 }
+	Kit.box(parent, cf * CFrame.new(0, 3, 0), Vector3.new(6, 0.35, 3.6), C.Wood, M.Wood)
+	for _, leg in { Vector3.new(-2.6, 1.4, -1.4), Vector3.new(2.6, 1.4, -1.4), Vector3.new(-2.6, 1.4, 1.4), Vector3.new(2.6, 1.4, 1.4) } do
+		Kit.box(parent, cf * CFrame.new(leg), Vector3.new(0.35, 2.8, 0.35), C.DarkWood, M.Wood)
+	end
+	for _, side in { -1, 1 } do
+		for _, x in { -1.5, 1.5 } do
+			local chair = cf * CFrame.new(x, 0, side * 2.9) * CFrame.Angles(0, if side > 0 then math.pi else 0, 0)
+			Kit.box(parent, chair * CFrame.new(0, 1.8, 0), Vector3.new(1.6, 0.25, 1.6), C.Wood, M.Wood)
+			Kit.box(parent, chair * CFrame.new(0, 3.1, 0.7), Vector3.new(1.6, 2.4, 0.2), C.Wood, M.Wood)
+			Kit.ghost(Kit.box(parent, chair * CFrame.new(0, 0.85, 0), Vector3.new(1.2, 1.7, 1.2), C.DarkWood, M.Wood)).Transparency = 0.7
+		end
+	end
+	return { (cf * CFrame.new(-1.2, 4.2, 0)).Position, (cf * CFrame.new(1.4, 4.2, 0)).Position }
+end
+
+local function bed(parent: Instance, cf: CFrame): { Vector3 }
+	local sheet = Kit.pick(FABRICS)
+	Kit.box(parent, cf * CFrame.new(0, 0.6, -0.2), Vector3.new(4.6, 1.2, 7.4), C.DarkWood, M.Wood)
+	Kit.box(parent, cf * CFrame.new(0, 1.6, -0.2), Vector3.new(4.4, 0.9, 7.2), Color3.fromRGB(225, 222, 215), M.Fabric)
+	Kit.box(parent, cf * CFrame.new(0, 2.1, -1.2), Vector3.new(4.5, 0.25, 5), sheet, M.Fabric)
+	Kit.box(parent, cf * CFrame.new(0, 2.3, 2.6), Vector3.new(3.2, 0.6, 1.3), Color3.fromRGB(235, 232, 225), M.Fabric)
+	Kit.box(parent, cf * CFrame.new(0, 2.4, 3.5), Vector3.new(4.8, 4.8, 0.4), C.DarkWood, M.Wood)
+	-- Bedside table.
+	Kit.box(parent, cf * CFrame.new(3.4, 1.2, 2.8), Vector3.new(1.8, 2.4, 1.8), C.Wood, M.Wood)
+	return { (cf * CFrame.new(0, 3.3, -1)).Position, (cf * CFrame.new(3.4, 3.4, 2.8)).Position }
+end
+
+local function bookshelf(parent: Instance, cf: CFrame): { Vector3 }
+	local wood = Kit.pick({ C.Wood, C.DarkWood, Color3.fromRGB(150, 120, 90) })
+	Kit.box(parent, cf * CFrame.new(0, 3.75, 0.7), Vector3.new(6, 7.5, 0.2), wood, M.Wood)
+	for _, x in { -2.9, 2.9 } do
+		Kit.box(parent, cf * CFrame.new(x, 3.75, 0), Vector3.new(0.2, 7.5, 1.6), wood, M.Wood)
+	end
+	local spots = {}
+	for i, y in { 0.15, 2.6, 5.1, 7.4 } do
+		Kit.box(parent, cf * CFrame.new(0, y, 0), Vector3.new(5.8, 0.2, 1.6), wood, M.Wood)
+		if i < 4 then
+			-- Some books.
+			local x = -2.5
+			while x < 2.3 do
+				local bw = rng:NextNumber(0.6, 1.3)
+				local bh = rng:NextNumber(1.2, 1.9)
+				if rng:NextNumber() < 0.75 then
+					Kit.ghost(Kit.box(parent, cf * CFrame.new(x + bw / 2, y + 0.1 + bh / 2, 0.2), Vector3.new(bw, bh, 1), Kit.pick(FABRICS), M.Fabric))
+				end
+				x += bw + 0.05
+			end
+		end
+	end
+	table.insert(spots, (cf * CFrame.new(0, 8.6, 0)).Position)
+	return spots
+end
+
+local function sofaAndTv(parent: Instance, cf: CFrame): { Vector3 }
+	local fabric = Kit.pick(FABRICS)
+	-- Sofa against the wall, facing -Z.
+	Kit.box(parent, cf * CFrame.new(0, 1, 0), Vector3.new(7, 2, 3), fabric, M.Fabric)
+	Kit.box(parent, cf * CFrame.new(0, 2.6, 1.1), Vector3.new(7, 2.4, 0.8), fabric, M.Fabric)
+	for _, x in { -3.3, 3.3 } do
+		Kit.box(parent, cf * CFrame.new(x, 1.8, 0), Vector3.new(0.6, 1.6, 3), fabric, M.Fabric)
+	end
+	-- Coffee table and a TV stand opposite.
+	Kit.box(parent, cf * CFrame.new(0, 1.3, -4), Vector3.new(4, 0.3, 2.2), C.Wood, M.Wood)
+	Kit.box(parent, cf * CFrame.new(0, 0.6, -4), Vector3.new(3.6, 1.2, 1.8), C.DarkWood, M.Wood)
+	Kit.box(parent, cf * CFrame.new(0, 1.2, -8), Vector3.new(5, 2.4, 1.6), C.DarkWood, M.Wood)
+	Kit.box(parent, cf * CFrame.new(0, 4, -8.2), Vector3.new(4, 2.4, 0.3), Color3.fromRGB(25, 25, 28), M.SmoothPlastic)
+	Kit.ghost(Kit.box(parent, cf * CFrame.new(0, 0.05, -4), Vector3.new(7, 0.1, 5), Kit.pick(FABRICS), M.Fabric)) -- rug
+	return { (cf * CFrame.new(0, 2.5, -4)).Position, (cf * CFrame.new(1.6, 3.6, -8)).Position }
+end
+
+local function desk(parent: Instance, cf: CFrame): { Vector3 }
+	Kit.box(parent, cf * CFrame.new(0, 2.9, 0), Vector3.new(5, 0.3, 2.4), C.Wood, M.Wood)
+	Kit.box(parent, cf * CFrame.new(-1.6, 1.4, 0), Vector3.new(1.6, 2.8, 2.2), C.DarkWood, M.Wood)
+	Kit.box(parent, cf * CFrame.new(2.3, 1.4, 0), Vector3.new(0.3, 2.8, 2.2), C.DarkWood, M.Wood)
+	Kit.ghost(Kit.box(parent, cf * CFrame.new(0.8, 3.9, 0.6), Vector3.new(2, 1.4, 0.2), Color3.fromRGB(30, 30, 32)))
+	Kit.box(parent, cf * CFrame.new(0.5, 1.6, -2), Vector3.new(1.6, 0.25, 1.6), Color3.fromRGB(60, 60, 64), M.Fabric)
+	return { (cf * CFrame.new(-1.2, 4.1, -0.3)).Position }
+end
+
+local function rack(parent: Instance, cf: CFrame, length: number): { Vector3 }
+	-- Metal shelving for shops and warehouses, open both sides.
+	local steel = Color3.fromRGB(110, 115, 120)
+	for x = -length / 2, length / 2, length / 2 do
+		Kit.box(parent, cf * CFrame.new(x, 3.5, 0), Vector3.new(0.3, 7, 2.6), steel, M.Metal)
+	end
+	local spots = {}
+	for _, y in { 0.4, 3.3, 6.4 } do
+		Kit.box(parent, cf * CFrame.new(0, y, 0), Vector3.new(length, 0.25, 2.6), steel, M.Metal)
+		-- Boxes on the shelves.
+		for _ = 1, math.floor(length / 3) do
+			if rng:NextNumber() < 0.55 then
+				local s = rng:NextNumber(1, 1.8)
+				Kit.ghost(Kit.box(parent, cf * CFrame.new(rng:NextNumber(-length / 2 + 1, length / 2 - 1), y + 0.15 + s / 2, rng:NextNumber(-0.5, 0.5)), Vector3.new(s, s, s), Color3.fromRGB(165, 135, 95), M.Cardboard))
+			end
+		end
+	end
+	table.insert(spots, (cf * CFrame.new(rng:NextNumber(-length / 4, length / 4), 4.6, 0)).Position)
+	table.insert(spots, (cf * CFrame.new(rng:NextNumber(-length / 4, length / 4), 1.7, 0)).Position)
+	return spots
+end
+
+local function shuffle<T>(list: { T })
+	for i = #list, 2, -1 do
+		local j = rng:NextInteger(1, i)
+		list[i], list[j] = list[j], list[i]
+	end
+end
+
+-- Fills one floor of a building. base is at floor level, the front door at -Z.
+-- stairsStrip: width kept clear along the +X wall for stairs. Returns loot surface points.
+local function furnish(parent: Instance, base: CFrame, w: number, d: number, kind: string, stairsStrip: number, ground: boolean): { Vector3 }
+	local spots: { Vector3 } = {}
+	local function add(list: { Vector3 })
+		for _, p in list do
+			table.insert(spots, p)
+		end
+	end
+	local x0, x1 = -w / 2 + WALL, w / 2 - WALL - stairsStrip
+	local z0, z1 = -d / 2 + WALL, d / 2 - WALL
+	local innerW, innerD = x1 - x0, z1 - z0
+
+	if kind == "Warehouse" or kind == "Shop" then
+		-- Rows of shelving with aisles, leaving the front door area open.
+		local rowLength = math.min(innerW - 8, 24)
+		local z = z0 + 10
+		while z < z1 - 3 do
+			for x = x0 + 4 + rowLength / 2, x1 - 4 - rowLength / 2, rowLength + 6 do
+				add(rack(parent, base * CFrame.new(x, 0, z), rowLength))
+			end
+			z += 8
+		end
+		if kind == "Shop" then
+			add(counter(parent, base * CFrame.new(x0 + 6, 0, z0 + 4) * CFrame.Angles(0, math.rad(90), 0), 8))
+		end
+		return spots
+	end
+
+	if innerW < 10 or innerD < 10 then
+		-- Tiny huts: a crate-table and a shelf.
+		add(desk(parent, base * CFrame.new(0, 0, z1 - 1.4)))
+		return spots
+	end
+
+	-- Back wall: kitchen on the ground floor, bedroom upstairs.
+	local backLen = math.min(innerW - 4, 14)
+	local backX = x0 + backLen / 2 + 0.5
+	if ground then
+		add(counter(parent, base * CFrame.new(backX, 0, z1 - 1.4), backLen))
+		if backX + backLen / 2 + 3.5 < x1 then
+			fridge(parent, base * CFrame.new(backX + backLen / 2 + 2, 0, z1 - 1.5))
+		end
+		if innerW > 14 and innerD > 14 then
+			add(diningTable(parent, base * CFrame.new((x0 + x1) / 2 + 2, 0, (z0 + z1) / 2 + 1)))
+		end
+		-- Living area against the left wall.
+		if innerD > 18 then
+			add(sofaAndTv(parent, base * CFrame.new(x0 + 1.6, 0, z0 + innerD * 0.35) * CFrame.Angles(0, math.rad(-90), 0)))
+		else
+			add(bookshelf(parent, base * CFrame.new(x0 + 0.9, 0, (z0 + z1) / 2) * CFrame.Angles(0, math.rad(-90), 0)))
+		end
+	else
+		add(bed(parent, base * CFrame.new(x0 + 3, 0, z1 - 4.2)))
+		if innerW > 16 then
+			add(bed(parent, base * CFrame.new(x0 + 11, 0, z1 - 4.2)))
+		end
+		add(bookshelf(parent, base * CFrame.new(x0 + 0.9, 0, z0 + 6) * CFrame.Angles(0, math.rad(-90), 0)))
+		add(desk(parent, base * CFrame.new((x0 + x1) / 2, 0, z0 + 2.4) * CFrame.Angles(0, math.pi, 0)))
+	end
+	return spots
 end
 
 -- A building you can walk into: door on the front (-Z) side, windows, optional upstairs.
@@ -263,6 +507,11 @@ function Kit.building(parent: Instance, cframe: CFrame, opts: BuildingOptions): 
 	local lootPerFloor = opts.Loot or 2
 	local foundation = opts.Foundation or 0
 	local wallMaterial = opts.Material or Kit.pick(Kit.WallMaterials)
+	local interior = opts.Interior or (if w > 36 or d > 36 then "Warehouse" else "Home")
+	if opts.Furniture == false then
+		interior = "None"
+	end
+	Kit.addFootprint(cframe, opts.Size)
 
 	-- Floor slab (and foundation for slopes).
 	Kit.box(m, cframe * CFrame.new(0, 0.5 - foundation / 2, 0), Vector3.new(w + 1, 1 + foundation, d + 1), C.Concrete, M.Concrete)
@@ -305,13 +554,20 @@ function Kit.building(parent: Instance, cframe: CFrame, opts: BuildingOptions): 
 			end
 		end
 
-		if opts.Furniture ~= false and w >= 16 and d >= 14 then
-			furnish(m, base, w - 2, d - 2)
+		-- Furniture, with the loot sitting on counters, tables, beds and shelves.
+		local surfaces: { Vector3 } = {}
+		if interior ~= "None" then
+			surfaces = furnish(m, base, w, d, interior, if floors > 1 then 6.5 else 0, f == 0)
 		end
-		for _ = 1, lootPerFloor do
-			local x = rng:NextNumber(-w / 2 + 3, w / 2 - 9)
-			local z = rng:NextNumber(-d / 2 + 3, d / 2 - 3)
-			Kit.addSpot((base * CFrame.new(x, 1.5, z)).Position, opts.Tier)
+		shuffle(surfaces)
+		for i = 1, lootPerFloor do
+			if i <= #surfaces then
+				Kit.addSpot(surfaces[i], opts.Tier)
+			else
+				local x = rng:NextNumber(-w / 2 + 3, w / 2 - 9)
+				local z = rng:NextNumber(-d / 2 + 3, d / 2 - 3)
+				Kit.addSpot((base * CFrame.new(x, 1.5, z)).Position, opts.Tier)
+			end
 		end
 	end
 
@@ -345,7 +601,6 @@ function Kit.shed(parent: Instance, cframe: CFrame, tier: string, foundation: nu
 		Tier = tier,
 		Color = Kit.pick({ C.Wood, Color3.fromRGB(160, 120, 80), Color3.fromRGB(120, 90, 70) }),
 		Windows = true,
-		Furniture = false,
 		Foundation = foundation,
 	})
 end

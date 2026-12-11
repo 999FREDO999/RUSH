@@ -31,6 +31,7 @@ local COUNTS = {
 local function forestDensity(x: number, z: number): number
 	return math.noise(x / 260 + 5.3, z / 260 + 1.7) + math.noise(x / 90 + 2.1, z / 90 + 8.4) * 0.3
 end
+Wilds.forestDensity = forestDensity
 
 local function randomPoint(): (number, number)
 	local a = rng:NextNumber(0, math.pi * 2)
@@ -47,6 +48,9 @@ local function isOpen(x: number, z: number, placeMargin: number, roadMargin: num
 		end
 	end
 	if IslandTerrain.roadDistance(x, z) < IslandTerrain.RoadHalfWidth + roadMargin then
+		return false, 0
+	end
+	if Kit.isBlocked(x, z) then
 		return false, 0
 	end
 	local h = IslandTerrain.height(x, z)
@@ -76,6 +80,7 @@ end
 -- A small cluster of tents and a campfire in the woods.
 local function campsite(parent: Instance, position: Vector3)
 	local m = Kit.model("Campsite", parent)
+	Kit.addFootprint(CFrame.new(position), Vector3.new(22, 0, 22))
 	for i = 1, 3 do
 		local a = i / 3 * math.pi * 2
 		local p = position + Vector3.new(math.cos(a) * 9, 0, math.sin(a) * 9)
@@ -94,7 +99,7 @@ local function roadsideStop(parent: Instance, position: Vector3, yaw: number)
 	local m = Kit.model("RoadsideStop", parent)
 	local cf = CFrame.new(position) * CFrame.Angles(0, yaw, 0)
 	Kit.box(m, cf * CFrame.new(0, 0.15, -8), Vector3.new(36, 0.3, 26), Color3.fromRGB(70, 70, 74), Enum.Material.Asphalt)
-	Kit.building(m, cf * CFrame.new(0, 0, 10), { Size = Vector3.new(22, 11, 16), Loot = 2, Tier = "medium", Color = Color3.fromRGB(200, 196, 186), Roof = "Flat", Foundation = 4 })
+	Kit.building(m, cf * CFrame.new(0, 0, 10), { Size = Vector3.new(22, 11, 16), Loot = 2, Tier = "medium", Color = Color3.fromRGB(200, 196, 186), Roof = "Flat", Foundation = 4, Interior = "Shop" })
 	Kit.box(m, cf * CFrame.new(0, 11, -10), Vector3.new(26, 1, 12), Color3.fromRGB(150, 60, 50), Enum.Material.Metal)
 	for _, x in { -10, 10 } do
 		Kit.box(m, cf * CFrame.new(x, 5.5, -10), Vector3.new(1, 11, 1), Color3.fromRGB(220, 220, 215), Enum.Material.Metal)
@@ -169,31 +174,6 @@ function Wilds.build(parent: Instance)
 	local rocks = Kit.model("Rocks", wilds)
 	local buildings = Kit.model("Cabins", wilds)
 
-	-- Trees: thick in the woods, a few dotted across the fields.
-	scatter(COUNTS.Trees, 12, 4, function(x, z)
-		local density = forestDensity(x, z)
-		return density > 0.1 or rng:NextNumber() < 0.18
-	end, function(p)
-		local h = p.Y
-		local kind = if h > 30 then "Pine" elseif forestDensity(p.X, p.Z) > 0.35 then Kit.pick({ "Pine", "Oak" }) else nil
-		Kit.tree(forest, p - Vector3.new(0, 0.6, 0), kind)
-	end)
-
-	scatter(COUNTS.Bushes, 4, 2, nil, function(p)
-		Kit.bush(undergrowth, p - Vector3.new(0, 0.5, 0))
-	end)
-
-	scatter(COUNTS.Rocks, 6, 3, nil, function(p)
-		local big = rng:NextNumber() < 0.2
-		Kit.rock(rocks, p - Vector3.new(0, 1, 0), if big then rng:NextNumber(10, 18) else rng:NextNumber(3, 8))
-	end)
-
-	scatter(COUNTS.Logs, 8, 3, function(x, z)
-		return forestDensity(x, z) > 0
-	end, function(p)
-		Kit.fallenLog(undergrowth, CFrame.new(p - Vector3.new(0, 0.8, 0)) * Kit.anyYaw(), rng:NextNumber(10, 18))
-	end)
-
 	-- Cabins and sheds in the open, so crossing between places is worth it.
 	scatter(COUNTS.Cabins, 50, 14, nil, function(p)
 		local yaw = Kit.anyYaw()
@@ -224,6 +204,7 @@ function Wilds.build(parent: Instance)
 	-- Crate stacks and hay out in the fields: loot and cover.
 	scatter(COUNTS.CrateStacks, 20, 6, nil, function(p)
 		local cf = CFrame.new(p - Vector3.new(0, 0.4, 0)) * Kit.anyYaw()
+		Kit.addFootprint(cf, Vector3.new(12, 0, 12))
 		if rng:NextNumber() < 0.5 then
 			Kit.crate(wilds, cf, 5)
 			Kit.crate(wilds, cf * CFrame.new(5.2, 0, 0), 5)
@@ -260,6 +241,32 @@ function Wilds.build(parent: Instance)
 
 	powerLines(wilds)
 	roadCars(wilds, COUNTS.RoadCars)
+
+	-- Nature goes in last, so it never grows inside a building.
+	-- Trees: thick in the woods, a few dotted across the fields.
+	scatter(COUNTS.Trees, 12, 4, function(x, z)
+		local density = forestDensity(x, z)
+		return density > 0.1 or rng:NextNumber() < 0.18
+	end, function(p)
+		local h = p.Y
+		local kind = if h > 30 then "Pine" elseif forestDensity(p.X, p.Z) > 0.35 then Kit.pick({ "Pine", "Oak" }) else nil
+		Kit.tree(forest, p - Vector3.new(0, 0.6, 0), kind)
+	end)
+
+	scatter(COUNTS.Bushes, 4, 2, nil, function(p)
+		Kit.bush(undergrowth, p - Vector3.new(0, 0.5, 0))
+	end)
+
+	scatter(COUNTS.Rocks, 6, 3, nil, function(p)
+		local big = rng:NextNumber() < 0.2
+		Kit.rock(rocks, p - Vector3.new(0, 1, 0), if big then rng:NextNumber(10, 18) else rng:NextNumber(3, 8))
+	end)
+
+	scatter(COUNTS.Logs, 8, 3, function(x, z)
+		return forestDensity(x, z) > 0
+	end, function(p)
+		Kit.fallenLog(undergrowth, CFrame.new(p - Vector3.new(0, 0.8, 0)) * Kit.anyYaw(), rng:NextNumber(10, 18))
+	end)
 end
 
 return Wilds

@@ -75,6 +75,11 @@ MapLayout.Hills = {
 	{ Position = Vector3.new(260, 0, -380), Height = 24, Radius = 160 },
 } :: { Hill }
 
+-- The paper map (M key and minimap) is a grid of cells the server fills in when it builds
+-- the island, stored in ReplicatedStorage.MapData as one letter per cell, row by row.
+MapLayout.MapGridSize = 112
+MapLayout.MapHalfWidth = 1650 -- studs from the center to the edge of the paper map
+
 function MapLayout.findPlace(name: string): Place?
 	for _, place in MapLayout.Places do
 		if place.Name == name then

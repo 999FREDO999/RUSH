@@ -28,6 +28,35 @@ export type LootSpot = Kit.LootSpot
 
 local mapFolder: Folder
 
+-- Samples the island into a small grid of letters for the players' map screen.
+local function publishMapData()
+	local n = MapLayout.MapGridSize
+	local half = MapLayout.MapHalfWidth
+	local rows = table.create(n)
+	for row = 1, n do
+		local z = MapLayout.Center.Z - half + (row - 0.5) * (2 * half / n)
+		local cells = table.create(n)
+		for col = 1, n do
+			local x = MapLayout.Center.X - half + (col - 0.5) * (2 * half / n)
+			local cell = IslandTerrain.mapCell(x, z)
+			-- Darker green where the woods are thick.
+			if cell == "d" and Wilds.forestDensity(x, z) > 0.12 then
+				cell = "k"
+			end
+			cells[col] = cell
+		end
+		rows[row] = table.concat(cells)
+	end
+	local value = ReplicatedStorage:FindFirstChild("MapData") :: StringValue?
+	if not value then
+		local created = Instance.new("StringValue")
+		created.Name = "MapData"
+		created.Parent = ReplicatedStorage
+		value = created
+	end
+	(value :: StringValue).Value = table.concat(rows)
+end
+
 -- Soft daylight with a little haze, so far-off hills fade into the distance.
 -- Kept natural rather than bright and saturated.
 local function setLighting()
@@ -111,33 +140,6 @@ local function buildLobby()
 	spawn.Parent = lobby
 end
 
-local function labelPlaces()
-	local labels = Kit.model("PlaceLabels", mapFolder)
-	for _, place in MapLayout.Places do
-		local anchor = Kit.box(labels, CFrame.new(place.Position + Vector3.new(0, 70, 0)), Vector3.new(1, 1, 1), Color3.new(1, 1, 1))
-		anchor.Transparency = 1
-		anchor.CanCollide = false
-		anchor.CanQuery = false
-		anchor.CanTouch = false
-		anchor.Name = place.Name
-
-		local gui = Instance.new("BillboardGui")
-		gui.Size = UDim2.fromOffset(300, 50)
-		gui.MaxDistance = 2500
-		gui.LightInfluence = 0
-		gui.Parent = anchor
-		local text = Instance.new("TextLabel")
-		text.Size = UDim2.fromScale(1, 1)
-		text.BackgroundTransparency = 1
-		text.Text = place.Name
-		text.TextScaled = true
-		text.Font = Enum.Font.GothamBlack
-		text.TextColor3 = Color3.new(1, 1, 1)
-		text.TextStrokeTransparency = 0.3
-		text.Parent = gui
-	end
-end
-
 -- Removes the default Baseplate and SpawnLocation from a fresh Studio template,
 -- since the game builds its own ground and spawn.
 local function removeTemplateParts()
@@ -164,13 +166,15 @@ function MapBuilder.build(): { LootSpot }
 	mapFolder.Name = "RushMap"
 	Kit.root = mapFolder
 	Kit.spots = {}
+	Kit.footprints = {}
 
 	setLighting()
 	IslandTerrain.build()
 	Places.buildAll()
 	Wilds.build(mapFolder)
+	IslandTerrain.clearGrassUnder(Kit.footprints)
+	publishMapData()
 	buildLobby()
-	labelPlaces()
 	-- Parent at the end: much faster than adding thousands of parts to the live workspace one by one.
 	mapFolder.Parent = workspace
 

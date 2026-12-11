@@ -365,6 +365,56 @@ function IslandTerrain.build()
 	print(`[RUSH] Terrain built in {string.format("%.1f", os.clock() - started)} s.`)
 end
 
+-- Swaps grass for bare ground under every building, so the animated grass blades
+-- don't poke up through floors.
+function IslandTerrain.clearGrassUnder(footprints: { { CFrame: CFrame, Size: Vector3 } })
+	local terrain = workspace.Terrain
+	for i, fp in footprints do
+		local cf, size = fp.CFrame, fp.Size
+		local hx, hz = size.X / 2 + 3, size.Z / 2 + 3
+		local minX, maxX, minZ, maxZ = math.huge, -math.huge, math.huge, -math.huge
+		for _, corner in { Vector3.new(-hx, 0, -hz), Vector3.new(hx, 0, -hz), Vector3.new(-hx, 0, hz), Vector3.new(hx, 0, hz) } do
+			local p = cf:PointToWorldSpace(corner)
+			minX, maxX = math.min(minX, p.X), math.max(maxX, p.X)
+			minZ, maxZ = math.min(minZ, p.Z), math.max(maxZ, p.Z)
+		end
+		local y = cf.Position.Y
+		local region = Region3.new(Vector3.new(minX, y - 12, minZ), Vector3.new(maxX, y + 8, maxZ)):ExpandToGrid(VOXEL)
+		terrain:ReplaceMaterial(region, VOXEL, M.Grass, M.Ground)
+		terrain:ReplaceMaterial(region, VOXEL, M.LeafyGrass, M.Ground)
+		if i % 100 == 0 then
+			task.wait()
+		end
+	end
+end
+
+-- One letter per map cell, for the paper map players see (M key and minimap).
+-- a deep sea, b shallow sea, c sand, d grass, e high grass, f rock, g road, h town ground, i lake, j quarry
+function IslandTerrain.mapCell(x: number, z: number): string
+	local h, owner, t = IslandTerrain.height(x, z)
+	if t > 0.86 and h < SEA then
+		return if h < SEA - 8 then "a" else "b"
+	end
+	if owner == "Lake" and h < LAKE_LEVEL - 2 then
+		return "i"
+	end
+	local mat = surfaceMaterial(x, z, h, owner, t)
+	if mat == M.Sand then
+		return "c"
+	elseif mat == M.Asphalt then
+		return "g"
+	elseif mat == M.Pavement or mat == M.Concrete or mat == M.Mud then
+		return "h"
+	elseif mat == M.Sandstone or owner == "Quarry" then
+		return "j"
+	elseif mat == M.Rock or mat == M.Slate then
+		return "f"
+	elseif h > 22 then
+		return "e"
+	end
+	return "d"
+end
+
 IslandTerrain.RoadHalfWidth = ROAD_HALF_WIDTH
 
 return IslandTerrain

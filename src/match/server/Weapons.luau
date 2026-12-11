@@ -13,6 +13,7 @@ local MatchConfig = require(ReplicatedStorage.Shared.MatchConfig)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
 local Combat = require(script.Parent.Combat)
 local Loot = require(script.Parent.Loot)
+local Breakables = require(script.Parent.Breakables)
 
 local Weapons = {}
 
@@ -146,7 +147,7 @@ local function fireGun(player: Player, character: Model, head: BasePart, tool: T
 
 	for _ = 1, def.Pellets do
 		local pelletDir = applySpread(direction, def.Spread)
-		local result = workspace:Raycast(origin, pelletDir * def.Range, params)
+		local result = Breakables.raycast(origin, pelletDir * def.Range, params)
 		table.insert(hitPoints, if result then result.Position else origin + pelletDir * def.Range)
 		if result then
 			local humanoid = humanoidFromHit(result.Instance)
@@ -189,6 +190,10 @@ local function swingMelee(player: Player, character: Model, head: BasePart, root
 	end
 	for _, dir in directions do
 		local result = workspace:Raycast(origin, dir * def.Range, params)
+		if result and Breakables.isBreakable(result.Instance) then
+			Breakables.shatter(result.Instance :: BasePart, result.Position, dir)
+			return
+		end
 		local humanoid = result and humanoidFromHit(result.Instance)
 		if humanoid then
 			local hit = Combat.damage(humanoid, def.Damage, player, def.DisplayName)

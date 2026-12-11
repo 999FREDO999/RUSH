@@ -181,6 +181,7 @@ local function buildTown(place: Place)
 					Loot = 2,
 					Tier = place.Tier,
 					Roof = if rng:NextNumber() < 0.4 then "Flat" else "Gable",
+					Interior = if rng:NextNumber() < 0.35 then "Shop" else "Home",
 				})
 				-- Something to hide behind out front.
 				local front = cf * CFrame.new(rng:NextNumber(-8, 8), 0, -19)
@@ -393,7 +394,7 @@ local function buildQuarry(place: Place)
 	end
 
 	-- Crusher building, office and dump trucks.
-	Kit.building(m, at(place, -40, 90, 180), { Size = Vector3.new(36, 18, 28), Loot = 4, Tier = place.Tier, Color = Color3.fromRGB(150, 150, 160), Roof = "Flat", DoorWidth = 10 })
+	Kit.building(m, at(place, -40, 90, 180), { Size = Vector3.new(36, 18, 28), Loot = 4, Tier = place.Tier, Color = Color3.fromRGB(150, 150, 160), Roof = "Flat", DoorWidth = 10, Interior = "Warehouse" })
 	Kit.building(m, at(place, 70, -60, -60), { Size = Vector3.new(20, 11, 16), Loot = 2, Tier = place.Tier, Color = Color3.fromRGB(240, 220, 120) })
 	for _ = 1, 3 do
 		local cf = at(place, rng:NextNumber(-80, 80), rng:NextNumber(-80, 40)) * Kit.anyYaw()
@@ -479,14 +480,10 @@ local function buildMall(place: Place)
 		RoofColor = Color3.fromRGB(120, 120, 130),
 		Roof = "Flat",
 		DoorWidth = 16,
+		Interior = "Shop",
 	})
-	-- Big sign and shop shelves inside.
+	-- Big sign over the entrance.
 	box(mall, cf * CFrame.new(0, 26, -36), Vector3.new(50, 6, 1), Color3.fromRGB(160, 55, 50))
-	for row = -1, 1 do
-		for x = -40, 30, 14 do
-			box(mall, cf * CFrame.new(x, 3.5, row * 16 + 4), Vector3.new(10, 6, 2.5), Color3.fromRGB(110, 125, 140), M.Metal)
-		end
-	end
 	for x = -45, 45, 18 do
 		box(mall, cf * CFrame.new(x, 8, -10), Vector3.new(2, 14, 2), C.Concrete, M.Concrete)
 	end
@@ -510,7 +507,7 @@ local function buildMall(place: Place)
 
 	-- A strip of little shops.
 	for i = 0, 3 do
-		Kit.building(m, at(place, -140, -60 + i * 34, 90), { Size = Vector3.new(28, 12, 24), Loot = 2, Tier = place.Tier, Roof = "Flat" })
+		Kit.building(m, at(place, -140, -60 + i * 34, 90), { Size = Vector3.new(28, 12, 24), Loot = 2, Tier = place.Tier, Roof = "Flat", Interior = "Shop" })
 	end
 end
 
@@ -521,13 +518,6 @@ end
 local function buildCamp(place: Place)
 	local m = model(place.Name)
 	local origin = place.Position
-
-	for _ = 1, 60 do
-		local a = rng:NextNumber(0, math.pi * 2)
-		local d = rng:NextNumber(45, 150)
-		local x, z = origin.X + math.cos(a) * d, origin.Z + math.sin(a) * d
-		Kit.tree(m, Vector3.new(x, ground(x, z) - 0.5, z), if rng:NextNumber() < 0.75 then "Pine" else "Birch")
-	end
 
 	for i = 1, 6 do
 		local a = i / 6 * math.pi * 2
@@ -553,6 +543,15 @@ local function buildCamp(place: Place)
 	for _ = 1, 3 do
 		local cf = at(place, rng:NextNumber(-40, 40), rng:NextNumber(-40, 40)) * Kit.anyYaw()
 		Kit.bench(m, cf)
+	end
+	-- The forest goes in last, so no tree grows inside a cabin.
+	for _ = 1, 70 do
+		local a = rng:NextNumber(0, math.pi * 2)
+		local d = rng:NextNumber(40, 150)
+		local x, z = origin.X + math.cos(a) * d, origin.Z + math.sin(a) * d
+		if not Kit.isBlocked(x, z) then
+			Kit.tree(m, Vector3.new(x, ground(x, z) - 0.5, z), if rng:NextNumber() < 0.75 then "Pine" else "Birch")
+		end
 	end
 end
 
@@ -707,7 +706,9 @@ local function buildSawmill(place: Place)
 	end
 	for _ = 1, 8 do
 		local x, z = place.Position.X + rng:NextNumber(-130, 130), place.Position.Z + rng:NextNumber(-130, 130)
-		Kit.tree(m, Vector3.new(x, ground(x, z) - 0.5, z), "Pine")
+		if not Kit.isBlocked(x, z) then
+			Kit.tree(m, Vector3.new(x, ground(x, z) - 0.5, z), "Pine")
+		end
 	end
 end
 
@@ -746,7 +747,7 @@ local function buildBeach(place: Place)
 	-- Beach huts in a row.
 	for i = -3, 3 do
 		local cf = onSand(i * 22, 45)
-		Kit.building(m, cf, { Size = Vector3.new(12, 9, 12), Loot = 1, Tier = place.Tier, Color = Kit.pick(C.Walls), Furniture = false, Foundation = 4 })
+		Kit.building(m, cf, { Size = Vector3.new(12, 9, 12), Loot = 1, Tier = place.Tier, Color = Kit.pick(C.Walls), Foundation = 4 })
 	end
 	-- Umbrellas and towels.
 	for _ = 1, 14 do
@@ -773,7 +774,7 @@ local function buildBeach(place: Place)
 	end
 	-- Pier with a snack shack at the end.
 	local pcf = pier(m, facing * CFrame.new(0, 0, 6), 110, 14)
-	Kit.building(m, pcf * CFrame.new(0, 0.5, -100), { Size = Vector3.new(14, 9, 12), Loot = 2, Tier = "medium", Color = Color3.fromRGB(250, 220, 120), Furniture = false })
+	Kit.building(m, pcf * CFrame.new(0, 0.5, -100), { Size = Vector3.new(14, 9, 12), Loot = 2, Tier = "medium", Color = Color3.fromRGB(210, 185, 120), Interior = "Shop" })
 	boat(m, pcf * CFrame.new(-16, 0, -60), Color3.fromRGB(240, 240, 240))
 	-- Volleyball net.
 	local net = onSand(-30, 30)
@@ -821,7 +822,7 @@ local function buildPower(place: Place)
 	end
 	-- Control building and a workshop.
 	Kit.building(m, at(place, -70, -50, 90), { Size = Vector3.new(34, 12, 28), Floors = 2, Loot = 3, Tier = place.Tier, Color = Color3.fromRGB(200, 210, 220), Roof = "Flat" })
-	Kit.building(m, at(place, 0, -90), { Size = Vector3.new(28, 14, 22), Loot = 3, Tier = place.Tier, Color = Color3.fromRGB(230, 200, 120), Roof = "Flat", DoorWidth = 10 })
+	Kit.building(m, at(place, 0, -90), { Size = Vector3.new(28, 14, 22), Loot = 3, Tier = place.Tier, Color = Color3.fromRGB(230, 200, 120), Roof = "Flat", DoorWidth = 10, Interior = "Warehouse" })
 	-- Electricity pylons.
 	for i = 0, 2 do
 		local cf = at(place, 100, -100 + i * 90)
@@ -929,7 +930,9 @@ local function buildLake(place: Place)
 		local a = rng:NextNumber(0, math.pi * 2)
 		local d = place.Radius + rng:NextNumber(30, 70)
 		local x, z = origin.X + math.cos(a) * d, origin.Z + math.sin(a) * d
-		Kit.tree(m, Vector3.new(x, ground(x, z) - 0.5, z))
+		if not Kit.isBlocked(x, z) then
+			Kit.tree(m, Vector3.new(x, ground(x, z) - 0.5, z))
+		end
 	end
 	for _ = 1, 4 do
 		local a = rng:NextNumber(0, math.pi * 2)
