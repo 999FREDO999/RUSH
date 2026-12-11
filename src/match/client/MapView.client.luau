@@ -13,6 +13,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 local HttpService = game:GetService("HttpService")
+local AssetService = game:GetService("AssetService")
 
 local MapLayout = require(ReplicatedStorage.Shared.MapLayout)
 local Settings = require(script.Parent.Settings)
@@ -131,33 +132,177 @@ local function buildDetail(parent: GuiObject)
 			Rotation = -f[5],
 			ZIndex = 4,
 			Parent = parent,
-		}, { make("UIStroke", { Color = BUILDING_EDGE, Thickness = 1, Transparency = 0.3 }) })
+		})
 	end
 end
 
+-- Fallback picture (if the map image can't be made): same-coloured cells merged into
+-- rectangles, across rows and down columns, so it stays a few hundred frames.
 local function buildPicture(parent: GuiObject)
 	local data = mapData.Value
-	for row = 1, N do
-		local line = string.sub(data, (row - 1) * N + 1, row * N)
-		local col = 1
-		while col <= N do
-			local cell = string.sub(line, col, col)
-			local run = 1
-			while col + run <= N and string.sub(line, col + run, col + run) == cell do
-				run += 1
+	type CellRect = { Row: number, Height: number, Col: number, Run: number, Cell: string }
+	local open: { [string]: CellRect } = {}
+	local function flush(rect: CellRect)
+		make("Frame", {
+			BorderSizePixel = 0,
+			BackgroundColor3 = cellColor(rect.Cell),
+			Position = UDim2.fromScale((rect.Col - 1) / N, (rect.Row - 1) / N),
+			Size = UDim2.new(rect.Run / N, 1, rect.Height / N, 1), -- +1 pixel hides seams
+			Parent = parent,
+		})
+	end
+	for row = 1, N + 1 do
+		local current: { [string]: boolean } = {}
+		if row <= N then
+			local line = string.sub(data, (row - 1) * N + 1, row * N)
+			local col = 1
+			while col <= N do
+				local cell = string.sub(line, col, col)
+				local run = 1
+				while col + run <= N and string.sub(line, col + run, col + run) == cell do
+					run += 1
+				end
+				if cell ~= "a" then -- deep sea is the background colour
+					local key = `{col}:{run}:{cell}`
+					current[key] = true
+					local rect = open[key]
+					if rect then
+						rect.Height += 1
+					else
+						open[key] = { Row = row, Height = 1, Col = col, Run = run, Cell = cell }
+					end
+				end
+				col += run
 			end
-			if cell ~= "a" then -- deep sea is the background colour
-				make("Frame", {
-					BorderSizePixel = 0,
-					BackgroundColor3 = cellColor(cell),
-					Position = UDim2.fromScale((col - 1) / N, (row - 1) / N),
-					Size = UDim2.new(run / N, 1, 1 / N, 1), -- +1 pixel hides seams
-					Parent = parent,
-				})
+		end
+		for key, rect in open do
+			if not current[key] then
+				flush(rect)
+				open[key] = nil
 			end
-			col += run
 		end
 	end
+end
+
+-- The map as ONE image (FREDO saw cursor lag: thousands of map frames were redrawn every
+-- frame). Ground colours are blended smoothly between cells, then roads and buildings are
+-- drawn sharp on top. Returns nil if this device can't make images, and frames are used.
+local IMAGE_SIZE = 1024
+local function renderMapImage(): any?
+	local ok, image = pcall(function()
+		return (AssetService :: any):CreateEditableImage({ Size = Vector2.new(IMAGE_SIZE, IMAGE_SIZE) })
+	end)
+	if not ok or not image then
+		return nil
+	end
+	local data = mapData.Value
+	local size = IMAGE_SIZE
+	local pixels = buffer.create(size * size * 4)
+	-- Cell colours as numbers (0-255) for quick blending.
+	local cr, cg, cb = table.create(N * N), table.create(N * N), table.create(N * N)
+	for i = 1, N * N do
+		local c = cellColor(string.sub(data, i, i))
+		cr[i], cg[i], cb[i] = c.R * 255, c.G * 255, c.B * 255
+	end
+	local function put(x: number, y: number, r: number, g: number, b: number)
+		if x >= 0 and y >= 0 and x < size and y < size then
+			local o = (y * size + x) * 4
+			buffer.writeu8(pixels, o, r)
+			buffer.writeu8(pixels, o + 1, g)
+			buffer.writeu8(pixels, o + 2, b)
+			buffer.writeu8(pixels, o + 3, 255)
+		end
+	end
+	for y = 0, size - 1 do
+		local gy = math.clamp((y + 0.5) / size * N - 0.5, 0, N - 1)
+		local y0 = math.floor(gy)
+		local y1 = math.min(y0 + 1, N - 1)
+		local fy = gy - y0
+		for x = 0, size - 1 do
+			local gx = math.clamp((x + 0.5) / size * N - 0.5, 0, N - 1)
+			local x0 = math.floor(gx)
+			local x1 = math.min(x0 + 1, N - 1)
+			local fx = gx - x0
+			local a, b2, c, d = y0 * N + x0 + 1, y0 * N + x1 + 1, y1 * N + x0 + 1, y1 * N + x1 + 1
+			local w1, w2, w3, w4 = (1 - fx) * (1 - fy), fx * (1 - fy), (1 - fx) * fy, fx * fy
+			put(x, y,
+				cr[a] * w1 + cr[b2] * w2 + cr[c] * w3 + cr[d] * w4,
+				cg[a] * w1 + cg[b2] * w2 + cg[c] * w3 + cg[d] * w4,
+				cb[a] * w1 + cb[b2] * w2 + cb[c] * w3 + cb[d] * w4)
+		end
+		if y % 32 == 31 then
+			task.wait() -- spread the work out so the game never stutters
+		end
+	end
+
+	-- Roads and buildings, sharp, on top.
+	local value = ReplicatedStorage:FindFirstChild("MapDetail") :: StringValue?
+	local okDetail, detail = pcall(function()
+		return HttpService:JSONDecode(if value then value.Value else "")
+	end)
+	if okDetail and type(detail) == "table" then
+		local span = 2 * HALF
+		local scale = size / span -- pixels per stud
+		local function toPixel(x: number, z: number): (number, number)
+			return (x - MapLayout.Center.X + HALF) * scale, (z - MapLayout.Center.Z + HALF) * scale
+		end
+		local roadHalf = math.max(1.2, (detail.w or 18) * scale / 2)
+		for pass = 1, 2 do
+			local radius = if pass == 1 then roadHalf + 1 else roadHalf
+			local color = if pass == 1 then ROAD_EDGE else ROAD_COLOR
+			local r, g, b = color.R * 255, color.G * 255, color.B * 255
+			for _, seg in detail.r or {} do
+				local ax, ay = toPixel(seg[1], seg[2])
+				local bx, by = toPixel(seg[3], seg[4])
+				local length = math.max(1, math.sqrt((bx - ax) ^ 2 + (by - ay) ^ 2))
+				local minX, maxX = math.floor(math.min(ax, bx) - radius), math.ceil(math.max(ax, bx) + radius)
+				local minY, maxY = math.floor(math.min(ay, by) - radius), math.ceil(math.max(ay, by) + radius)
+				for py = minY, maxY do
+					for px = minX, maxX do
+						-- Distance from the pixel to the road's centre line.
+						local t = math.clamp(((px - ax) * (bx - ax) + (py - ay) * (by - ay)) / (length * length), 0, 1)
+						local dx, dy = px - (ax + (bx - ax) * t), py - (ay + (by - ay) * t)
+						if dx * dx + dy * dy <= radius * radius then
+							put(px, py, r, g, b)
+						end
+					end
+				end
+			end
+			task.wait()
+		end
+		local fr, fg, fb = BUILDING_COLOR.R * 255, BUILDING_COLOR.G * 255, BUILDING_COLOR.B * 255
+		local er, eg, eb = BUILDING_EDGE.R * 255, BUILDING_EDGE.G * 255, BUILDING_EDGE.B * 255
+		for i, f in detail.b or {} do
+			local cx, cy = toPixel(f[1], f[2])
+			local hx, hy = math.max(1, f[3] * scale / 2), math.max(1, f[4] * scale / 2)
+			local yaw = math.rad(f[5])
+			local cos, sin = math.cos(yaw), math.sin(yaw)
+			local reach = math.ceil(math.sqrt(hx * hx + hy * hy)) + 1
+			for py = math.floor(cy - reach), math.ceil(cy + reach) do
+				for px = math.floor(cx - reach), math.ceil(cx + reach) do
+					local dx, dy = px + 0.5 - cx, py + 0.5 - cy
+					-- Into the building's own axes (same turn as the world yaw).
+					local lx = math.abs(dx * cos - dy * sin)
+					local ly = math.abs(dx * sin + dy * cos)
+					if lx <= hx and ly <= hy then
+						if lx > hx - 1 or ly > hy - 1 then
+							put(px, py, er, eg, eb)
+						else
+							put(px, py, fr, fg, fb)
+						end
+					end
+				end
+			end
+			if i % 200 == 0 then
+				task.wait()
+			end
+		end
+	end
+
+	local wrote = pcall(function()
+		image:WritePixelsBuffer(Vector2.zero, Vector2.new(size, size), pixels)
+	end)
+	return if wrote then image else nil
 end
 
 local function circleFrame(parent: GuiObject, color: Color3, thickness: number): Frame
@@ -353,24 +498,46 @@ for _, place in MapLayout.Places do
 	})
 end
 
+local drawing = 0
 local function drawPictures()
+	drawing += 1
+	local mine = drawing
+	local image = renderMapImage()
+	if mine ~= drawing then
+		return -- a newer map arrived while this one was being drawn
+	end
 	for _, canvas in { miniCanvas, fullCanvas } do
 		for _, child in canvas:GetChildren() do
 			if child:GetAttribute("Picture") then
 				child:Destroy()
 			end
 		end
-		local holder = make("Frame", { BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1), ZIndex = 1, Parent = canvas })
-		holder:SetAttribute("Picture", true)
-		buildPicture(holder)
-		buildDetail(holder)
+		local placed = false
+		if image then
+			local label = make("ImageLabel", { BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1), ZIndex = 1, Parent = canvas })
+			label:SetAttribute("Picture", true)
+			placed = pcall(function()
+				(label :: any).ImageContent = (Content :: any).fromObject(image)
+			end)
+			if not placed then
+				label:Destroy()
+			end
+		end
+		if not placed then
+			local holder = make("Frame", { BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1), ZIndex = 1, Parent = canvas })
+			holder:SetAttribute("Picture", true)
+			buildPicture(holder)
+			buildDetail(holder)
+		end
 	end
 end
 
 if mapData.Value ~= "" then
-	drawPictures()
+	task.spawn(drawPictures)
 end
-mapData.Changed:Connect(drawPictures)
+mapData.Changed:Connect(function()
+	task.spawn(drawPictures)
+end)
 
 ---------------------------------------------------------------------------
 -- Showing, hiding and updating

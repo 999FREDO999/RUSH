@@ -14,6 +14,7 @@ local Items = require(ReplicatedStorage.Shared.Items)
 local Gunsmith = require(ReplicatedStorage.Shared.Gunsmith)
 local MatchConfig = require(ReplicatedStorage.Shared.MatchConfig)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
+local Sounds = require(ReplicatedStorage.Shared.Sounds)
 local Combat = require(script.Parent.Combat)
 local Loot = require(script.Parent.Loot)
 local Breakables = require(script.Parent.Breakables)
@@ -245,6 +246,11 @@ local function playSound(parent: Instance, id: string, speed: number, volume: nu
 	Debris:AddItem(sound, 2)
 end
 
+-- One of a sound set's ids, picked at random.
+local function fistSound(set: { Ids: { number } }): string
+	return Sounds.asset(set.Ids[math.random(1, #set.Ids)])
+end
+
 -- A quick flash where a melee hit lands, so you can see it connected.
 local function impactFlash(position: Vector3)
 	local flash = Instance.new("Part")
@@ -267,7 +273,12 @@ local function swingMelee(player: Player, character: Model, head: BasePart, root
 	-- Everyone sees the swing: each player's device animates the arm when this changes.
 	character:SetAttribute("SwingKind", def.DisplayName)
 	character:SetAttribute("Swing", ((character:GetAttribute("Swing") :: number?) or 0) + 1)
-	playSound(root, SWING_SOUND, if def.DisplayName == "Fists" then 1.4 else 1, 0.5)
+	local fists = def.DisplayName == "Fists"
+	if fists then
+		playSound(root, fistSound(Sounds.FistSwing), Sounds.FistSwing.Pitch, Sounds.FistSwing.Volume)
+	else
+		playSound(root, SWING_SOUND, 1, 0.5)
+	end
 
 	local params = rayParams(character)
 	local origin = head.Position
@@ -283,14 +294,18 @@ local function swingMelee(player: Player, character: Model, head: BasePart, root
 			return
 		end
 		if result and Breakables.isBreakable(result.Instance) then
-			Breakables.shatter(result.Instance :: BasePart, result.Position, dir)
+			Breakables.hit(result.Instance :: BasePart, result.Position, dir, if fists then "Fists" else "Melee")
 			return
 		end
 		local humanoid = result and humanoidFromHit(result.Instance)
 		if result and humanoid then
 			local hit = Combat.damage(humanoid, def.Damage, player, def.DisplayName)
 			impactFlash(result.Position)
-			playSound(result.Instance, HIT_SOUND, 0.8, 0.7)
+			if fists then
+				playSound(result.Instance, fistSound(Sounds.FistHit), Sounds.FistHit.Pitch, Sounds.FistHit.Volume)
+			else
+				playSound(result.Instance, HIT_SOUND, 0.8, 0.7)
+			end
 			if hit.Dealt > 0 then
 				hitRemote:FireClient(player, hit.Dealt, false, hit.Eliminated)
 			end

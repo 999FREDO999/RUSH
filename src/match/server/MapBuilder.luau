@@ -480,6 +480,77 @@ end
 
 ---------------------------------------------------------------------------
 
+-- Smoother loading (FREDO saw the map "loading in and out"): with instance streaming, Roblox
+-- sends the world to each player in pieces around them. Every tree, car, prop and house is
+-- made "Atomic", so it always arrives and leaves as one whole thing instead of part by part
+-- (no half-built houses or floating leaves). Big containers (whole places) stay normal so
+-- they still stream bit by bit. Nothing on the map uses Touched, so touch checks are off.
+local function optimiseForStreaming()
+	local atomic = 0
+	for _, d in mapFolder:GetDescendants() do
+		if d:IsA("BasePart") then
+			d.CanTouch = false
+		elseif d:IsA("Model") then
+			local ok, size = pcall(d.GetExtentsSize, d)
+			if ok and math.max(size.X, size.Z) <= 140 then
+				local set = pcall(function()
+					d.ModelStreamingMode = Enum.ModelStreamingMode.Atomic
+				end)
+				if set then
+					atomic += 1
+				end
+			end
+		end
+	end
+	print(`[RUSH] {atomic} models stream in whole.`)
+end
+
+-- Your own builds (FREDO): anything in Workspace > MyBuilds stays in every match. The
+-- game keeps its own trees and buildings away from them, shows them on the map, and any
+-- Part named "LootSpot" inside becomes an invisible spot where loot can appear (give it a
+-- text attribute Tier = low / medium / high / vault to change how good; medium if not set).
+local function registerMyBuilds()
+	local folder = workspace:FindFirstChild("MyBuilds")
+	if not folder then
+		return
+	end
+	local spots, things = 0, 0
+	for _, d in folder:GetDescendants() do
+		if d:IsA("LuaSourceContainer") then
+			d:Destroy() -- free models can hide scripts; never run them
+		elseif d:IsA("BasePart") and d.Name == "LootSpot" then
+			local tier = d:GetAttribute("Tier")
+			Kit.addSpot(d.Position + Vector3.new(0, 0.5 - d.Size.Y / 2, 0), if type(tier) == "string" and tier ~= "" then string.lower(tier) else "medium")
+			d.Transparency = 1
+			d.CanCollide = false
+			d.CanQuery = false
+			d.CanTouch = false
+			spots += 1
+		end
+	end
+	for _, child in folder:GetChildren() do
+		local ok, cframe, size = pcall(function()
+			if child:IsA("Model") then
+				return child:GetBoundingBox()
+			elseif child:IsA("BasePart") then
+				return child.CFrame, child.Size
+			end
+			error("skip")
+		end)
+		if ok and child.Name ~= "LootSpot" then
+			local _, yaw = cframe:ToOrientation()
+			Kit.addFootprint(CFrame.new(cframe.Position) * CFrame.Angles(0, yaw, 0), size)
+			things += 1
+			if child:IsA("Model") then
+				pcall(function()
+					child.ModelStreamingMode = Enum.ModelStreamingMode.Atomic
+				end)
+			end
+		end
+	end
+	print(`[RUSH] MyBuilds: {things} of your builds kept clear, {spots} loot spots.`)
+end
+
 function MapBuilder.build(): { LootSpot }
 	local started = os.clock()
 	removeTemplateParts()
@@ -504,7 +575,13 @@ function MapBuilder.build(): { LootSpot }
 		print(`[RUSH] Using {templates} tree models from ServerStorage.TreeModels.`)
 	end
 
+	local cars = Kit.loadCarTemplates(game:GetService("ServerStorage"):FindFirstChild("CarModels"))
+	if cars > 0 then
+		print(`[RUSH] Using {cars} car models from ServerStorage.CarModels.`)
+	end
+
 	setLighting()
+	registerMyBuilds()
 	IslandTerrain.build()
 	Places.buildAll()
 	Roads.build(mapFolder)
@@ -528,6 +605,7 @@ function MapBuilder.build(): { LootSpot }
 		end
 	end
 	print(`[RUSH] Shadows turned off on {shadowsOff} small parts.`)
+	optimiseForStreaming()
 	-- Parent at the end: much faster than adding thousands of parts to the live workspace one by one.
 	mapFolder.Parent = workspace
 	-- Now that everything is in the world, snap the cars onto the real ground.

@@ -1,8 +1,8 @@
 --!strict
 -- Things that break when shot: for now, glass windows.
 -- A window part has the attribute Breakable = "Glass" (see Map/Kit.luau, Kit.glass).
--- When a bullet or a melee swing hits one, it shatters into falling shards and is gone,
--- and the bullet carries on through.
+-- A hit either cracks it (still standing) or shatters it into falling shards (see
+-- Breakables.hit). Bullets carry on through either way.
 
 local Debris = game:GetService("Debris")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -76,7 +76,67 @@ function Breakables.shatter(pane: BasePart, hitPoint: Vector3, direction: Vector
 	pane:Destroy()
 end
 
--- Raycasts like workspace:Raycast, but smashes any glass in the way and keeps going.
+-- A cracked pane: still standing, but milky with dark crack lines across it, and a
+-- lighter crack sound. The next hit smashes it.
+local function crack(pane: BasePart, hitPoint: Vector3)
+	pane:SetAttribute("Cracked", true)
+	pane.Transparency = math.max(0.25, pane.Transparency - 0.25)
+	pane.Color = pane.Color:Lerp(Color3.fromRGB(225, 230, 232), 0.35)
+	local local0 = pane.CFrame:PointToObjectSpace(hitPoint)
+	local size = pane.Size
+	local thin = math.min(size.X, size.Y, size.Z)
+	for i = 1, 6 do
+		local angle = i / 6 * math.pi * 2 + rng:NextNumber(-0.35, 0.35)
+		local length = rng:NextNumber(0.8, 2.2)
+		local line = Instance.new("Part")
+		line.Name = "Crack"
+		line.Anchored = true
+		line.CanCollide = false
+		line.CanQuery = false
+		line.CanTouch = false
+		line.CastShadow = false
+		line.Color = Color3.fromRGB(70, 76, 80)
+		line.Material = Enum.Material.SmoothPlastic
+		line.Transparency = 0.35
+		line.Size = Vector3.new(length, 0.06, thin + 0.04)
+		local centre = Vector3.new(local0.X, local0.Y, 0) + Vector3.new(math.cos(angle), math.sin(angle), 0) * length / 2
+		line.CFrame = pane.CFrame * CFrame.new(centre) * CFrame.Angles(0, 0, angle)
+		line.Parent = pane
+	end
+	local ids = Sounds.Glass.Ids
+	if #ids > 0 then
+		local sound = Instance.new("Sound")
+		sound.SoundId = Sounds.asset(ids[rng:NextInteger(1, #ids)])
+		sound.Volume = Sounds.Glass.Volume * 0.45
+		sound.PlaybackSpeed = rng:NextNumber(1.35, 1.5)
+		sound.RollOffMode = Enum.RollOffMode.InverseTapered
+		sound.RollOffMinDistance = 8
+		sound.RollOffMaxDistance = 100
+		sound.Parent = pane
+		sound:Play()
+	end
+end
+
+-- What a hit does to glass (FREDO): fists crack it first and break it on the second hit;
+-- the Breaker smashes it at once; a bullet smashes it 85% of the time and cracks it 15%
+-- (a cracked pane always smashes on the next hit). Returns true if the pane is gone.
+Breakables.GunCrackChance = 0.15
+function Breakables.hit(pane: BasePart, hitPoint: Vector3, direction: Vector3, by: string): boolean
+	if pane:GetAttribute("Broken") then
+		return true
+	end
+	if not pane:GetAttribute("Cracked") then
+		local cracks = by == "Fists" or (by == "Gun" and rng:NextNumber() < Breakables.GunCrackChance)
+		if cracks then
+			crack(pane, hitPoint)
+			return false
+		end
+	end
+	Breakables.shatter(pane, hitPoint, direction)
+	return true
+end
+
+-- Raycasts like workspace:Raycast, but breaks (or cracks) any glass in the way and keeps going.
 function Breakables.raycast(origin: Vector3, vector: Vector3, params: RaycastParams): RaycastResult?
 	local direction = vector.Unit
 	local remaining = vector.Magnitude
@@ -84,7 +144,7 @@ function Breakables.raycast(origin: Vector3, vector: Vector3, params: RaycastPar
 	for _ = 1, 6 do
 		local result = workspace:Raycast(from, direction * remaining, params)
 		if result and Breakables.isBreakable(result.Instance) then
-			Breakables.shatter(result.Instance :: BasePart, result.Position, direction)
+			Breakables.hit(result.Instance :: BasePart, result.Position, direction, "Gun")
 			local travelled = (result.Position - from).Magnitude + 0.05
 			remaining -= travelled
 			from = result.Position + direction * 0.05

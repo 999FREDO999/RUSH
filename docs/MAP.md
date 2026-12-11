@@ -119,3 +119,21 @@ tables, beds and shelves rather than on the floor.
 ## Legendary guns and a more detailed map
 - Legendary (gold) is a 5th rarity that is never rolled: exactly 2 or 3 are placed each match at random good loot spots at least 400 studs apart, with a soft gold glow (Items.LegendaryPerGame, Loot.spawnFromSpots).
 - The map and minimap now show every building outline and crisp roads (ReplicatedStorage.MapDetail, JSON from MapBuilder), hill shading (upper-case cells = shaded slopes) and a finer grid (MapGridSize 150).
+
+## Adding your own things (RUSH-Match place)
+
+| What | Where | What happens |
+|---|---|---|
+| Trees | ServerStorage > TreeModels | Replace the built-in trees. Name with "pine", "oak" or "birch" to replace that kind. |
+| Cars | ServerStorage > CarModels | Replace the built-in parked cars (turned, sized, set on the ground). Scenery only. |
+| Gun looks | ServerStorage > GunModels | Name exactly Sparrow, Ranger, Thumper or Breaker. Look only. |
+| Houses, props, anything | Workspace > MyBuilds | Kept in every match. Generated trees/buildings keep clear and they show on the map. A Part named `LootSpot` inside = a loot spot (optional text attribute Tier: low/medium/high/vault). |
+
+Scripts inside added models are removed when the match starts. Never put things in RushMap (rebuilt every match).
+
+To see the island while editing, use the RUSH toolbar plugin (Plugins tab): **Show island** / **Hide island**. The preview is never saved. Build it with `rojo build plugin.project.json --plugin RushMapPreview.rbxm`.
+
+## Performance
+- The map and minimap are one image (EditableImage) instead of thousands of frames; falls back to merged frames.
+- Workspace streaming: min radius 256, target 1024, Opportunistic stream-out (match.project.json). Trees, cars, props and houses are Atomic models, so they appear whole.
+- Map parts have CanTouch off.

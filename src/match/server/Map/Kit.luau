@@ -1359,7 +1359,57 @@ Kit.CarWheels = {
 -- Models to snap onto the ground once everything exists: { Model, feet points (local) }.
 Kit.toSettle = {} :: { { Model: Model, Ground: CFrame, Feet: { Vector3 } } }
 
+-- Your own car models (FREDO): put free car models in ServerStorage > CarModels and they
+-- replace the built-in parked cars (a random one each time). They are turned to face the
+-- road, sized to a normal car and set down on the ground. Scripts inside are removed.
+-- They're scenery only (no boot loot, can't be driven).
+local carTemplates: { { Model: Model, Offset: CFrame } } = {}
+local CAR_LENGTH = 15.5
+
+local function prepareModel(child: Model): (Model, CFrame)
+	local copy = child:Clone()
+	for _, d in copy:GetDescendants() do
+		if d:IsA("LuaSourceContainer") then
+			d:Destroy() -- never run scripts that came with a model
+		elseif d:IsA("BasePart") then
+			d.Anchored = true
+		end
+	end
+	local box, size = copy:GetBoundingBox()
+	local bottom = CFrame.new(box.Position - Vector3.new(0, size.Y / 2, 0))
+	return copy, bottom:ToObjectSpace(copy:GetPivot())
+end
+
+function Kit.loadCarTemplates(folder: Instance?): number
+	table.clear(carTemplates)
+	local children: { Instance } = if folder then folder:GetChildren() else {}
+	for _, child in children do
+		if child:IsA("Model") then
+			local copy = prepareModel(child)
+			-- Make it car-sized, with its long side along Z (the way built-in cars face).
+			local size = copy:GetExtentsSize()
+			if size.X > size.Z then
+				copy:PivotTo(copy:GetPivot() * CFrame.Angles(0, math.rad(90), 0))
+				size = Vector3.new(size.Z, size.Y, size.X)
+			end
+			copy:ScaleTo(copy:GetScale() * CAR_LENGTH / math.max(size.Z, 1))
+			local _, offset = prepareModel(copy)
+			table.insert(carTemplates, { Model = copy, Offset = offset })
+		end
+	end
+	return #carTemplates
+end
+
 function Kit.car(parent: Instance, cframe: CFrame, color: Color3?, rusty: boolean?)
+	if #carTemplates > 0 then
+		local template = Kit.pick(carTemplates)
+		local m = template.Model:Clone()
+		m.Name = "Car"
+		m:PivotTo(cframe * template.Offset)
+		m.Parent = parent
+		table.insert(Kit.toSettle, { Model = m, Ground = cframe, Feet = Kit.CarWheels })
+		return m
+	end
 	local m = Kit.model("Car", parent)
 	local paint = color or Kit.pick({
 		Color3.fromRGB(128, 38, 36),

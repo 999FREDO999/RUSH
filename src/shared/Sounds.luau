@@ -18,6 +18,10 @@ Sounds.Guns = {
 -- Window glass smashing (Breakables.luau).
 Sounds.Glass = { Ids = { 9114591164, 9114591322, 9114591567, 9114593260 }, Volume = 0.7 } :: { Ids: { number }, Volume: number }
 
+-- Bare fists: a light, soft punch (the Breaker keeps its own heavier swing and hit).
+Sounds.FistSwing = { Ids = { 9120704519 }, Volume = 0.35, Pitch = 1.15 } :: { Ids: { number }, Volume: number, Pitch: number }
+Sounds.FistHit = { Ids = { 9113516030, 9118167346, 9114457160 }, Volume = 0.45, Pitch = 1.05 } :: { Ids: { number }, Volume: number, Pitch: number }
+
 Sounds.Reload = { Id = 9113104176, Volume = 0.6, Pitch = 1.0 } -- Ammo Magazine 1
 
 -- Footsteps by what you're walking on (one picked at random each step). Kept quiet (FREDO).

@@ -35,11 +35,25 @@
       "GunModels": {
         "$className": "Folder",
         "$ignoreUnknownInstances": true
+      },
+      "CarModels": {
+        "$className": "Folder",
+        "$ignoreUnknownInstances": true
       }
     },
     "Workspace": {
       "$attributes": {
         "RushPlace": "Match"
+      },
+      "$properties": {
+        "StreamingEnabled": true,
+        "StreamingMinRadius": 256,
+        "StreamingTargetRadius": 1024,
+        "StreamOutBehavior": "Opportunistic"
+      },
+      "MyBuilds": {
+        "$className": "Folder",
+        "$ignoreUnknownInstances": true
       }
     }
   }
