@@ -5,6 +5,9 @@
     "ReplicatedStorage": {
       "Shared": {
         "$path": "src/shared"
+      },
+      "GunModels": {
+        "$path": "assets/GunModels"
       }
     },
     "ServerScriptService": {

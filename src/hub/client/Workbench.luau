@@ -7,6 +7,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Cosmetics = require(ReplicatedStorage.Shared.Cosmetics)
 local Gunsmith = require(ReplicatedStorage.Shared.Gunsmith)
+local GunLooks = require(ReplicatedStorage.Shared.GunLooks)
 
 local Workbench = {}
 
@@ -379,63 +380,94 @@ local function buildGun(gunId: string, skinId: string?, build: { [string]: strin
 		return p
 	end
 
-	-- Body, stock, handguard, sight.
-	box(nil, shape.Body[1], shape.Body[2], shape.Body[3], shape.Body[4], main, material)
-	if shape.Stock then
-		box(nil, shape.Stock[1], shape.Stock[2], shape.Stock[3], shape.Stock[4], second, material, thick * 0.9)
-	end
-	if shape.Handguard then
-		box(nil, shape.Handguard[1], shape.Handguard[2], shape.Handguard[3], shape.Handguard[4], main, material, thick * 1.05)
-	end
-	box(nil, shape.Sight[1], shape.Sight[2], shape.Sight[3], 0.12, DARK, METAL, 0.12)
-	-- Pistol grip, tilted back.
-	local grip = part(model, Vector3.new(0.24, shape.Grip[3], thick * 0.85), at(shape.Grip[1], shape.Grip[2] - shape.Grip[3] / 2 + 0.1) * CFrame.Angles(0, 0, math.rad(-14)), second, material)
-	grip.Name = "Grip"
-
-	-- Barrel (BARREL slot).
-	local f0, length, u, diameter = shape.Barrel[1], shape.Barrel[2], shape.Barrel[3], shape.Barrel[4]
-	local barrel = build.Barrel
-	if barrel == "ShortBarrel" then
-		local short = length * 0.55
-		tube("Barrel", f0, short, u, diameter, DARK, METAL)
-		box("Barrel", f0 + short, f0 + short + 0.22, u, diameter * 1.9, Color3.fromRGB(52, 54, 58), METAL, diameter * 1.9)
-	elseif barrel == "LongBarrel" then
-		local long = length * 1.6
-		tube("Barrel", f0, long, u, diameter, DARK, METAL)
-		box("Barrel", f0 + long, f0 + long + 0.3, u, diameter * 1.6, Color3.fromRGB(44, 46, 50), METAL, diameter * 1.6)
-		box("Barrel", f0 + long + 0.06, f0 + long + 0.1, u, diameter * 1.7, Color3.fromRGB(20, 20, 22), METAL, diameter * 1.7)
-		box("Barrel", f0 + long + 0.18, f0 + long + 0.22, u, diameter * 1.7, Color3.fromRGB(20, 20, 22), METAL, diameter * 1.7)
-	else
-		tube("Barrel", f0, length, u, diameter, DARK, METAL)
-	end
-
-	-- Magazine (MAGAZINE slot).
-	local mf, mu, mw, mh = shape.Mag[1], shape.Mag[2], shape.Mag[3], shape.Mag[4]
-	local mag = build.Magazine
-	local tabColor = Color3.fromRGB(150, 96, 60)
-	if shape.MagKind == "Tube" then
-		local scale = if mag == "ExtendedMag" then 1.3 elseif mag == "QuickMag" then 0.8 else 1
-		tube("Magazine", mf, mh * scale, mu, mw, Color3.fromRGB(40, 40, 44), METAL)
-		if mag == "QuickMag" then
-			box("Magazine", mf + mh * scale, mf + mh * scale + 0.08, mu, mw * 1.4, tabColor, PLASTIC, mw * 1.4)
+	-- FREDO's own model for this gun (ReplicatedStorage > GunModels), if there is one: it
+	-- replaces the built-in body, and only the attachments that change the look are added on.
+	local fMin = if shape.Stock then shape.Stock[1] else shape.Body[1]
+	local fMax = shape.Barrel[1] + shape.Barrel[2]
+	local custom = GunLooks.place(gunId, fMax - fMin, at((fMin + fMax) / 2, shape.Body[3]) * CFrame.Angles(0, math.rad(90), 0))
+	if custom then
+		if skin.Primary then
+			Cosmetics.paintWeapon(custom, main, second, material)
 		end
-	elseif shape.MagKind == "Pistol" then
-		-- The mag sits in the grip: only the base shows, and a longer mag sticks out below.
-		local extra = if mag == "ExtendedMag" then 0.38 elseif mag == "QuickMag" then 0.04 else 0
-		box("Magazine", mf - mw / 2 - 0.02, mf + mw / 2 + 0.02, mu - extra / 2, mh + extra, Color3.fromRGB(40, 40, 44), METAL, thick * 0.8)
-		if mag == "QuickMag" then
-			box("Magazine", mf - 0.05, mf + 0.05, mu - mh / 2 - 0.12, 0.16, tabColor, PLASTIC, 0.08)
+		for _, d in custom:GetDescendants() do
+			if d:IsA("BasePart") then
+				d.Parent = model
+			end
+		end
+		custom:Destroy()
+		local u, diameter = shape.Barrel[3], shape.Barrel[4]
+		if build.Barrel == "LongBarrel" then
+			tube("Barrel", fMax, 0.85, u, diameter * 1.7, Color3.fromRGB(44, 46, 50), METAL)
+		elseif build.Barrel == "ShortBarrel" then
+			box("Barrel", fMax, fMax + 0.22, u, diameter * 1.9, Color3.fromRGB(52, 54, 58), METAL, diameter * 1.9)
+		end
+		local mf, mu, mw = shape.Mag[1], shape.Mag[2], shape.Mag[3]
+		if build.Magazine == "ExtendedMag" then
+			local p = part(model, Vector3.new(mw * 0.9, 0.4, thick * 0.75), at(mf, mu - shape.Mag[4] - 0.15), Color3.fromRGB(40, 40, 44), METAL)
+			p:SetAttribute("Slot", "Magazine")
+		elseif build.Magazine == "QuickMag" then
+			local p = part(model, Vector3.new(0.1, 0.22, 0.08), at(mf + 0.04, mu - shape.Mag[4] - 0.08), Color3.fromRGB(150, 96, 60), PLASTIC)
+			p:SetAttribute("Slot", "Magazine")
 		end
 	else
-		local height = if mag == "ExtendedMag" then mh * 1.55 elseif mag == "QuickMag" then mh * 0.8 else mh
-		local tilt = if mag == "ExtendedMag" then -12 else -6
-		local p = part(model, Vector3.new(mw, height, thick * 0.8), at(mf, mu - height / 2) * CFrame.Angles(0, 0, math.rad(tilt)), Color3.fromRGB(40, 40, 44), METAL)
-		p:SetAttribute("Slot", "Magazine")
-		if mag == "QuickMag" then
-			local tab = part(model, Vector3.new(0.1, 0.22, 0.08), at(mf + 0.04, mu - height - 0.08), tabColor, PLASTIC)
-			tab:SetAttribute("Slot", "Magazine")
+		-- Body, stock, handguard, sight.
+		box(nil, shape.Body[1], shape.Body[2], shape.Body[3], shape.Body[4], main, material)
+		if shape.Stock then
+			box(nil, shape.Stock[1], shape.Stock[2], shape.Stock[3], shape.Stock[4], second, material, thick * 0.9)
 		end
-	end
+		if shape.Handguard then
+			box(nil, shape.Handguard[1], shape.Handguard[2], shape.Handguard[3], shape.Handguard[4], main, material, thick * 1.05)
+		end
+		box(nil, shape.Sight[1], shape.Sight[2], shape.Sight[3], 0.12, DARK, METAL, 0.12)
+		-- Pistol grip, tilted back.
+		local grip = part(model, Vector3.new(0.24, shape.Grip[3], thick * 0.85), at(shape.Grip[1], shape.Grip[2] - shape.Grip[3] / 2 + 0.1) * CFrame.Angles(0, 0, math.rad(-14)), second, material)
+		grip.Name = "Grip"
+
+		-- Barrel (BARREL slot).
+		local f0, length, u, diameter = shape.Barrel[1], shape.Barrel[2], shape.Barrel[3], shape.Barrel[4]
+		local barrel = build.Barrel
+		if barrel == "ShortBarrel" then
+			local short = length * 0.55
+			tube("Barrel", f0, short, u, diameter, DARK, METAL)
+			box("Barrel", f0 + short, f0 + short + 0.22, u, diameter * 1.9, Color3.fromRGB(52, 54, 58), METAL, diameter * 1.9)
+		elseif barrel == "LongBarrel" then
+			local long = length * 1.6
+			tube("Barrel", f0, long, u, diameter, DARK, METAL)
+			box("Barrel", f0 + long, f0 + long + 0.3, u, diameter * 1.6, Color3.fromRGB(44, 46, 50), METAL, diameter * 1.6)
+			box("Barrel", f0 + long + 0.06, f0 + long + 0.1, u, diameter * 1.7, Color3.fromRGB(20, 20, 22), METAL, diameter * 1.7)
+			box("Barrel", f0 + long + 0.18, f0 + long + 0.22, u, diameter * 1.7, Color3.fromRGB(20, 20, 22), METAL, diameter * 1.7)
+		else
+			tube("Barrel", f0, length, u, diameter, DARK, METAL)
+		end
+
+		-- Magazine (MAGAZINE slot).
+		local mf, mu, mw, mh = shape.Mag[1], shape.Mag[2], shape.Mag[3], shape.Mag[4]
+		local mag = build.Magazine
+		local tabColor = Color3.fromRGB(150, 96, 60)
+		if shape.MagKind == "Tube" then
+			local scale = if mag == "ExtendedMag" then 1.3 elseif mag == "QuickMag" then 0.8 else 1
+			tube("Magazine", mf, mh * scale, mu, mw, Color3.fromRGB(40, 40, 44), METAL)
+			if mag == "QuickMag" then
+				box("Magazine", mf + mh * scale, mf + mh * scale + 0.08, mu, mw * 1.4, tabColor, PLASTIC, mw * 1.4)
+			end
+		elseif shape.MagKind == "Pistol" then
+			-- The mag sits in the grip: only the base shows, and a longer mag sticks out below.
+			local extra = if mag == "ExtendedMag" then 0.38 elseif mag == "QuickMag" then 0.04 else 0
+			box("Magazine", mf - mw / 2 - 0.02, mf + mw / 2 + 0.02, mu - extra / 2, mh + extra, Color3.fromRGB(40, 40, 44), METAL, thick * 0.8)
+			if mag == "QuickMag" then
+				box("Magazine", mf - 0.05, mf + 0.05, mu - mh / 2 - 0.12, 0.16, tabColor, PLASTIC, 0.08)
+			end
+		else
+			local height = if mag == "ExtendedMag" then mh * 1.55 elseif mag == "QuickMag" then mh * 0.8 else mh
+			local tilt = if mag == "ExtendedMag" then -12 else -6
+			local p = part(model, Vector3.new(mw, height, thick * 0.8), at(mf, mu - height / 2) * CFrame.Angles(0, 0, math.rad(tilt)), Color3.fromRGB(40, 40, 44), METAL)
+			p:SetAttribute("Slot", "Magazine")
+			if mag == "QuickMag" then
+				local tab = part(model, Vector3.new(0.1, 0.22, 0.08), at(mf + 0.04, mu - height - 0.08), tabColor, PLASTIC)
+				tab:SetAttribute("Slot", "Magazine")
+			end
+		end
+	end -- built-in look
 
 	-- Foregrip (GRIP slot).
 	local gf, gu = shape.Foregrip[1], shape.Foregrip[2]
