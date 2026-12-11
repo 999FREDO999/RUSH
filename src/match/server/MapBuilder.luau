@@ -135,114 +135,276 @@ end
 local function buildLobby()
 	local lobby = Kit.model("WarmupIsland", mapFolder)
 	local top = MapLayout.LobbyPosition
-	local radius = 70
+	-- Bigger and busier than it used to be (FREDO: players spend a lot of time here).
+	local radius = 120
 	local terrain = workspace.Terrain
 	local rng = Random.new(42)
+	local STONE = Color3.fromRGB(150, 145, 136)
+	local WOOD = Color3.fromRGB(120, 90, 64)
+	local DARK_WOOD = Color3.fromRGB(78, 60, 44)
+	local function at(x: number, z: number, yaw: number?): CFrame
+		return CFrame.new(top + Vector3.new(x, 0, z)) * CFrame.Angles(0, math.rad(yaw or 0), 0)
+	end
 
-	-- Island body: a grassy disc on a cone of rock (the original look).
+	-- Island body: a grassy disc on a cone of rock (the original floating look).
 	terrain:FillCylinder(CFrame.new(top - Vector3.new(0, 3, 0)), 6, radius, Enum.Material.Grass)
 	terrain:FillCylinder(CFrame.new(top - Vector3.new(0, 7, 0)), 4, radius - 2, Enum.Material.Ground)
-	for i = 1, 7 do
-		local r = radius * (1 - i / 8)
-		terrain:FillBall(top - Vector3.new(0, 6 + i * 7, 0), r, Enum.Material.Rock)
+	for i = 1, 8 do
+		local r = radius * (1 - i / 9)
+		terrain:FillBall(top - Vector3.new(0, 6 + i * 9, 0), r, Enum.Material.Rock)
 	end
-	for _ = 1, 10 do
+	for _ = 1, 18 do
 		local a = rng:NextNumber(0, math.pi * 2)
-		local d = rng:NextNumber(10, radius - 16)
-		terrain:FillBall(top + Vector3.new(math.cos(a) * d, -14 - rng:NextNumber(0, 18), math.sin(a) * d), rng:NextNumber(8, 16), Enum.Material.Slate)
+		local d = rng:NextNumber(14, radius - 20)
+		terrain:FillBall(top + Vector3.new(math.cos(a) * d, -16 - rng:NextNumber(0, 24), math.sin(a) * d), rng:NextNumber(10, 22), Enum.Material.Slate)
 	end
-	-- The big rock balls bulge up through the top (that was the "rock over the spawn"),
-	-- so clear everything above the surface, then lay the grass and earth again.
+	-- Clear anything that bulged above the surface, then lay the grass and earth again.
 	-- The grass sits half a stud under the plaza and paths so it doesn't swallow them.
 	terrain:FillCylinder(CFrame.new(top + Vector3.new(0, 39.5, 0)), 80, radius + 30, Enum.Material.Air)
 	terrain:FillCylinder(CFrame.new(top - Vector3.new(0, 3.5, 0)), 6, radius, Enum.Material.Grass)
 	terrain:FillCylinder(CFrame.new(top - Vector3.new(0, 8.5, 0)), 4, radius - 2, Enum.Material.Ground)
+	-- Patches of flowers-and-earth so the grass isn't one flat colour.
+	for _ = 1, 10 do
+		local a = rng:NextNumber(0, math.pi * 2)
+		local d = rng:NextNumber(30, radius - 20)
+		terrain:FillCylinder(CFrame.new(top + Vector3.new(math.cos(a) * d, -3.5, math.sin(a) * d)), 6, rng:NextNumber(5, 10), Enum.Material.LeafyGrass)
+	end
 	-- An invisible solid floor just under the grass, so nobody can ever drop through the island.
 	local floor = Kit.cylinder(lobby, CFrame.new(top - Vector3.new(0, 2, 0)), 3, (radius - 2) * 2, Color3.new(1, 1, 1))
 	floor.Transparency = 1
 	floor.Name = "SafetyFloor"
 
 	-- A ring of invisible walls (and a ceiling) so nobody falls off while waiting.
-	for i = 0, 31 do
-		local a = i / 32 * math.pi * 2
+	local segments = 48
+	for i = 0, segments - 1 do
+		local a = i / segments * math.pi * 2
 		local cf = CFrame.new(top + Vector3.new(math.cos(a) * (radius - 4), 20, math.sin(a) * (radius - 4))) * CFrame.Angles(0, -a, 0)
-		local wall = Kit.box(lobby, cf, Vector3.new(2, 44, radius * 2 * math.pi / 32 + 2), Color3.new(1, 1, 1))
+		local wall = Kit.box(lobby, cf, Vector3.new(2, 44, radius * 2 * math.pi / segments + 2), Color3.new(1, 1, 1))
 		wall.Transparency = 1
 		wall.Name = "Wall"
 	end
 	Kit.box(lobby, CFrame.new(top + Vector3.new(0, 60, 0)), Vector3.new(radius * 2, 2, radius * 2), Color3.new(1, 1, 1)).Transparency = 1
 
-	-- A low stone wall and fence just inside the edge, so the edge looks finished.
-	for i = 0, 39 do
-		local a = i / 40 * math.pi * 2
+	-- A low stone wall just inside the edge, so the edge looks finished, with flags.
+	for i = 0, 63 do
+		local a = i / 64 * math.pi * 2
 		local cf = CFrame.new(top + Vector3.new(math.cos(a) * (radius - 6), 0.9, math.sin(a) * (radius - 6))) * CFrame.Angles(0, -a, 0)
-		Kit.box(lobby, cf, Vector3.new(1.6, 1.8, radius * 2 * math.pi / 40 + 0.2), Color3.fromRGB(140, 136, 128), Enum.Material.Cobblestone)
+		Kit.box(lobby, cf, Vector3.new(1.6, 1.8, radius * 2 * math.pi / 64 + 0.2), Color3.fromRGB(140, 136, 128), Enum.Material.Cobblestone)
 	end
-
-	-- Cobbled plaza in the middle with the spawn pad, and paths out to the edge. They're thick
-	-- slabs reaching down into the ground, and the tall grass blades are cleared off them.
-	Kit.cylinder(lobby, CFrame.new(top + Vector3.new(0, -0.6, 0)), 1.8, 44, Color3.fromRGB(150, 145, 136), Enum.Material.Cobblestone)
-	Kit.addFootprint(CFrame.new(top), Vector3.new(46, 0, 46))
-	for i = 0, 3 do
-		local a = i * math.pi / 2 + math.pi / 4
-		local cf = CFrame.new(top) * CFrame.Angles(0, a, 0) * CFrame.new(0, -0.6, -40)
-		Kit.box(lobby, cf, Vector3.new(6, 1.68, 36), Color3.fromRGB(150, 145, 136), Enum.Material.Cobblestone)
-		-- In short pieces, so only the path loses its grass (not a big square around it).
-		for k = -2, 2 do
-			Kit.addFootprint(cf * CFrame.new(0, 0, k * 8), Vector3.new(2, 0, 2))
-		end
-	end
-
-	-- Trees, benches, lamps, a hut and crates around the plaza.
-	for i = 0, 7 do
-		local a = i / 8 * math.pi * 2 + 0.2
-		local d = rng:NextNumber(34, 52)
-		Kit.oak(lobby, top + Vector3.new(math.cos(a) * d, -0.5, math.sin(a) * d), rng:NextNumber(0.8, 1.1))
-	end
-	for i = 0, 3 do
-		local a = i * math.pi / 2
-		local cf = CFrame.new(top) * CFrame.Angles(0, a, 0)
-		Kit.bench(lobby, cf * CFrame.new(0, 0.3, -26))
-		Kit.lamp(lobby, cf * CFrame.new(8, 0.3, -24))
-		Kit.bush(lobby, (cf * CFrame.new(-10, 0, -30)).Position, 0.9)
-	end
-	Kit.building(lobby, CFrame.new(top + Vector3.new(-30, 0, 30)) * CFrame.Angles(0, math.rad(135), 0), {
-		Size = Vector3.new(14, 10, 12),
-		Loot = 0,
-		Tier = "low",
-		Color = Color3.fromRGB(125, 95, 70),
-	})
-	-- Three crates: two side by side (with a gap) and one on top, all facing the same way.
-	local stack = CFrame.new(top + Vector3.new(30, 0, -24)) * CFrame.Angles(0, math.rad(40), 0)
-	for _, offset in { Vector3.new(-2.5, 0, 0), Vector3.new(2.5, 0, 0), Vector3.new(0, 4.55, 0) } do
-		Kit.crate(lobby, stack * CFrame.new(offset), 4.5)
-	end
-
-	-- A big sign with the game name, facing the plaza.
-	local signCf = CFrame.new(top + Vector3.new(0, 0, 50)) * CFrame.Angles(0, math.pi, 0)
-	for _, x in { -11, 11 } do
-		Kit.box(lobby, signCf * CFrame.new(x, 6, 0), Vector3.new(1, 12, 1), Color3.fromRGB(90, 70, 52), Enum.Material.Wood)
-	end
-	local board = Kit.box(lobby, signCf * CFrame.new(0, 10, 0), Vector3.new(24, 6, 0.6), Color3.fromRGB(40, 42, 46), Enum.Material.WoodPlanks)
-	local surface = Instance.new("SurfaceGui")
-	surface.Face = Enum.NormalId.Front
-	surface.PixelsPerStud = 40
-	surface.LightInfluence = 0.3
-	surface.Parent = board
-	local title = Instance.new("TextLabel")
-	title.Size = UDim2.fromScale(1, 1)
-	title.BackgroundTransparency = 1
-	title.Text = "RUSH"
-	title.Font = Enum.Font.GothamBlack
-	title.TextScaled = true
-	title.TextColor3 = Color3.fromRGB(235, 225, 200)
-	title.Parent = surface
-	-- Flags on the wall.
-	for i = 0, 5 do
-		local a = i / 6 * math.pi * 2
+	for i = 0, 9 do
+		local a = i / 10 * math.pi * 2 + 0.15
 		local cf = CFrame.new(top + Vector3.new(math.cos(a) * (radius - 9), 0, math.sin(a) * (radius - 9)))
 		Kit.cylinder(lobby, cf * CFrame.new(0, 7, 0), 14, 0.4, Color3.fromRGB(200, 200, 196), Enum.Material.Metal)
 		Kit.ghost(Kit.box(lobby, cf * CFrame.new(0, 12.5, -2), Vector3.new(0.1, 3, 4), Color3.fromRGB(160, 60, 50), Enum.Material.Fabric))
+	end
+
+	-- Cobbled plaza in the middle with the spawn pad and a fountain ring; four paths out.
+	Kit.cylinder(lobby, CFrame.new(top + Vector3.new(0, -0.6, 0)), 1.8, 52, STONE, Enum.Material.Cobblestone)
+	Kit.addFootprint(CFrame.new(top), Vector3.new(54, 0, 54))
+	for i = 0, 3 do
+		local a = i * math.pi / 2 + math.pi / 4
+		local cf = CFrame.new(top) * CFrame.Angles(0, a, 0) * CFrame.new(0, -0.6, -62)
+		Kit.box(lobby, cf, Vector3.new(7, 1.68, 76), STONE, Enum.Material.Cobblestone)
+		-- In short pieces, so only the path loses its grass (not a big square around it).
+		for k = -4, 4 do
+			Kit.addFootprint(cf * CFrame.new(0, 0, k * 8.5), Vector3.new(2, 0, 2))
+		end
+		-- Lamps along each path.
+		for _, z in { -18, 18 } do
+			Kit.lamp(lobby, CFrame.new(top) * CFrame.Angles(0, a, 0) * CFrame.new(5.5, 0.3, -62 + z))
+		end
+	end
+	for i = 0, 3 do
+		local cf = CFrame.new(top) * CFrame.Angles(0, i * math.pi / 2, 0)
+		Kit.bench(lobby, cf * CFrame.new(0, 0.3, -30))
+		Kit.bush(lobby, (cf * CFrame.new(-10, 0, -33)).Position, 0.9)
+		Kit.bush(lobby, (cf * CFrame.new(10, 0, -33)).Position, 0.8)
+	end
+
+	-- NORTH: a practice range. Firing line with a roof, lanes, and targets down range.
+	do
+		local range = at(0, -62)
+		Kit.box(lobby, range * CFrame.new(0, -0.55, 0), Vector3.new(46, 1.7, 10), Color3.fromRGB(120, 116, 110), Enum.Material.Concrete)
+		Kit.addFootprint(range, Vector3.new(46, 0, 10))
+		for _, x in { -22, 22 } do
+			for _, z in { -4, 4 } do
+				Kit.box(lobby, range * CFrame.new(x, 4.5, z), Vector3.new(0.8, 9, 0.8), DARK_WOOD, Enum.Material.Wood)
+			end
+		end
+		Kit.box(lobby, range * CFrame.new(0, 9.3, 0), Vector3.new(48, 0.6, 11), Color3.fromRGB(96, 70, 54), Enum.Material.WoodPlanks)
+		-- Counter along the firing line.
+		Kit.box(lobby, range * CFrame.new(0, 1.8, -4.6), Vector3.new(44, 0.4, 1.6), WOOD, Enum.Material.WoodPlanks)
+		for lane = -2, 2 do
+			local x = lane * 8.5
+			if lane < 2 then
+				Kit.ghost(Kit.box(lobby, range * CFrame.new(x + 4.25, 1.1, -5.4), Vector3.new(0.3, 2.2, 0.3), DARK_WOOD, Enum.Material.Wood))
+			end
+			-- Target board: a post and rings.
+			local target = range * CFrame.new(x, 0, -34 - (lane % 2) * 6)
+			Kit.box(lobby, target * CFrame.new(0, 2.5, 0), Vector3.new(0.5, 5, 0.5), DARK_WOOD, Enum.Material.Wood)
+			local board = Kit.box(lobby, target * CFrame.new(0, 5.5, 0), Vector3.new(4.4, 4.4, 0.3), Color3.fromRGB(225, 218, 200), Enum.Material.Wood)
+			local ringSizes = { 3.4, 2.2, 1.0 }
+			local ringColors = { Color3.fromRGB(170, 60, 50), Color3.fromRGB(225, 218, 200), Color3.fromRGB(170, 60, 50) }
+			for k = 1, 3 do
+				Kit.ghost(Kit.cylinder(lobby, board.CFrame * CFrame.new(0, 0, 0.17 + k * 0.01) * CFrame.Angles(math.rad(90), 0, 0), 0.05, ringSizes[k], ringColors[k], Enum.Material.SmoothPlastic))
+			end
+		end
+		-- Sandbags at the far end.
+		for x = -20, 20, 4 do
+			Kit.box(lobby, range * CFrame.new(x, 1, -46), Vector3.new(3.8, 2, 2), Color3.fromRGB(160, 145, 110), Enum.Material.Fabric)
+			Kit.box(lobby, range * CFrame.new(x + 2, 3, -46), Vector3.new(3.8, 2, 2), Color3.fromRGB(150, 136, 104), Enum.Material.Fabric)
+		end
+		Kit.sign(lobby, range * CFrame.new(0, 11.4, 5.4) * CFrame.Angles(0, math.pi, 0), Vector3.new(16, 3, 0.3), "PRACTICE RANGE", Color3.fromRGB(50, 52, 56), Color3.fromRGB(235, 225, 200))
+	end
+
+	-- EAST: an obstacle course of crates, ramps, a log beam and a climbing tower.
+	do
+		local base = at(66, 0, -90)
+		local heights = { 1, 2, 3, 4, 3 }
+		for i, h in heights do
+			for y = 1, h do
+				Kit.crate(lobby, base * CFrame.new(-24 + i * 7, (y - 1) * 4.55, -10), 4.5)
+			end
+		end
+		for i = 0, 2 do
+			Kit.wedge(lobby, base * CFrame.new(-18 + i * 14, 1.5, 8) * CFrame.Angles(0, math.pi, 0), Vector3.new(6, 3 + i * 2, 10), WOOD, Enum.Material.WoodPlanks)
+		end
+		Kit.fallenLog(lobby, base * CFrame.new(20, 1.2, 4) * CFrame.Angles(0, math.rad(90), 0), 20)
+		for _, p in { Vector3.new(-26, 0, 18), Vector3.new(-20, 0, 20), Vector3.new(-23, 2.6, 19) } do
+			Kit.hayBale(lobby, base * CFrame.new(p))
+		end
+		-- Climbing tower with a truss ladder and a lookout deck (no loot: it's the warm-up).
+		local tower = base * CFrame.new(30, 0, -16)
+		for _, x in { -4, 4 } do
+			for _, z in { -4, 4 } do
+				Kit.box(lobby, tower * CFrame.new(x, 8, z), Vector3.new(1, 16, 1), DARK_WOOD, Enum.Material.Wood)
+			end
+		end
+		Kit.box(lobby, tower * CFrame.new(0, 16.5, 0), Vector3.new(11, 1, 11), WOOD, Enum.Material.WoodPlanks)
+		for _, s in { -1, 1 } do
+			Kit.box(lobby, tower * CFrame.new(s * 5.25, 18.5, 0), Vector3.new(0.5, 3, 11), WOOD, Enum.Material.WoodPlanks)
+		end
+		Kit.box(lobby, tower * CFrame.new(0, 18.5, 5.25), Vector3.new(11, 3, 0.5), WOOD, Enum.Material.WoodPlanks)
+		local ladder = Instance.new("TrussPart")
+		ladder.Anchored = true
+		ladder.Size = Vector3.new(2, 20, 2)
+		ladder.CFrame = tower * CFrame.new(0, 10, -6.5)
+		ladder.Color = DARK_WOOD
+		ladder.Parent = lobby
+	end
+
+	-- WEST: a little village square: two cottages, market stalls, a well, picnic tables.
+	do
+		local square = at(-68, 0, 90)
+		Kit.building(lobby, square * CFrame.new(-16, 0, 20) * CFrame.Angles(0, math.pi, 0), {
+			Size = Vector3.new(18, 11, 14), Loot = 0, Tier = "low", Color = Color3.fromRGB(196, 186, 166), Roof = "Gable",
+		})
+		Kit.building(lobby, square * CFrame.new(18, 0, 22) * CFrame.Angles(0, math.pi, 0), {
+			Size = Vector3.new(14, 10, 12), Loot = 0, Tier = "low", Color = Color3.fromRGB(125, 95, 70), Roof = "Gable",
+		})
+		local awnings = { Color3.fromRGB(150, 60, 52), Color3.fromRGB(60, 96, 120), Color3.fromRGB(176, 150, 80) }
+		for i = 0, 2 do
+			local stall = square * CFrame.new(-14 + i * 14, 0, -14)
+			Kit.box(lobby, stall * CFrame.new(0, 1.6, 0), Vector3.new(8, 3.2, 3), WOOD, Enum.Material.WoodPlanks)
+			for _, x in { -3.8, 3.8 } do
+				Kit.box(lobby, stall * CFrame.new(x, 3.5, 1.2), Vector3.new(0.4, 7, 0.4), DARK_WOOD, Enum.Material.Wood)
+			end
+			Kit.ghost(Kit.box(lobby, stall * CFrame.new(0, 7, 0.4) * CFrame.Angles(math.rad(-14), 0, 0), Vector3.new(9, 0.2, 4.6), awnings[i + 1], Enum.Material.Fabric))
+			for k = -1, 1 do
+				Kit.ghost(Kit.box(lobby, stall * CFrame.new(k * 2.4, 3.6, 0), Vector3.new(1.4, 0.9, 1.4), Color3.fromHSV(rng:NextNumber(0, 0.15), 0.5, 0.7), Enum.Material.SmoothPlastic))
+			end
+		end
+		-- Well.
+		local well = square * CFrame.new(0, 0, 4)
+		Kit.cylinder(lobby, well * CFrame.new(0, 1.4, 0), 2.8, 7, Color3.fromRGB(130, 126, 118), Enum.Material.Cobblestone)
+		Kit.ghost(Kit.cylinder(lobby, well * CFrame.new(0, 2.6, 0), 0.4, 5.6, Color3.fromRGB(50, 80, 92), Enum.Material.Glass)).Transparency = 0.2
+		for _, x in { -3, 3 } do
+			Kit.box(lobby, well * CFrame.new(x, 4, 0), Vector3.new(0.5, 5, 0.5), DARK_WOOD, Enum.Material.Wood)
+		end
+		Kit.ghost(Kit.wedge(lobby, well * CFrame.new(0, 7.2, 0), Vector3.new(7, 1.6, 4), Color3.fromRGB(110, 60, 48), Enum.Material.WoodPlanks))
+		-- Picnic tables.
+		for _, p in { Vector3.new(-26, 0, -2), Vector3.new(26, 0, -2) } do
+			local t = square * CFrame.new(p)
+			Kit.box(lobby, t * CFrame.new(0, 2.6, 0), Vector3.new(6, 0.3, 3), WOOD, Enum.Material.WoodPlanks)
+			for _, z in { -2.4, 2.4 } do
+				Kit.box(lobby, t * CFrame.new(0, 1.5, z), Vector3.new(6, 0.3, 1), WOOD, Enum.Material.WoodPlanks)
+			end
+			for _, x in { -2.4, 2.4 } do
+				Kit.box(lobby, t * CFrame.new(x, 1.2, 0), Vector3.new(0.4, 2.4, 5.6), DARK_WOOD, Enum.Material.Wood)
+			end
+		end
+		Kit.planter(lobby, square * CFrame.new(-30, 0, 14) * CFrame.Angles(0, math.rad(90), 0), 10, 3)
+		Kit.planter(lobby, square * CFrame.new(32, 0, 14) * CFrame.Angles(0, math.rad(90), 0), 10, 3)
+	end
+
+	-- SOUTH: the big RUSH sign, a campfire circle with log seats and a few tents.
+	do
+		local signCf = at(0, 96, 180)
+		for _, x in { -11, 11 } do
+			Kit.box(lobby, signCf * CFrame.new(x, 6, 0), Vector3.new(1, 12, 1), Color3.fromRGB(90, 70, 52), Enum.Material.Wood)
+		end
+		local board = Kit.box(lobby, signCf * CFrame.new(0, 10, 0), Vector3.new(24, 6, 0.6), Color3.fromRGB(40, 42, 46), Enum.Material.WoodPlanks)
+		local surface = Instance.new("SurfaceGui")
+		surface.Face = Enum.NormalId.Front
+		surface.PixelsPerStud = 40
+		surface.LightInfluence = 0.3
+		surface.Parent = board
+		local title = Instance.new("TextLabel")
+		title.Size = UDim2.fromScale(1, 1)
+		title.BackgroundTransparency = 1
+		title.Text = "RUSH"
+		title.Font = Enum.Font.GothamBlack
+		title.TextScaled = true
+		title.TextColor3 = Color3.fromRGB(235, 225, 200)
+		title.Parent = surface
+
+		local fire = at(62, 70)
+		Kit.cylinder(lobby, fire * CFrame.new(0, 0.3, 0), 0.6, 6, Color3.fromRGB(90, 86, 80), Enum.Material.Cobblestone)
+		for k = 0, 4 do
+			Kit.ghost(Kit.log(lobby, fire * CFrame.Angles(0, k * math.pi * 2 / 5, 0) * CFrame.new(0, 1, 0) * CFrame.Angles(math.rad(35), 0, 0), 0.4, 3.2, DARK_WOOD, Enum.Material.Wood))
+		end
+		local flame = Kit.ghost(Kit.ball(lobby, (fire * CFrame.new(0, 1.6, 0)).Position, 1.6, Color3.fromRGB(255, 150, 60), Enum.Material.Neon))
+		flame.Transparency = 0.3
+		local light = Instance.new("PointLight")
+		light.Color = Color3.fromRGB(255, 160, 80)
+		light.Range = 16
+		light.Brightness = 1.4
+		light.Shadows = false
+		light.Parent = flame
+		for k = 0, 3 do
+			Kit.fallenLog(lobby, fire * CFrame.Angles(0, k * math.pi / 2 + 0.4, 0) * CFrame.new(0, 0.6, -7) * CFrame.Angles(0, math.rad(90), 0), 6)
+		end
+		for k = 0, 2 do
+			local tent = fire * CFrame.Angles(0, math.rad(200 + k * 50), 0) * CFrame.new(0, 0, -18)
+			Kit.wedge(lobby, tent * CFrame.new(0, 2.2, -1.6), Vector3.new(6, 4.4, 3.2), Color3.fromHSV(0.25 + k * 0.08, 0.35, 0.45), Enum.Material.Fabric)
+			Kit.wedge(lobby, tent * CFrame.new(0, 2.2, 1.6) * CFrame.Angles(0, math.pi, 0), Vector3.new(6, 4.4, 3.2), Color3.fromHSV(0.25 + k * 0.08, 0.35, 0.42), Enum.Material.Fabric)
+		end
+	end
+
+	-- Trees all round the outer ring, with bushes and rocks between them.
+	local kinds = { "oak", "pine", "birch", "oak" }
+	for i = 0, 27 do
+		local a = i / 28 * math.pi * 2 + rng:NextNumber(-0.05, 0.05)
+		local d = rng:NextNumber(84, radius - 14)
+		local p = top + Vector3.new(math.cos(a) * d, -0.5, math.sin(a) * d)
+		local kind = kinds[i % #kinds + 1]
+		if kind == "oak" then
+			Kit.oak(lobby, p, rng:NextNumber(0.8, 1.15))
+		elseif kind == "pine" then
+			Kit.pine(lobby, p, rng:NextNumber(0.8, 1.1))
+		else
+			Kit.birch(lobby, p, rng:NextNumber(0.8, 1.1))
+		end
+	end
+	for _ = 1, 22 do
+		local a = rng:NextNumber(0, math.pi * 2)
+		local d = rng:NextNumber(76, radius - 12)
+		local p = top + Vector3.new(math.cos(a) * d, 0, math.sin(a) * d)
+		if rng:NextNumber() < 0.6 then
+			Kit.bush(lobby, p, rng:NextNumber(0.7, 1.1))
+		else
+			Kit.rock(lobby, p, rng:NextNumber(2, 4))
+		end
 	end
 
 	local spawn = Instance.new("SpawnLocation")

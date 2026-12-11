@@ -230,13 +230,17 @@ function Items.pickWeighted<T>(list: { T }, rng: Random): T
 end
 
 -- Picks a rarity index (1 to 4). Bonus > 0 shifts the odds toward better loot.
+-- Better spots (bonus > 0) lean a little toward rarer guns, mostly the top tiers, but the
+-- order always holds: Common is always the most common, then Uncommon, Rare, Epic (FREDO).
+local BONUS_SHARE = { 0, 0.15, 0.35, 0.6 }
 function Items.rollRarity(rng: Random, bonus: number): number
 	local weighted = {}
+	local previous = math.huge
 	for index, rarity in Items.Rarities do
-		local weight = rarity.Weight
-		if index > 1 then
-			weight *= 1 + bonus
-		end
+		local weight = rarity.Weight * (1 + bonus * (BONUS_SHARE[index] or 0.6))
+		-- Each tier stays clearly rarer than the one below it.
+		weight = math.min(weight, previous * 0.85)
+		previous = weight
 		table.insert(weighted, { Index = index, Weight = weight })
 	end
 	return Items.pickWeighted(weighted, rng).Index
