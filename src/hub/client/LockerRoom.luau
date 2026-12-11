@@ -87,7 +87,11 @@ local function build(stage: Vector3)
 	local steel = Color3.fromRGB(78, 88, 96)
 
 	-- Floor, walls and ceiling (the camera looks along +Z from the -Z side).
-	part(model, Vector3.new(44, 1, 40), o * CFrame.new(0, -0.5, -6), concrete, Enum.Material.Concrete)
+	-- The floor and podium are solid, so your character knows it's standing (otherwise Roblox
+	-- plays its falling animation and you look like you're hanging in the air).
+	local floor = part(model, Vector3.new(44, 1, 40), o * CFrame.new(0, -0.5, -6), concrete, Enum.Material.Concrete)
+	floor.CanCollide = true
+	floor.CanQuery = true
 	part(model, Vector3.new(44, 20, 1), o * CFrame.new(0, 10, 9.5), wall, Enum.Material.Concrete)
 	part(model, Vector3.new(1, 20, 40), o * CFrame.new(-21, 10, -6), wall, Enum.Material.Concrete)
 	part(model, Vector3.new(1, 20, 40), o * CFrame.new(21, 10, -6), wall, Enum.Material.Concrete)
@@ -141,8 +145,13 @@ local function build(stage: Vector3)
 
 	-- Rubber mat and your podium in the middle, with the same glowing trim as the stage.
 	part(model, Vector3.new(9, 0.06, 9), o * CFrame.new(0, 0.03, 0), Color3.fromRGB(28, 28, 30), Enum.Material.Rubber)
-	cylinder(model, origin + Vector3.new(0, 0.4, 0), 0.8, 6.2, Color3.fromRGB(44, 47, 56), PLASTIC)
-	cylinder(model, origin + Vector3.new(0, 1.1, 0), 0.8, 5.3, Color3.fromRGB(70, 74, 84), PLASTIC)
+	for _, step in {
+		cylinder(model, origin + Vector3.new(0, 0.4, 0), 0.8, 6.2, Color3.fromRGB(44, 47, 56), PLASTIC),
+		cylinder(model, origin + Vector3.new(0, 1.1, 0), 0.8, 5.3, Color3.fromRGB(70, 74, 84), PLASTIC),
+	} do
+		step.CanCollide = true
+		step.CanQuery = true
+	end
 	local trim = cylinder(model, origin + Vector3.new(0, 0.82, 0), 0.06, 6.3, Color3.fromRGB(235, 238, 245), Enum.Material.Neon)
 	trim.Transparency = 0.45
 	trim.CastShadow = false
