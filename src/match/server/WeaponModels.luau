@@ -210,9 +210,45 @@ end
 
 local ServerStorage = game:GetService("ServerStorage")
 
+-- Names that also count, so "Pistol", "AK rifle" or "Shotgun" work without renaming.
+local ALIASES: { [string]: { string } } = {
+	Sparrow = { "sparrow", "pistol", "handgun", "glock", "revolver" },
+	Ranger = { "ranger", "rifle", "ar", "ak", "m4", "assault" },
+	Thumper = { "thumper", "shotgun", "pump" },
+	Breaker = { "breaker", "melee", "axe", "pickaxe", "hammer", "crowbar", "bat" },
+}
+
 local function customFor(itemId: string): Instance?
-	local folder = ServerStorage:FindFirstChild("GunModels")
-	return folder and folder:FindFirstChild(itemId)
+	local folders = {}
+	for _, root in { ServerStorage, game:GetService("ReplicatedStorage") } do
+		local f = root:FindFirstChild("GunModels")
+		if f then
+			table.insert(folders, f)
+		end
+	end
+	-- Exact name first (any depth), then a name containing one of the aliases.
+	for _, folder in folders do
+		for _, d in folder:GetDescendants() do
+			if (d:IsA("Model") or d:IsA("BasePart")) and string.lower(d.Name) == string.lower(itemId) then
+				return d
+			end
+		end
+	end
+	for _, folder in folders do
+		for _, d in folder:GetDescendants() do
+			if d:IsA("Model") or (d:IsA("BasePart") and not d:FindFirstAncestorOfClass("Model")) then
+				local cleaned = string.gsub(string.lower(d.Name), "[^%a%d]", " ")
+				local name = " " .. cleaned .. " "
+				local aliases: { string } = ALIASES[itemId] or {}
+				for _, alias in aliases do
+					if string.find(name, " " .. alias, 1, true) then
+						return d
+					end
+				end
+			end
+		end
+	end
+	return nil
 end
 
 local function attachCustom(root: BasePart, template: Instance, length: number, anchored: boolean): boolean

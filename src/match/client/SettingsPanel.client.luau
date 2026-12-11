@@ -1,5 +1,5 @@
 --!strict
--- The SETTINGS button (top left) and its panel: camera options and key bindings.
+-- The SETTINGS button (top bar, right of the chat button) and its panel: camera options and key bindings.
 -- Roblox doesn't let games add their own options to Roblox's Esc menu, so they live here.
 -- Values are kept in Settings.luau and saved between matches.
 
@@ -47,8 +47,17 @@ local gui = make("ScreenGui", {
 	Parent = player:WaitForChild("PlayerGui"),
 })
 
+-- The button sits in Roblox's top bar, just right of the Roblox menu and chat buttons
+-- (FREDO: the chat window used to cover it).
+local buttonGui = make("ScreenGui", {
+	Name = "RushSettingsButton",
+	ResetOnSpawn = false,
+	IgnoreGuiInset = true,
+	DisplayOrder = 20,
+	Parent = player:WaitForChild("PlayerGui"),
+})
 local openButton = make("TextButton", {
-	Position = UDim2.fromOffset(8, 8),
+	Position = UDim2.fromOffset(150, 12),
 	Size = UDim2.fromOffset(96, 28),
 	BackgroundColor3 = PANEL,
 	BackgroundTransparency = 0.25,
@@ -56,8 +65,20 @@ local openButton = make("TextButton", {
 	Font = FONT,
 	TextSize = 13,
 	TextColor3 = WHITE,
-	Parent = gui,
+	Parent = buttonGui,
 }, { corner() })
+local GuiService = game:GetService("GuiService")
+local function placeButton()
+	local inset = GuiService.TopbarInset
+	local height = inset.Height
+	if height <= 0 then
+		openButton.Position = UDim2.fromOffset(150, 12)
+		return
+	end
+	openButton.Position = UDim2.fromOffset(inset.Min.X + 8, inset.Min.Y + math.max(0, (height - 28) / 2))
+end
+placeButton()
+GuiService:GetPropertyChangedSignal("TopbarInset"):Connect(placeButton)
 
 local panel = make("Frame", {
 	AnchorPoint = Vector2.new(0.5, 0.5),
@@ -237,6 +258,7 @@ local function keyRow(action: string, label: string)
 end
 
 header("CAMERA")
+choiceRow("Gun camera", "GunView", { "Auto", "Shoulder", "First" })
 choiceRow("Shoulder", "Shoulder", { "Left", "Right" })
 numberRow("Camera distance", "CameraDistance", 1, 6, 18, 0)
 numberRow("Field of view", "FieldOfView", 5, 60, 100, 0)

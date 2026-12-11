@@ -522,58 +522,136 @@ end
 local function buildQuarry(place: Place)
 	local m = model(place.Name)
 	local yellow = Color3.fromRGB(200, 165, 60)
-
-	-- Rock spires and boulders in the pit.
-	for _ = 1, 10 do
-		local a = rng:NextNumber(0, math.pi * 2)
-		local d = rng:NextNumber(30, 110)
-		local cf = at(place, math.cos(a) * d, math.sin(a) * d) * Kit.anyYaw()
-		local hgt = rng:NextNumber(12, 26)
-		box(m, cf * CFrame.new(0, hgt / 2, 0) * CFrame.Angles(rng:NextNumber(-0.1, 0.1), 0, rng:NextNumber(-0.1, 0.1)), Vector3.new(rng:NextNumber(10, 18), hgt, rng:NextNumber(10, 18)), Color3.fromRGB(176, 150, 112), M.Sandstone)
-	end
-	for _ = 1, 14 do
-		Kit.rock(m, (at(place, rng:NextNumber(-110, 110), rng:NextNumber(-110, 110))).Position, rng:NextNumber(4, 9))
+	-- Its own seeded Random, so the rest of the island stays where it was.
+	local q = Random.new(5150)
+	local ROCKS = { Color3.fromRGB(176, 150, 112), Color3.fromRGB(160, 140, 112), Color3.fromRGB(150, 146, 136), Color3.fromRGB(188, 168, 134) }
+	local function rockColor(): Color3
+		return ROCKS[q:NextInteger(1, #ROCKS)]
 	end
 
-	-- Scaffolding towers with stairs.
+	-- Rock faces: clusters of tilted slabs with ledges (not single blocks), like a worked face.
+	for i = 1, 9 do
+		local a = i / 9 * math.pi * 2 + q:NextNumber(-0.3, 0.3)
+		local d = q:NextNumber(70, 115)
+		local cf = at(place, math.cos(a) * d, math.sin(a) * d) * CFrame.Angles(0, -a + math.pi / 2, 0)
+		local hgt = q:NextNumber(14, 26)
+		for k = 0, q:NextInteger(3, 5) do
+			local w = q:NextNumber(6, 12)
+			local h = hgt * q:NextNumber(0.5, 1)
+			local slab = cf * CFrame.new(q:NextNumber(-10, 10), h / 2 - 1, q:NextNumber(-3, 3) + k * 0.6) * CFrame.Angles(q:NextNumber(-0.12, 0.12), q:NextNumber(-0.4, 0.4), q:NextNumber(-0.12, 0.12))
+			box(m, slab, Vector3.new(w, h, q:NextNumber(5, 9)), rockColor(), if q:NextNumber() < 0.5 then M.Sandstone else M.Limestone)
+		end
+		-- A ledge of loose stones at the foot.
+		for _ = 1, 3 do
+			Kit.rock(m, (cf * CFrame.new(q:NextNumber(-12, 12), 0, -q:NextNumber(5, 9))).Position, q:NextNumber(2, 4.5))
+		end
+	end
+	for _ = 1, 22 do
+		Kit.rock(m, (at(place, q:NextNumber(-100, 100), q:NextNumber(-100, 100))).Position, q:NextNumber(2.5, 7))
+	end
+
+	-- Stockpiles of crushed stone and sand.
+	for i = 1, 6 do
+		local cf = at(place, q:NextNumber(-80, 80), q:NextNumber(-80, 60)) * CFrame.Angles(0, q:NextNumber(0, math.pi), 0)
+		local r = q:NextNumber(9, 14)
+		local color = if i % 2 == 0 then Color3.fromRGB(196, 178, 140) else Color3.fromRGB(138, 132, 122)
+		local pile = Kit.ball(m, (cf * CFrame.new(0, -r * 0.45, 0)).Position, r * 2, color, M.Pebble)
+		pile.Size = Vector3.new(r * 2.2, r * 1.3, r * 2)
+	end
+
+	-- Scaffolding towers with stairs (loot on top).
 	for i = 0, 2 do
-		local cf = at(place, -60 + i * 60, rng:NextNumber(-40, 40)) * Kit.randomYaw()
+		local cf = at(place, -60 + i * 60, q:NextNumber(-40, 40)) * CFrame.Angles(0, math.rad(q:NextInteger(0, 3) * 90), 0)
 		for _, x in { -7, 7 } do
 			for _, z in { -7, 7 } do
 				box(m, cf * CFrame.new(x, 8, z), Vector3.new(0.8, 16, 0.8), yellow, M.Metal)
 			end
 		end
+		for _, y in { 5, 10.5 } do
+			for _, side in { -7, 7 } do
+				Kit.ghost(box(m, cf * CFrame.new(0, y, side) * CFrame.Angles(0, 0, math.rad(32)), Vector3.new(16, 0.3, 0.3), yellow, M.Metal))
+			end
+		end
 		box(m, cf * CFrame.new(0, 16.5, 0), Vector3.new(16, 1, 16), C.Wood, M.WoodPlanks)
+		for _, side in { -7.8, 7.8 } do
+			Kit.ghost(box(m, cf * CFrame.new(side, 18, 0), Vector3.new(0.25, 0.25, 16), yellow, M.Metal))
+		end
 		Kit.stairs(m, cf * CFrame.new(0, 0, -34), 5, 16)
 		addSpot((cf * CFrame.new(0, 18, 0)).Position, place.Tier)
 	end
 
-	-- Conveyor from the pit up to the rim.
+	-- Conveyor from the pit up to the rim: belt, side rails, rollers and legs.
 	local conv = at(place, 40, 80, 20)
 	local length = 120
-	box(m, conv * CFrame.new(0, 10, length / 2) * CFrame.Angles(math.rad(-12), 0, 0), Vector3.new(5, 1, length), Color3.fromRGB(50, 50, 55), M.Metal)
+	local slope = CFrame.Angles(math.rad(-12), 0, 0)
+	local beltCf = conv * CFrame.new(0, 10, length / 2) * slope
+	box(m, beltCf, Vector3.new(5, 0.6, length), Color3.fromRGB(40, 40, 44), M.Rubber)
+	for _, x in { -2.8, 2.8 } do
+		box(m, beltCf * CFrame.new(x, 0.5, 0), Vector3.new(0.4, 1.2, length), Color3.fromRGB(110, 112, 116), M.Metal)
+	end
+	for z = -length / 2 + 4, length / 2 - 4, 4 do
+		Kit.ghost(log(m, beltCf * CFrame.new(0, -0.5, z), 5.4, 0.5, Color3.fromRGB(110, 112, 116), M.Metal))
+	end
 	for z = 10, length - 10, 20 do
 		local y = 10 + (z - length / 2) * math.tan(math.rad(12)) + length / 2 * math.tan(math.rad(12)) - 12
-		box(m, conv * CFrame.new(0, y / 2, z), Vector3.new(1, math.max(y, 2), 1), yellow, M.Metal)
-	end
-
-	-- Crusher building, office and dump trucks.
-	Kit.building(m, at(place, -40, 90, 180), { Size = Vector3.new(36, 18, 28), Loot = 4, Tier = place.Tier, Color = Color3.fromRGB(150, 150, 160), Roof = "Flat", DoorWidth = 10, Interior = "Warehouse" })
-	Kit.building(m, at(place, 70, -60, -60), { Size = Vector3.new(20, 11, 16), Loot = 2, Tier = place.Tier, Color = Color3.fromRGB(240, 220, 120) })
-	for _ = 1, 3 do
-		local cf = at(place, rng:NextNumber(-80, 80), rng:NextNumber(-80, 40)) * Kit.anyYaw()
-		local truck = model("Truck", m)
-		box(truck, cf * CFrame.new(0, 4.5, 3), Vector3.new(10, 6, 14), yellow, M.Metal)
-		box(truck, cf * CFrame.new(0, 5, -7), Vector3.new(9, 7, 6), yellow, M.Metal)
-		for _, x in { -5, 5 } do
-			for _, z in { -7, 0, 6 } do
-				log(truck, cf * CFrame.new(x, 2.5, z), 2, 5, Color3.fromRGB(30, 30, 30), M.Rubber)
-			end
+		for _, x in { -2.4, 2.4 } do
+			box(m, conv * CFrame.new(x, y / 2, z), Vector3.new(0.8, math.max(y, 2), 0.8), yellow, M.Metal)
 		end
 	end
+	-- Hopper at the bottom of the conveyor.
+	box(m, conv * CFrame.new(0, 4, -2), Vector3.new(9, 8, 9), Color3.fromRGB(110, 112, 116), M.CorrodedMetal)
+
+	-- Crusher building, site office, cabins, fuel tank and lamp towers.
+	Kit.building(m, at(place, -40, 90, 180), { Size = Vector3.new(36, 18, 28), Loot = 4, Tier = place.Tier, Color = Color3.fromRGB(150, 150, 160), Roof = "Flat", DoorWidth = 10, Interior = "Warehouse" })
+	Kit.building(m, at(place, 70, -60, -60), { Size = Vector3.new(20, 11, 16), Loot = 2, Tier = place.Tier, Color = Color3.fromRGB(240, 220, 120) })
+	for i = 0, 1 do
+		local cabin = at(place, 92, -20 + i * 14, 90)
+		box(m, cabin * CFrame.new(0, 4.5, 0), Vector3.new(22, 8, 9), Color3.fromRGB(150, 160, 150), M.CorrodedMetal)
+		for x = -8, 8, 5.5 do
+			local w = Kit.glass(m, cabin * CFrame.new(x, 5.5, -4.55), Vector3.new(3, 2.4, 0.2))
+			w.Transparency = 0.45
+		end
+		box(m, cabin * CFrame.new(0, 0.5, 0), Vector3.new(23, 1, 10), Color3.fromRGB(70, 70, 72), M.Concrete)
+		addSpot((cabin * CFrame.new(q:NextNumber(-8, 8), 1.5, -6)).Position, place.Tier)
+	end
+	local tank = at(place, 80, 40)
+	log(m, tank * CFrame.new(0, 4.5, 0), 14, 7, Color3.fromRGB(70, 96, 70), M.Metal)
+	for _, x in { -5, 5 } do
+		box(m, tank * CFrame.new(x, 1.2, 0), Vector3.new(1, 2.4, 6), Color3.fromRGB(60, 60, 62), M.Metal)
+	end
+	for i = 1, 4 do
+		local a = i / 4 * math.pi * 2 + 0.4
+		local lamp = at(place, math.cos(a) * 60, math.sin(a) * 60)
+		box(m, lamp * CFrame.new(0, 1.2, 0), Vector3.new(4, 2.4, 6), yellow, M.Metal)
+		box(m, lamp * CFrame.new(0, 9, 0), Vector3.new(0.6, 14, 0.6), Color3.fromRGB(110, 112, 116), M.Metal)
+		box(m, lamp * CFrame.new(0, 16, 0), Vector3.new(5, 1.4, 0.8), Color3.fromRGB(40, 40, 44), M.Metal)
+	end
+	-- Haul road barriers (concrete blocks) and warning signs.
+	for i = 1, 14 do
+		local a = i / 14 * math.pi * 2
+		local cf = at(place, math.cos(a) * 125, math.sin(a) * 125) * CFrame.Angles(0, -a, 0)
+		box(m, cf * CFrame.new(0, 1, 0), Vector3.new(2, 2, 5), Color3.fromRGB(178, 176, 170), M.Concrete)
+	end
+	for i = 1, 3 do
+		local cf = at(place, -110 + i * 55, -118) * Kit.anyYaw()
+		box(m, cf * CFrame.new(0, 2.5, 0), Vector3.new(0.3, 5, 0.3), Color3.fromRGB(110, 112, 116), M.Metal)
+		box(m, cf * CFrame.new(0, 4.5, -0.2), Vector3.new(3, 2, 0.1), Color3.fromRGB(220, 180, 40), M.SmoothPlastic)
+	end
+
+	-- Machines: excavators at the rock faces, haul trucks waiting to be loaded.
+	for i = 1, 2 do
+		local a = i * 2.4
+		Kit.excavator(m, at(place, math.cos(a) * 55, math.sin(a) * 55) * CFrame.Angles(0, -a - math.pi / 2, 0))
+	end
+	for i = 1, 3 do
+		local cf = at(place, q:NextNumber(-70, 70), q:NextNumber(-70, 30)) * CFrame.Angles(0, q:NextNumber(0, math.pi * 2), 0)
+		Kit.haulTruck(m, cf)
+		addSpot((cf * CFrame.new(3, 1.5, -12)).Position, place.Tier)
+	end
+
 	for _ = 1, 8 do
-		Kit.crate(m, at(place, rng:NextNumber(-90, 90), rng:NextNumber(-90, 90)) * Kit.anyYaw())
-		addSpot(place.Position + Vector3.new(rng:NextNumber(-90, 90), 1.5, rng:NextNumber(-90, 90)), place.Tier)
+		Kit.crate(m, at(place, q:NextNumber(-90, 90), q:NextNumber(-90, 90)) * Kit.anyYaw())
+		addSpot(place.Position + Vector3.new(q:NextNumber(-90, 90), 1.5, q:NextNumber(-90, 90)), place.Tier)
 	end
 end
 

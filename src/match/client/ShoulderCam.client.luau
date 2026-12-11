@@ -43,6 +43,10 @@ local wasActive = false
 local startMin = player.CameraMinZoomDistance
 local startMax = player.CameraMaxZoomDistance
 local shoulderSide = 0 -- smoothed -1 (left) .. 1 (right)
+-- First person with a gun (FREDO): Settings "GunView" = "First" always, "Shoulder" never,
+-- "Auto" keeps whatever you were in when you took the gun out. The mouse wheel also moves
+-- between them: wheel all the way in goes first person, wheel out goes back to the shoulder.
+local firstPerson = false
 
 ---------------------------------------------------------------------------
 -- Crosshair
@@ -167,7 +171,16 @@ local function onWheel(_name: string, state: Enum.UserInputState, input: InputOb
 		return Enum.ContextActionResult.Pass
 	end
 	local step = if input.Position.Z > 0 then -1 else 1
-	Settings.set("CameraDistance", math.clamp((Settings.get("CameraDistance") :: number) + step, 6, 18))
+	local distance = Settings.get("CameraDistance") :: number
+	if firstPerson then
+		if step > 0 and Settings.get("GunView") ~= "First" then
+			firstPerson = false
+		end
+	elseif step < 0 and distance <= 6 and Settings.get("GunView") ~= "Shoulder" then
+		firstPerson = true
+	else
+		Settings.set("CameraDistance", math.clamp(distance + step, 6, 18))
+	end
 	return Enum.ContextActionResult.Sink
 end
 
@@ -255,7 +268,24 @@ RunService:BindToRenderStep("RushShoulderCam", Enum.RenderPriority.Camera.Value 
 	local sensitivity = Settings.get("Sensitivity") :: number
 	UserInputService.MouseDeltaSensitivity = sensitivity * lerp(1, Settings.get("AimSensitivity") :: number, aimAlpha)
 
-	if humanoid then
+	-- Just took a gun out: pick first person or the shoulder view.
+	if on and not wasActive then
+		local view = Settings.get("GunView")
+		if view == "First" then
+			firstPerson = true
+		elseif view == "Shoulder" then
+			firstPerson = false
+		else
+			firstPerson = (camera.CFrame.Position - camera.Focus.Position).Magnitude < 1.5
+		end
+	end
+	if not on then
+		firstPerson = false
+	end
+
+	if humanoid and firstPerson then
+		humanoid.CameraOffset = Vector3.new(0, crouchAlpha * CROUCH_DROP, 0)
+	elseif humanoid then
 		local x = shoulderSide * lerp(SHOULDER_X, SHOULDER_X_AIMING, aimAlpha)
 		local y = (if on then SHOULDER_Y else 0) + crouchAlpha * CROUCH_DROP
 		humanoid.CameraOffset = Vector3.new(x, y, 0)
@@ -263,7 +293,7 @@ RunService:BindToRenderStep("RushShoulderCam", Enum.RenderPriority.Camera.Value 
 
 	if on and humanoid and root then
 		wasActive = true
-		setZoom(lerp(Settings.get("CameraDistance") :: number, AIM_DISTANCE, aimAlpha))
+		setZoom(if firstPerson then 0.5 else lerp(Settings.get("CameraDistance") :: number, AIM_DISTANCE, aimAlpha))
 		if not usingTouch and not settingsOpen() then
 			UserInputService.MouseBehavior = Enum.MouseBehavior.LockCenter
 			UserInputService.MouseIconEnabled = false
@@ -295,5 +325,26 @@ player.CharacterAdded:Connect(function()
 	if wasActive then
 		wasActive = false
 		restore()
+	end
+end)
+
+-- In first person Roblox hides your whole character, gun included. Show the gun and your
+-- arms again (after the camera has updated each frame), so you can see what you hold.
+RunService:BindToRenderStep("RushFirstPersonGun", Enum.RenderPriority.Camera.Value + 1, function()
+	if not firstPerson then
+		return
+	end
+	local character = player.Character
+	if not character then
+		return
+	end
+	for _, d in character:GetDescendants() do
+		if d:IsA("BasePart") then
+			local name = d.Name
+			local inTool = d:FindFirstAncestorOfClass("Tool") ~= nil
+			if inTool or string.find(name, "Arm", 1, true) or string.find(name, "Hand", 1, true) then
+				d.LocalTransparencyModifier = 0
+			end
+		end
 	end
 end)

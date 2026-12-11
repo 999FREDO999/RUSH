@@ -190,7 +190,7 @@ local function fireGun(player: Player, character: Model, head: BasePart, tool: T
 		end
 		if leanHit then
 			table.insert(hitPoints, origin + pelletDir * reach)
-			local amount = def.Damage * rarity.Damage
+			local amount = def.Damage * rarity.Damage * Items.falloff(def, reach)
 			if leanHead then
 				amount *= def.HeadMultiplier
 				headshot = true
@@ -202,7 +202,7 @@ local function fireGun(player: Player, character: Model, head: BasePart, tool: T
 		if result then
 			local humanoid = humanoidFromHit(result.Instance)
 			if humanoid then
-				local amount = def.Damage * rarity.Damage
+				local amount = def.Damage * rarity.Damage * Items.falloff(def, (result.Position - origin).Magnitude)
 				if result.Instance.Name == "Head" then
 					amount *= def.HeadMultiplier
 					headshot = true

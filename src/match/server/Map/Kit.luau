@@ -703,9 +703,8 @@ local houseTemplates: { { Model: Model, Offset: CFrame, Size: Vector3 } } = {}
 
 function Kit.loadHouseTemplates(folder: Instance?): number
 	table.clear(houseTemplates)
-	local children: { Instance } = if folder then folder:GetChildren() else {}
-	for _, child in children do
-		if child:IsA("Model") then
+	for _, child in Kit.collectModels(folder) do
+		do
 			local copy = child:Clone()
 			for _, d in copy:GetDescendants() do
 				if d:IsA("LuaSourceContainer") then
@@ -1191,6 +1190,30 @@ function Kit.birch(parent: Instance, position: Vector3, scale: number)
 	end
 end
 
+-- Everything usable in one of your model folders: Models, plus single parts/MeshParts
+-- (wrapped in a Model), also inside sub-folders. Accessories, tools etc. are skipped.
+function Kit.collectModels(folder: Instance?): { Model }
+	local found: { Model } = {}
+	local function visit(container: Instance)
+		for _, child in container:GetChildren() do
+			if child:IsA("Model") then
+				table.insert(found, child)
+			elseif child:IsA("BasePart") then
+				local wrap = Instance.new("Model")
+				wrap.Name = child.Name
+				child:Clone().Parent = wrap
+				table.insert(found, wrap)
+			elseif child:IsA("Folder") or child:IsA("Configuration") then
+				visit(child)
+			end
+		end
+	end
+	if folder then
+		visit(folder)
+	end
+	return found
+end
+
 -- Real tree models, if you add some: put free tree models from the Creator Store in a
 -- folder called "TreeModels" in ServerStorage (in Studio, in the RUSH-Match place).
 -- Names containing "pine", "oak" or "birch" replace that kind; others are used for any tree.
@@ -1202,8 +1225,8 @@ function Kit.loadTreeTemplates(folder: Instance?): number
 	if not folder then
 		return 0
 	end
-	for _, child in folder:GetChildren() do
-		if child:IsA("Model") then
+	for _, child in Kit.collectModels(folder) do
+		do
 			local copy = child:Clone()
 			for _, d in copy:GetDescendants() do
 				if d:IsA("LuaSourceContainer") then
@@ -1467,9 +1490,8 @@ end
 
 function Kit.loadCarTemplates(folder: Instance?): number
 	table.clear(carTemplates)
-	local children: { Instance } = if folder then folder:GetChildren() else {}
-	for _, child in children do
-		if child:IsA("Model") then
+	for _, child in Kit.collectModels(folder) do
+		do
 			local copy = prepareModel(child)
 			-- Make it car-sized, with its long side along Z (the way built-in cars face).
 			local size = copy:GetExtentsSize()
@@ -1990,6 +2012,130 @@ end
 
 -- An old tractor. Front faces -Z.
 local TRACTOR_WHEELS = { Vector3.new(-3.2, 0, 2.4), Vector3.new(3.2, 0, 2.4), Vector3.new(-2.6, 0, -3.6), Vector3.new(2.6, 0, -3.6) }
+-- Quarry machines, built to real proportions (FREDO: the old yellow boxes looked like toys).
+local MACHINE_YELLOW = Color3.fromRGB(196, 158, 52)
+local MACHINE_DARK = Color3.fromRGB(32, 32, 34)
+local MACHINE_STEEL = Color3.fromRGB(92, 94, 98)
+
+local function machineGlass(parent: Instance, cf: CFrame, size: Vector3)
+	local g = Kit.box(parent, cf, size, Color3.fromRGB(60, 78, 88), M.Glass)
+	g.Transparency = 0.35
+	g.CastShadow = false
+	return g
+end
+
+-- A tyre with a hub, lying along the cframe's X axis.
+local function machineWheel(parent: Instance, cf: CFrame, width: number, diameter: number)
+	Kit.log(parent, cf, width, diameter, MACHINE_DARK, M.Rubber)
+	Kit.ghost(Kit.log(parent, cf, width + 0.1, diameter * 0.5, MACHINE_YELLOW, M.Metal))
+	Kit.ghost(Kit.log(parent, cf, width + 0.2, diameter * 0.18, MACHINE_STEEL, M.Metal))
+end
+
+-- A tracked excavator: tracks with rollers, turntable, cab with glass, engine deck,
+-- counterweight, two-part boom and a toothed bucket resting on the ground.
+function Kit.excavator(parent: Instance, cframe: CFrame)
+	local m = Kit.model("Excavator", parent)
+	-- Undercarriage: two tracks joined by a centre frame.
+	for _, x in { -4.2, 4.2 } do
+		Kit.box(m, cframe * CFrame.new(x, 1.5, 0), Vector3.new(2.6, 2.6, 15), MACHINE_DARK, M.Metal)
+		for z = -6, 6, 2 do
+			Kit.ghost(Kit.box(m, cframe * CFrame.new(x, 2.85, z), Vector3.new(2.7, 0.15, 1.2), Color3.fromRGB(45, 45, 46), M.DiamondPlate))
+		end
+		for _, z in { -7.4, 7.4 } do
+			Kit.log(m, cframe * CFrame.new(x, 1.5, z), 2.7, 2.6, MACHINE_DARK, M.Metal)
+		end
+		for z = -4.5, 4.5, 3 do
+			Kit.ghost(Kit.log(m, cframe * CFrame.new(x + (if x > 0 then 1.35 else -1.35), 0.9, z), 0.2, 1.1, MACHINE_STEEL, M.Metal))
+		end
+	end
+	Kit.box(m, cframe * CFrame.new(0, 2.1, 0), Vector3.new(6, 1.6, 8), MACHINE_DARK, M.Metal)
+	Kit.cylinder(m, cframe * CFrame.new(0, 3.2, 0), 0.8, 6.5, MACHINE_STEEL, M.Metal)
+	-- Upper body (turned a little, like it stopped mid-swing).
+	local top = cframe * CFrame.new(0, 3.6, 0) * CFrame.Angles(0, math.rad(Kit.freshRng:NextNumber(-25, 25)), 0)
+	Kit.box(m, top * CFrame.new(0, 1.6, 1), Vector3.new(8.4, 3.2, 10), MACHINE_YELLOW, M.Metal)
+	Kit.box(m, top * CFrame.new(0, 1.9, 6.4), Vector3.new(8.4, 3.8, 1.6), MACHINE_DARK, M.Metal) -- counterweight
+	Kit.ghost(Kit.box(m, top * CFrame.new(1.4, 3.3, 3), Vector3.new(4.5, 0.3, 4.6), MACHINE_DARK, M.DiamondPlate)) -- engine deck
+	Kit.ghost(Kit.cylinder(m, top * CFrame.new(2.6, 4.4, 4.2), 2, 0.45, MACHINE_DARK, M.Metal)) -- exhaust
+	for _, z in { 1.8, 3.2, 4.6 } do
+		Kit.ghost(Kit.box(m, top * CFrame.new(4.22, 1.8, z), Vector3.new(0.1, 1.6, 0.25), MACHINE_DARK, M.Metal)) -- vents
+	end
+	-- Cab on the left front, with glass all round.
+	local cab = top * CFrame.new(-2.3, 3.2, -2.2)
+	Kit.box(m, cab * CFrame.new(0, 2.1, 0), Vector3.new(3.4, 4.2, 4.4), MACHINE_YELLOW, M.Metal)
+	machineGlass(m, cab * CFrame.new(0, 2.5, -2.22), Vector3.new(2.9, 3, 0.1))
+	machineGlass(m, cab * CFrame.new(-1.72, 2.5, -0.2), Vector3.new(0.1, 2.6, 3.4))
+	machineGlass(m, cab * CFrame.new(1.72, 2.5, -0.2), Vector3.new(0.1, 2.6, 3.4))
+	Kit.box(m, cab * CFrame.new(0, 4.3, 0), Vector3.new(3.6, 0.25, 4.6), MACHINE_DARK, M.Metal)
+	Kit.ghost(Kit.box(m, cab * CFrame.new(-1.8, 1.4, 1.6), Vector3.new(0.12, 0.12, 2.6), MACHINE_DARK, M.Metal)) -- handrail
+	-- Boom up and out, the arm down to the bucket.
+	local root = top * CFrame.new(0.9, 2.6, -3.6)
+	local boomLength = 12
+	local boom = root * CFrame.Angles(math.rad(38), 0, 0)
+	Kit.box(m, boom * CFrame.new(0, 0, -boomLength / 2), Vector3.new(1.6, 1.8, boomLength), MACHINE_YELLOW, M.Metal)
+	local elbow = boom * CFrame.new(0, 0, -boomLength)
+	Kit.ghost(Kit.log(m, elbow, 2, 1.4, MACHINE_STEEL, M.Metal))
+	-- Hydraulic ram under the boom.
+	Kit.ghost(Kit.box(m, root * CFrame.new(0, -1.2, -1) * CFrame.Angles(math.rad(48), 0, 0) * CFrame.new(0, 0, -3.5), Vector3.new(0.6, 0.6, 7), MACHINE_STEEL, M.Metal))
+	local armLength = 8.5
+	local arm = CFrame.new(elbow.Position) * (top - top.Position) * CFrame.Angles(math.rad(-70), 0, 0)
+	Kit.box(m, arm * CFrame.new(0, 0, -armLength / 2), Vector3.new(1.3, 1.4, armLength), MACHINE_YELLOW, M.Metal)
+	local wrist = arm * CFrame.new(0, 0, -armLength)
+	-- Bucket: back plate, sides and teeth.
+	local bucket = CFrame.new(wrist.Position) * (top - top.Position) * CFrame.Angles(math.rad(20), 0, 0)
+	Kit.box(m, bucket * CFrame.new(0, -0.8, 0.6), Vector3.new(3.4, 2.4, 0.3), MACHINE_DARK, M.Metal)
+	Kit.box(m, bucket * CFrame.new(0, -1.95, -0.4), Vector3.new(3.4, 0.3, 2.2), MACHINE_DARK, M.Metal)
+	for _, x in { -1.6, 1.6 } do
+		Kit.box(m, bucket * CFrame.new(x, -1, -0.3), Vector3.new(0.2, 2.2, 2), MACHINE_DARK, M.Metal)
+	end
+	for x = -1.2, 1.2, 0.8 do
+		Kit.ghost(Kit.wedge(m, bucket * CFrame.new(x, -1.95, -1.8) * CFrame.Angles(0, math.pi, 0), Vector3.new(0.35, 0.3, 0.6), MACHINE_STEEL, M.Metal))
+	end
+	return m
+end
+
+-- A rigid dump truck: big tyres, cab on the left, a tipper body with a canopy over the cab.
+function Kit.haulTruck(parent: Instance, cframe: CFrame)
+	local m = Kit.model("HaulTruck", parent)
+	-- Chassis.
+	Kit.box(m, cframe * CFrame.new(0, 3.2, 0), Vector3.new(5, 1.4, 20), MACHINE_DARK, M.Metal)
+	for _, z in { -6.5, 6 } do
+		for _, x in { -4.6, 4.6 } do
+			machineWheel(m, cframe * CFrame.new(x, 3, z), 2.4, 6)
+		end
+	end
+	-- Front: engine and radiator grille, bumper, ladder.
+	Kit.box(m, cframe * CFrame.new(0, 5.6, -8.4), Vector3.new(6, 4, 4), MACHINE_YELLOW, M.Metal)
+	Kit.ghost(Kit.box(m, cframe * CFrame.new(0, 5.6, -10.45), Vector3.new(4.6, 3, 0.15), MACHINE_DARK, M.DiamondPlate))
+	Kit.box(m, cframe * CFrame.new(0, 3.4, -10.6), Vector3.new(9, 0.8, 0.8), MACHINE_DARK, M.Metal)
+	Kit.box(m, cframe * CFrame.new(0, 7.8, -9), Vector3.new(11, 0.35, 4.4), MACHINE_YELLOW, M.DiamondPlate) -- deck
+	for y = 4, 7.5, 0.9 do
+		Kit.ghost(Kit.box(m, cframe * CFrame.new(-3.4, y, -10.9) * CFrame.Angles(0, 0, 0.35), Vector3.new(1.4, 0.12, 0.3), MACHINE_STEEL, M.Metal))
+	end
+	-- Cab on the left of the deck.
+	local cab = cframe * CFrame.new(-3.2, 8, -9)
+	Kit.box(m, cab * CFrame.new(0, 1.8, 0.4), Vector3.new(3.6, 3.6, 3.4), MACHINE_YELLOW, M.Metal)
+	machineGlass(m, cab * CFrame.new(0, 2.2, -1.32), Vector3.new(3.1, 2.2, 0.1))
+	machineGlass(m, cab * CFrame.new(-1.82, 2.2, 0.4), Vector3.new(0.1, 2, 2.8))
+	-- Rails round the deck.
+	for _, x in { -5.4, 5.4 } do
+		Kit.ghost(Kit.box(m, cframe * CFrame.new(x, 9.2, -9), Vector3.new(0.12, 0.12, 4.2), MACHINE_DARK, M.Metal))
+	end
+	-- Tipper body: floor, sloped sides, raised front with canopy over the cab.
+	local body = cframe * CFrame.new(0, 6.6, 3)
+	Kit.box(m, body * CFrame.new(0, 0, 0), Vector3.new(10.4, 0.6, 15), MACHINE_YELLOW, M.Metal)
+	for _, x in { -5, 5 } do
+		Kit.box(m, body * CFrame.new(x, 2.1, 0) * CFrame.Angles(0, 0, math.rad(x > 0 and -8 or 8)), Vector3.new(0.5, 4.4, 15), MACHINE_YELLOW, M.Metal)
+		for z = -6, 6, 3 do
+			Kit.ghost(Kit.box(m, body * CFrame.new(x * 1.06, 2.2, z), Vector3.new(0.3, 4.2, 0.4), MACHINE_YELLOW:Lerp(Color3.new(0, 0, 0), 0.2), M.Metal))
+		end
+	end
+	Kit.box(m, body * CFrame.new(0, 2.6, -7.3), Vector3.new(10.4, 5.4, 0.5), MACHINE_YELLOW, M.Metal)
+	Kit.box(m, body * CFrame.new(0, 5.4, -9.6), Vector3.new(11, 0.4, 5), MACHINE_YELLOW, M.Metal) -- canopy
+	-- A load of gravel in the back.
+	Kit.ghost(Kit.box(m, body * CFrame.new(0, 1.2, 0.5) * CFrame.Angles(0, 0, 0), Vector3.new(9.2, 1.8, 12), Color3.fromRGB(150, 136, 112), M.Pebble))
+	return m
+end
+
 function Kit.tractor(parent: Instance, cframe: CFrame)
 	local m = Kit.model("Tractor", parent)
 	local paint = Kit.pick({ Color3.fromRGB(140, 45, 40), Color3.fromRGB(60, 95, 55), Color3.fromRGB(170, 140, 50) })

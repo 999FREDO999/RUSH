@@ -236,7 +236,7 @@ local function shoot(me: Bot, target: Target)
 		if result then
 			local humanoid = humanoidFromHit(result.Instance)
 			if humanoid then
-				local amount = def.Damage * rarity.Damage * MatchConfig.BotDamage
+				local amount = def.Damage * rarity.Damage * MatchConfig.BotDamage * Items.falloff(def, (result.Position - origin).Magnitude)
 				if result.Instance.Name == "Head" then
 					amount *= def.HeadMultiplier
 				end

@@ -105,7 +105,12 @@ Items.Defs = {
 		Automatic = false,
 		Pellets = 8,
 		Spread = 6,
-		Range = 150,
+		Range = 110,
+		-- Close-range gun (FREDO: far too strong far away): full damage up to 18 studs,
+		-- fading to 12% by 60 studs and beyond.
+		FalloffStart = 18,
+		FalloffEnd = 60,
+		FalloffMin = 0.12,
 		MagSize = 5,
 		ReloadTime = 3.5,
 		Size = Vector3.new(0.5, 0.8, 2.6),
@@ -217,6 +222,16 @@ Items.WeaponWeights = {
 	{ Id = "Ranger", Weight = 30 },
 	{ Id = "Thumper", Weight = 30 },
 }
+
+-- Damage multiplier at a distance, for guns with FalloffStart/FalloffEnd (the shotgun).
+function Items.falloff(def: any, distance: number): number
+	local start, finish = def.FalloffStart, def.FalloffEnd
+	if not start or not finish then
+		return 1
+	end
+	local t = math.clamp((distance - start) / math.max(finish - start, 1), 0, 1)
+	return 1 - t * (1 - (def.FalloffMin or 0))
+end
 
 -- Picks one entry from a list of { Weight = n } tables.
 function Items.pickWeighted<T>(list: { T }, rng: Random): T

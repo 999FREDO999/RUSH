@@ -20,6 +20,7 @@ Settings.Defaults = {
 	Sensitivity = 1, -- mouse look speed
 	AimSensitivity = 0.6, -- look speed while aiming down sights (times the normal speed)
 	AimMode = "Hold", -- "Hold" right click to aim, or "Toggle"
+	GunView = "Auto", -- with a gun out: "Auto" (keep first person if you were in it), "Shoulder" or "First"
 	Wheel = "Zoom", -- mouse wheel: "Zoom" the camera, or "Items" to switch toolbar slots
 	Keys = {
 		LeanLeft = "Z",
