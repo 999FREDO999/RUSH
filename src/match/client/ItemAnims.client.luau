@@ -129,7 +129,7 @@ for _, player in Players:GetPlayers() do
 end
 Players.PlayerAdded:Connect(watchPlayer)
 
-RunService.RenderStepped:Connect(function(dt)
+RunService.RenderStepped:Connect(function(dt: number)
 	local now = workspace:GetServerTimeNow()
 	for tool, anim in active do
 		if tool.Parent == nil then
