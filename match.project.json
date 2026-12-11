@@ -17,6 +17,11 @@
         "Match": {
           "$path": "src/match/client"
         }
+      },
+      "StarterCharacterScripts": {
+        "Health": {
+          "$path": "src/match/character/Health.server.luau"
+        }
       }
     }
   }

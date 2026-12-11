@@ -4,7 +4,7 @@
 
 local Config = {
 	GameName = "RUSH",
-	Version = "0.0.1",
+	Version = "0.1.0",
 
 	-- Place IDs get filled in once both places exist in your Roblox experience.
 	-- (See docs/SETUP.md, "Two places".) 0 means "not set yet".

@@ -1,0 +1,317 @@
+--!strict
+-- Shooting, melee, reloading and using heals.
+--
+-- The player's device only says "I fired toward this point". The server checks the
+-- weapon, the ammo and the fire rate, does the bullet raycast itself, and deals damage.
+-- (Design doc, "Cheat safety".)
+
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Items = require(ReplicatedStorage.Shared.Items)
+local MatchConfig = require(ReplicatedStorage.Shared.MatchConfig)
+local Remotes = require(ReplicatedStorage.Shared.Remotes)
+local Combat = require(script.Parent.Combat)
+local Loot = require(script.Parent.Loot)
+
+local Weapons = {}
+
+local fireRemote = Remotes.get("Fire")
+local reloadRemote = Remotes.get("Reload")
+local tracerRemote = Remotes.get("Tracer")
+local hitRemote = Remotes.get("HitMarker")
+local toastRemote = Remotes.get("Toast")
+
+local rng = Random.new()
+local lastFire: { [Player]: number } = {}
+local usingItem: { [Player]: boolean } = {}
+
+-- Small allowance for network timing, so honest players never get shots dropped.
+local FIRE_RATE_TOLERANCE = 0.8
+
+local function isValidVector(v: any): boolean
+	if typeof(v) ~= "Vector3" then
+		return false
+	end
+	local vec = v :: Vector3
+	-- NaN is the only value that is not equal to itself.
+	return vec.X == vec.X and vec.Y == vec.Y and vec.Z == vec.Z and vec.Magnitude < 1e6
+end
+
+-- Returns a direction randomly tilted up to `degrees` away from dir.
+local function applySpread(dir: Vector3, degrees: number): Vector3
+	if degrees <= 0 then
+		return dir
+	end
+	local frame = CFrame.lookAt(Vector3.zero, dir)
+	local tilt = math.rad(degrees) * math.sqrt(rng:NextNumber())
+	local roll = rng:NextNumber() * math.pi * 2
+	return (frame * CFrame.Angles(0, 0, roll) * CFrame.Angles(tilt, 0, 0)).LookVector
+end
+
+local function rayParams(character: Model): RaycastParams
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Exclude
+	params.FilterDescendantsInstances = { character, Loot.Folder }
+	return params
+end
+
+local function humanoidFromHit(instance: Instance): Humanoid?
+	local model = instance:FindFirstAncestorOfClass("Model")
+	while model do
+		local humanoid = model:FindFirstChildOfClass("Humanoid")
+		if humanoid then
+			return humanoid
+		end
+		model = model:FindFirstAncestorOfClass("Model")
+	end
+	return nil
+end
+
+---------------------------------------------------------------------------
+-- Reloading
+---------------------------------------------------------------------------
+
+local function startReload(player: Player, tool: Tool)
+	local def = Items.Defs[tool:GetAttribute("ItemId") :: string]
+	if not def or def.Kind ~= "Gun" then
+		return
+	end
+	if tool:GetAttribute("Reloading") then
+		return
+	end
+	local mag = (tool:GetAttribute("Mag") :: number?) or 0
+	if mag >= def.MagSize then
+		return
+	end
+	local key = `Ammo_{def.AmmoType}`
+	if ((player:GetAttribute(key) :: number?) or 0) <= 0 then
+		toastRemote:FireClient(player, `No {def.AmmoType} ammo`)
+		return
+	end
+
+	local reloadTime = def.ReloadTime * Items.getRarity(tool:GetAttribute("Rarity") :: number?).Reload
+	local token = ((tool:GetAttribute("ReloadId") :: number?) or 0) + 1
+	tool:SetAttribute("ReloadId", token)
+	tool:SetAttribute("Reloading", true)
+	tool:SetAttribute("ReloadEndsAt", workspace:GetServerTimeNow() + reloadTime)
+
+	-- Switching to another item cancels the reload.
+	tool.Unequipped:Once(function()
+		if tool:GetAttribute("ReloadId") == token then
+			tool:SetAttribute("Reloading", false)
+		end
+	end)
+
+	task.delay(reloadTime, function()
+		if tool.Parent == nil or tool:GetAttribute("ReloadId") ~= token or not tool:GetAttribute("Reloading") then
+			return
+		end
+		tool:SetAttribute("Reloading", false)
+		local currentMag = (tool:GetAttribute("Mag") :: number?) or 0
+		local reserve = (player:GetAttribute(key) :: number?) or 0
+		local taken = math.min(def.MagSize - currentMag, reserve)
+		tool:SetAttribute("Mag", currentMag + taken)
+		player:SetAttribute(key, reserve - taken)
+	end)
+end
+
+---------------------------------------------------------------------------
+-- Firing
+---------------------------------------------------------------------------
+
+local function fireGun(player: Player, character: Model, head: BasePart, tool: Tool, def: any, target: Vector3)
+	if tool:GetAttribute("Reloading") then
+		return
+	end
+	local mag = (tool:GetAttribute("Mag") :: number?) or 0
+	if mag <= 0 then
+		startReload(player, tool)
+		return
+	end
+	tool:SetAttribute("Mag", mag - 1)
+
+	local origin = head.Position
+	local aim = target - origin
+	if aim.Magnitude < 0.5 then
+		aim = head.CFrame.LookVector
+	end
+	local direction = aim.Unit
+	local params = rayParams(character)
+	local rarity = Items.getRarity(tool:GetAttribute("Rarity") :: number?)
+
+	local hitPoints: { Vector3 } = {}
+	local damageByHumanoid: { [Humanoid]: number } = {}
+	local headshot = false
+
+	for _ = 1, def.Pellets do
+		local pelletDir = applySpread(direction, def.Spread)
+		local result = workspace:Raycast(origin, pelletDir * def.Range, params)
+		table.insert(hitPoints, if result then result.Position else origin + pelletDir * def.Range)
+		if result then
+			local humanoid = humanoidFromHit(result.Instance)
+			if humanoid then
+				local amount = def.Damage * rarity.Damage
+				if result.Instance.Name == "Head" then
+					amount *= def.HeadMultiplier
+					headshot = true
+				end
+				damageByHumanoid[humanoid] = (damageByHumanoid[humanoid] or 0) + amount
+			end
+		end
+	end
+
+	local handle = tool:FindFirstChild("Handle") :: BasePart?
+	tracerRemote:FireAllClients(if handle then handle.Position else origin, hitPoints)
+
+	local total, eliminated = 0, false
+	for humanoid, amount in damageByHumanoid do
+		local result = Combat.damage(humanoid, math.floor(amount + 0.5), player, def.DisplayName)
+		total += result.Dealt
+		eliminated = eliminated or result.Eliminated
+	end
+	if total > 0 then
+		hitRemote:FireClient(player, math.floor(total + 0.5), headshot, eliminated)
+	end
+
+	if mag - 1 <= 0 then
+		startReload(player, tool)
+	end
+end
+
+local function swingMelee(player: Player, character: Model, head: BasePart, root: BasePart, def: any, target: Vector3)
+	local params = rayParams(character)
+	local origin = head.Position
+	local toward = target - origin
+	local directions = { root.CFrame.LookVector }
+	if toward.Magnitude > 0.5 then
+		table.insert(directions, 1, toward.Unit)
+	end
+	for _, dir in directions do
+		local result = workspace:Raycast(origin, dir * def.Range, params)
+		local humanoid = result and humanoidFromHit(result.Instance)
+		if humanoid then
+			local hit = Combat.damage(humanoid, def.Damage, player, def.DisplayName)
+			if hit.Dealt > 0 then
+				hitRemote:FireClient(player, hit.Dealt, false, hit.Eliminated)
+			end
+			return
+		end
+	end
+end
+
+---------------------------------------------------------------------------
+-- Heals and shields: hold still for a moment, then it applies.
+---------------------------------------------------------------------------
+
+local function useHeal(player: Player, humanoid: Humanoid, tool: Tool, def: any)
+	if usingItem[player] then
+		return
+	end
+	if player:GetAttribute("Alive") ~= true then
+		return
+	end
+	if def.Kind == "Heal" and humanoid.Health >= def.Cap then
+		toastRemote:FireClient(player, `Bandages can't heal you above {def.Cap}`)
+		return
+	end
+	if def.Kind == "Shield" and ((player:GetAttribute("Shield") :: number?) or 0) >= def.Cap then
+		toastRemote:FireClient(player, "Your shield is full")
+		return
+	end
+
+	usingItem[player] = true
+	player:SetAttribute("UsingItem", def.DisplayName)
+	player:SetAttribute("UseEndsAt", workspace:GetServerTimeNow() + def.UseTime)
+
+	local finished = true
+	local started = os.clock()
+	while os.clock() - started < def.UseTime do
+		task.wait(0.1)
+		if tool.Parent ~= player.Character or humanoid.Health <= 0 or player:GetAttribute("Alive") ~= true then
+			finished = false
+			break
+		end
+	end
+
+	usingItem[player] = nil
+	player:SetAttribute("UsingItem", nil)
+	player:SetAttribute("UseEndsAt", nil)
+	if not finished then
+		return
+	end
+
+	if def.Kind == "Heal" then
+		humanoid.Health = math.min(humanoid.Health + def.Amount, def.Cap)
+	else
+		local shield = (player:GetAttribute("Shield") :: number?) or 0
+		player:SetAttribute("Shield", math.min(shield + def.Amount, def.Cap, MatchConfig.MaxShield))
+	end
+	Loot.setStackCount(tool, ((tool:GetAttribute("Count") :: number?) or 1) - 1)
+end
+
+---------------------------------------------------------------------------
+
+local function onFire(player: Player, target: any)
+	if not isValidVector(target) then
+		return
+	end
+	local character = player.Character
+	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+	local head = character and character:FindFirstChild("Head") :: BasePart?
+	local root = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
+	if not (character and humanoid and head and root) or humanoid.Health <= 0 then
+		return
+	end
+	if player:GetAttribute("OnCarrier") then
+		return
+	end
+	-- During a match, only players still in it can use weapons (not people waiting for the next round).
+	local matchState = ReplicatedStorage:FindFirstChild("MatchState")
+	local state = matchState and matchState:GetAttribute("State")
+	if (state == "Drop" or state == "Live") and player:GetAttribute("Alive") ~= true then
+		return
+	end
+	local tool = character:FindFirstChildOfClass("Tool")
+	if not tool then
+		return
+	end
+	local def = Items.Defs[tool:GetAttribute("ItemId") :: string]
+	if not def then
+		return
+	end
+
+	if def.Kind == "Heal" or def.Kind == "Shield" then
+		task.spawn(useHeal, player, humanoid, tool, def)
+		return
+	end
+
+	local now = os.clock()
+	if now - (lastFire[player] or 0) < def.FireDelay * FIRE_RATE_TOLERANCE then
+		return
+	end
+	lastFire[player] = now
+
+	if def.Kind == "Gun" then
+		fireGun(player, character, head, tool, def, target)
+	elseif def.Kind == "Melee" then
+		swingMelee(player, character, head, root, def, target)
+	end
+end
+
+function Weapons.init()
+	fireRemote.OnServerEvent:Connect(onFire)
+	reloadRemote.OnServerEvent:Connect(function(player)
+		local character = player.Character
+		local tool = character and character:FindFirstChildOfClass("Tool")
+		if tool then
+			startReload(player, tool)
+		end
+	end)
+	Players.PlayerRemoving:Connect(function(player)
+		lastFire[player] = nil
+		usingItem[player] = nil
+	end)
+end
+
+return Weapons

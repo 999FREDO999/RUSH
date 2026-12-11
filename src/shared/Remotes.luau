@@ -1,0 +1,53 @@
+--!strict
+-- The messages the server and players' devices send each other.
+-- The server creates them; clients wait for them to appear.
+
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+
+local NAMES = {
+	-- Client -> server
+	"Fire", -- (targetPosition: Vector3) the equipped weapon fires toward this point
+	"Reload", -- () reload the equipped gun
+	"DropJump", -- () jump out of the flyover
+
+	-- Server -> client
+	"Tracer", -- (from: Vector3, hits: {Vector3}) draw bullet lines
+	"HitMarker", -- (damage: number, headshot: boolean, eliminated: boolean)
+	"KillFeed", -- (text: string)
+	"Announce", -- (text: string, seconds: number?) big message in the middle of the screen
+	"Toast", -- (text: string) small message for one player
+	"MatchResult", -- (result: {Placement, Kills, Won, WinnerName, Coins})
+}
+
+local Remotes = {}
+
+local folder: Folder
+if RunService:IsServer() then
+	local existing = ReplicatedStorage:FindFirstChild("Remotes")
+	if existing then
+		folder = existing :: Folder
+	else
+		folder = Instance.new("Folder")
+		folder.Name = "Remotes"
+		folder.Parent = ReplicatedStorage
+	end
+	for _, name in NAMES do
+		if not folder:FindFirstChild(name) then
+			local remote = Instance.new("RemoteEvent")
+			remote.Name = name
+			remote.Parent = folder
+		end
+	end
+else
+	folder = ReplicatedStorage:WaitForChild("Remotes") :: Folder
+end
+
+function Remotes.get(name: string): RemoteEvent
+	if RunService:IsServer() then
+		return folder:FindFirstChild(name) :: RemoteEvent
+	end
+	return folder:WaitForChild(name) :: RemoteEvent
+end
+
+return Remotes
