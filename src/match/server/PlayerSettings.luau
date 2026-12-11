@@ -21,6 +21,9 @@ local function key(player: Player): string
 end
 
 local function load(player: Player)
+	-- Left Shift is the sprint key, so Roblox's own Shift Lock is switched off (the gun camera
+	-- already gives an over-the-shoulder view).
+	player.DevEnableMouseLock = false
 	local value: any = ""
 	if store then
 		local ok, result = pcall(function()

@@ -280,6 +280,33 @@ local function groundBelow(position: Vector3): Vector3
 	return position
 end
 
+-- True if a character can actually reach an item: roughly the same floor, and nothing solid
+-- (wall, floor, roof) between their head and it. Used by the server, and by the client to hide
+-- "Pick up" prompts you can't use (client/LootSight.client.luau).
+function Loot.canReach(character: Model, part: BasePart): boolean
+	local head = character:FindFirstChild("Head") :: BasePart?
+	local root = character:FindFirstChild("HumanoidRootPart") :: BasePart?
+	if not (head and root) then
+		return false
+	end
+	-- Feet are about 3 below the root; items lie on the floor or on furniture up to ~5 high.
+	local dy = part.Position.Y - (root.Position.Y - 3)
+	if dy < -2.5 or dy > 7 then
+		return false
+	end
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Exclude
+	params.FilterDescendantsInstances = { character, lootFolder }
+	local from = head.Position
+	local to = part.Position + Vector3.new(0, 0.4, 0)
+	local hit = workspace:Raycast(from, to - from, params)
+	if not hit then
+		return true
+	end
+	-- Furniture the item sits on/in, or something very close to it, is fine.
+	return (hit.Position - to).Magnitude < 2.2 or not hit.Instance.CanCollide
+end
+
 function Loot.dropItem(itemId: string, position: Vector3, data: ItemData): BasePart
 	return Loot.spawnItem(itemId, groundBelow(position), data)
 end
@@ -377,6 +404,10 @@ function pickUp(player: Player, part: BasePart)
 		return
 	end
 	if (root.Position - part.Position).Magnitude > PICKUP_DISTANCE then
+		return
+	end
+	-- No picking things up through floors, roofs or walls (FREDO could loot a house from its roof).
+	if not Loot.canReach(character, part) then
 		return
 	end
 
