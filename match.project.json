@@ -1,0 +1,23 @@
+{
+  "name": "RUSH-Match",
+  "tree": {
+    "$className": "DataModel",
+    "ReplicatedStorage": {
+      "Shared": {
+        "$path": "src/shared"
+      }
+    },
+    "ServerScriptService": {
+      "Match": {
+        "$path": "src/match/server"
+      }
+    },
+    "StarterPlayer": {
+      "StarterPlayerScripts": {
+        "Match": {
+          "$path": "src/match/client"
+        }
+      }
+    }
+  }
+}
