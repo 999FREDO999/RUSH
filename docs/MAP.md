@@ -1,0 +1,57 @@
+# The RUSH island (Match map)
+
+The whole island is built from code when the match server starts, so there is nothing
+to save in Studio and no Creator Store assets. It takes a few seconds; the Output window
+prints `[RUSH] Terrain built in ...` and `[RUSH] Map built in ...` when it's done.
+
+## What's on it
+
+About 700 m across (radius 1260 studs), sized for 50 players. Real Roblox terrain with
+rolling hills, a mountain, beaches, sea you can swim in, a lake, and roads joining every place.
+
+| Place | What it is | Loot |
+| --- | --- | --- |
+| Old Town | Street grid, shops and houses (many two-floor), church, plaza, gas station | High |
+| Megamart | Two-floor shopping center, car park, row of shops | High |
+| Fort Rook | Walled base: watchtowers, barracks, hangar, command post, tank | High |
+| Harbor | Quay, piers, boats, cranes, container yard, warehouses | Medium |
+| Haybrook Farm | Barn with hay loft, silo, farmhouse, windmill, fields | Medium |
+| Grit Quarry | Pit with rock spires, scaffolding, conveyor, trucks | Medium |
+| Maple Grove | Suburb loop: 12 houses with gardens, playground | Medium |
+| Timber Yard | Sawmill shed, log piles, plank stacks | Medium |
+| Volt Station | Cooling towers, transformer yard, control building, pylons | Medium |
+| Signal Hill | Radio mast on the mountain top (climb it for loot), bunker | Low (top: high) |
+| Pinewood Camp | Tents and cabins in a thick pine forest, ranger lookout | Low |
+| Sunny Sands | Beach huts, umbrellas, lifeguard towers, pier, hotel | Low |
+| Gull Point | Lighthouse (climb it), keeper's cottage | Low |
+| Mirror Lake | Lake with fishing cabins, jetty, rowboats | Low |
+
+Between places: about 1,300 trees (oak, pine, birch) in woods and clearings, 1,000 bushes
+you can hide in, boulders, fallen logs, ~35 cabins and sheds, campsites, crate and hay stacks,
+roadside stops, power lines and abandoned cars along the roads.
+
+## Houses
+
+Every building has glass windows that smash when shot or hit with the Breaker (bullets carry
+on through), and furniture: kitchens, dining tables, sofas and TVs downstairs, beds, desks and
+bookshelves upstairs, shelving racks in shops and warehouses. Loot sits on the counters,
+tables, beds and shelves rather than on the floor.
+
+## Map screen
+
+- Minimap in the bottom-right corner (no names, so it stays readable), only once you're on the
+  flyover or the island.
+- Press **M** (or the MAP button on the minimap) for the full map with every place name, the
+  storm circles and where you are. Press M again to close.
+
+## Where to change things
+
+- `src/shared/MapLayout.luau`: where places, roads and big hills are, and the island size.
+- `src/match/server/Map/Wilds.luau`: `COUNTS` at the top sets how many trees, bushes, rocks,
+  cabins and so on are scattered around. Raise them for an even denser island.
+- `src/match/server/Map/Places.luau`: one builder per place.
+- `src/match/server/Map/Kit.luau`: buildings, trees, props and the colour palette.
+- `src/match/server/Map/IslandTerrain.luau`: ground shape, water, terrain colours.
+- `src/match/server/MapBuilder.luau`: lighting (time of day, haze, colour grading).
+- `src/match/client/MapView.client.luau`: the minimap and the M map.
+- `src/match/server/Breakables.luau`: breaking glass.

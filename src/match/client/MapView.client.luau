@@ -1,0 +1,372 @@
+--!strict
+-- The island map on screen:
+--   * a minimap in the bottom-right corner (no place names, so it stays clean),
+--   * a full-screen map with every place name, opened and closed with M (or the MAP button).
+-- Both show the storm circles and where you are. They only appear once you're in the match
+-- (on the flyover or on the island), not while you wait on the warm-up island.
+--
+-- The map picture comes from ReplicatedStorage.MapData, which the server fills in when it
+-- builds the island (see MapBuilder.luau).
+
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+
+local MapLayout = require(ReplicatedStorage.Shared.MapLayout)
+local StormMath = require(ReplicatedStorage.Shared.StormMath)
+
+local player = Players.LocalPlayer
+local matchState = ReplicatedStorage:WaitForChild("MatchState")
+local mapData = ReplicatedStorage:WaitForChild("MapData") :: StringValue
+
+local N = MapLayout.MapGridSize
+local HALF = MapLayout.MapHalfWidth
+local MINIMAP_SIZE = 190
+local MINIMAP_VIEW = 430 -- studs from the middle of the minimap to its edge
+
+local WHITE = Color3.new(1, 1, 1)
+local NEXT_CIRCLE = Color3.fromRGB(120, 200, 230)
+local FONT = Enum.Font.GothamBold
+
+-- Map colours: muted, like a printed map.
+local CELL_COLORS: { [string]: Color3 } = {
+	a = Color3.fromRGB(38, 70, 92), -- deep sea
+	b = Color3.fromRGB(58, 100, 120), -- shallow sea
+	c = Color3.fromRGB(196, 182, 140), -- sand
+	d = Color3.fromRGB(108, 138, 82), -- grass
+	e = Color3.fromRGB(128, 148, 96), -- high grass
+	f = Color3.fromRGB(128, 126, 122), -- rock
+	g = Color3.fromRGB(70, 70, 74), -- road
+	h = Color3.fromRGB(150, 146, 138), -- town ground
+	i = Color3.fromRGB(70, 118, 138), -- lake
+	j = Color3.fromRGB(165, 142, 108), -- quarry
+	k = Color3.fromRGB(78, 112, 64), -- woods
+}
+
+---------------------------------------------------------------------------
+-- Helpers
+---------------------------------------------------------------------------
+
+local function make(className: string, props: { [string]: any }, children: { Instance }?): any
+	local inst = Instance.new(className)
+	for key, value in props do
+		if key ~= "Parent" then
+			(inst :: any)[key] = value
+		end
+	end
+	for _, child in (children or {}) :: { Instance } do
+		child.Parent = inst
+	end
+	inst.Parent = props.Parent
+	return inst
+end
+
+-- World position -> 0..1 across the map picture.
+local function toMap(position: Vector3): Vector2
+	return Vector2.new(
+		(position.X - MapLayout.Center.X + HALF) / (2 * HALF),
+		(position.Z - MapLayout.Center.Z + HALF) / (2 * HALF)
+	)
+end
+
+-- Draws the island picture into a frame (sized however the parent likes).
+-- Neighbouring cells of the same colour are merged, so it's a few hundred frames, not thousands.
+local function buildPicture(parent: GuiObject)
+	local data = mapData.Value
+	for row = 1, N do
+		local line = string.sub(data, (row - 1) * N + 1, row * N)
+		local col = 1
+		while col <= N do
+			local cell = string.sub(line, col, col)
+			local run = 1
+			while col + run <= N and string.sub(line, col + run, col + run) == cell do
+				run += 1
+			end
+			if cell ~= "a" then -- deep sea is the background colour
+				make("Frame", {
+					BorderSizePixel = 0,
+					BackgroundColor3 = CELL_COLORS[cell] or CELL_COLORS.d,
+					Position = UDim2.fromScale((col - 1) / N, (row - 1) / N),
+					Size = UDim2.new(run / N, 1, 1 / N, 1), -- +1 pixel hides seams
+					Parent = parent,
+				})
+			end
+			col += run
+		end
+	end
+end
+
+local function circleFrame(parent: GuiObject, color: Color3, thickness: number): Frame
+	return make("Frame", {
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		BackgroundTransparency = 1,
+		Visible = false,
+		ZIndex = 4,
+		Parent = parent,
+	}, {
+		make("UICorner", { CornerRadius = UDim.new(1, 0) }),
+		make("UIStroke", { Color = color, Thickness = thickness }),
+	})
+end
+
+local function setCircle(frame: Frame, center: Vector3, radius: number)
+	local p = toMap(center)
+	frame.Position = UDim2.fromScale(p.X, p.Y)
+	frame.Size = UDim2.fromScale(radius / HALF, radius / HALF)
+	frame.Visible = radius > 0.5
+end
+
+-- You: a dot with a pointer showing which way the camera faces.
+local function youMarker(parent: GuiObject, size: number): Frame
+	local holder = make("Frame", {
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Size = UDim2.fromOffset(size * 3, size * 3),
+		BackgroundTransparency = 1,
+		ZIndex = 6,
+		Parent = parent,
+	})
+	make("Frame", {
+		AnchorPoint = Vector2.new(0.5, 1),
+		Position = UDim2.fromScale(0.5, 0.5),
+		Size = UDim2.fromOffset(math.max(2, size // 4), size * 1.3),
+		BackgroundColor3 = WHITE,
+		BorderSizePixel = 0,
+		ZIndex = 6,
+		Parent = holder,
+	})
+	make("Frame", {
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.5),
+		Size = UDim2.fromOffset(size, size),
+		BackgroundColor3 = Color3.fromRGB(235, 80, 70),
+		ZIndex = 7,
+		Parent = holder,
+	}, {
+		make("UICorner", { CornerRadius = UDim.new(1, 0) }),
+		make("UIStroke", { Color = WHITE, Thickness = 1.5 }),
+	})
+	return holder
+end
+
+---------------------------------------------------------------------------
+-- Build the screens
+---------------------------------------------------------------------------
+
+local gui = make("ScreenGui", {
+	Name = "RushMap",
+	ResetOnSpawn = false,
+	DisplayOrder = 4,
+	Parent = player:WaitForChild("PlayerGui"),
+})
+
+-- Minimap: bottom right, above the weapon and ammo, away from the player list.
+local minimap = make("Frame", {
+	Name = "Minimap",
+	AnchorPoint = Vector2.new(1, 1),
+	Position = UDim2.new(1, -16, 1, -150),
+	Size = UDim2.fromOffset(MINIMAP_SIZE, MINIMAP_SIZE),
+	BackgroundColor3 = CELL_COLORS.a,
+	ClipsDescendants = true,
+	Visible = false,
+	Parent = gui,
+}, {
+	make("UIStroke", { Color = WHITE, Thickness = 2, Transparency = 0.35 }),
+})
+local miniCanvas = make("Frame", {
+	BackgroundTransparency = 1,
+	Size = UDim2.fromOffset(MINIMAP_SIZE * HALF / MINIMAP_VIEW, MINIMAP_SIZE * HALF / MINIMAP_VIEW),
+	Parent = minimap,
+})
+local miniCurrent = circleFrame(miniCanvas, WHITE, 2)
+local miniNext = circleFrame(miniCanvas, NEXT_CIRCLE, 1.5)
+local miniYou = youMarker(minimap, 9)
+miniYou.Position = UDim2.fromScale(0.5, 0.5)
+make("TextLabel", {
+	AnchorPoint = Vector2.new(0.5, 0),
+	Position = UDim2.new(0.5, 0, 0, 2),
+	Size = UDim2.fromOffset(20, 16),
+	BackgroundTransparency = 1,
+	Text = "N",
+	Font = FONT,
+	TextSize = 14,
+	TextColor3 = WHITE,
+	TextStrokeTransparency = 0.3,
+	ZIndex = 8,
+	Parent = minimap,
+})
+local mapButton = make("TextButton", {
+	AnchorPoint = Vector2.new(0, 1),
+	Position = UDim2.new(0, 4, 1, -4),
+	Size = UDim2.fromOffset(62, 22),
+	BackgroundColor3 = Color3.fromRGB(25, 28, 32),
+	BackgroundTransparency = 0.25,
+	Text = "MAP (M)",
+	Font = FONT,
+	TextSize = 12,
+	TextColor3 = WHITE,
+	ZIndex = 8,
+	Parent = minimap,
+}, { make("UICorner", { CornerRadius = UDim.new(0, 6) }) })
+
+-- Full map: big square in the middle of the screen, with place names.
+local fullBack = make("Frame", {
+	Name = "FullMap",
+	Size = UDim2.fromScale(1, 1),
+	BackgroundColor3 = Color3.new(0, 0, 0),
+	BackgroundTransparency = 0.45,
+	Visible = false,
+	ZIndex = 10,
+	Parent = gui,
+})
+local fullMap = make("Frame", {
+	AnchorPoint = Vector2.new(0.5, 0.5),
+	Position = UDim2.fromScale(0.5, 0.52),
+	Size = UDim2.fromScale(0.82, 0.82),
+	BackgroundColor3 = CELL_COLORS.a,
+	ClipsDescendants = true,
+	ZIndex = 10,
+	Parent = fullBack,
+}, {
+	make("UIAspectRatioConstraint", { AspectRatio = 1 }),
+	make("UIStroke", { Color = WHITE, Thickness = 3, Transparency = 0.3 }),
+})
+local fullCanvas = make("Frame", { BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1), Parent = fullMap })
+local fullCurrent = circleFrame(fullCanvas, WHITE, 3)
+local fullNext = circleFrame(fullCanvas, NEXT_CIRCLE, 2)
+local fullYou = youMarker(fullCanvas, 12)
+make("TextLabel", {
+	AnchorPoint = Vector2.new(0.5, 1),
+	Position = UDim2.new(0.5, 0, 0.09, -4),
+	Size = UDim2.fromOffset(400, 26),
+	BackgroundTransparency = 1,
+	Text = "MAP  ·  press M to close",
+	Font = FONT,
+	TextSize = 20,
+	TextColor3 = WHITE,
+	TextStrokeTransparency = 0.4,
+	ZIndex = 12,
+	Parent = fullBack,
+})
+
+for _, place in MapLayout.Places do
+	local p = toMap(place.Position)
+	local marker = make("Frame", {
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(p.X, p.Y),
+		Size = UDim2.fromOffset(150, 40),
+		BackgroundTransparency = 1,
+		ZIndex = 8,
+		Parent = fullCanvas,
+	})
+	make("Frame", {
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.5),
+		Size = UDim2.fromOffset(7, 7),
+		BackgroundColor3 = Color3.fromRGB(240, 235, 220),
+		ZIndex = 8,
+		Parent = marker,
+	}, { make("UICorner", { CornerRadius = UDim.new(1, 0) }) })
+	make("TextLabel", {
+		AnchorPoint = Vector2.new(0.5, 0),
+		Position = UDim2.new(0.5, 0, 0.5, 6),
+		Size = UDim2.new(1, 0, 0, 16),
+		BackgroundTransparency = 1,
+		Text = string.upper(place.Name),
+		Font = FONT,
+		TextSize = 13,
+		TextColor3 = Color3.fromRGB(245, 240, 225),
+		TextStrokeColor3 = Color3.fromRGB(20, 20, 20),
+		TextStrokeTransparency = 0.2,
+		ZIndex = 9,
+		Parent = marker,
+	})
+end
+
+local function drawPictures()
+	for _, canvas in { miniCanvas, fullCanvas } do
+		for _, child in canvas:GetChildren() do
+			if child:GetAttribute("Picture") then
+				child:Destroy()
+			end
+		end
+		local holder = make("Frame", { BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1), ZIndex = 1, Parent = canvas })
+		holder:SetAttribute("Picture", true)
+		buildPicture(holder)
+	end
+end
+
+if mapData.Value ~= "" then
+	drawPictures()
+end
+mapData.Changed:Connect(drawPictures)
+
+---------------------------------------------------------------------------
+-- Showing, hiding and updating
+---------------------------------------------------------------------------
+
+local fullOpen = false
+
+local function mapAllowed(): boolean
+	local state = matchState:GetAttribute("State")
+	return player:GetAttribute("InMatch") == true and (state == "Drop" or state == "Live")
+end
+
+local function toggleFull()
+	fullOpen = not fullOpen and mapAllowed()
+end
+
+UserInputService.InputBegan:Connect(function(input, processed)
+	if processed then
+		return -- typing in chat, for example
+	end
+	if input.KeyCode == Enum.KeyCode.M then
+		toggleFull()
+	end
+end)
+mapButton.Activated:Connect(toggleFull)
+
+RunService.RenderStepped:Connect(function()
+	local allowed = mapAllowed()
+	if not allowed then
+		fullOpen = false
+	end
+	minimap.Visible = allowed and not fullOpen
+	fullBack.Visible = fullOpen
+	if not allowed then
+		return
+	end
+
+	local now = workspace:GetServerTimeNow()
+	local storm = StormMath.read(matchState)
+	if storm.Active then
+		local center, radius = StormMath.current(storm, now)
+		setCircle(miniCurrent, center, radius)
+		setCircle(fullCurrent, center, radius)
+		local showNext = storm.Phase == "Waiting"
+		setCircle(miniNext, storm.ToCenter, storm.ToRadius)
+		setCircle(fullNext, storm.ToCenter, storm.ToRadius)
+		miniNext.Visible = showNext and miniNext.Visible
+		fullNext.Visible = showNext and fullNext.Visible
+	else
+		miniCurrent.Visible, fullCurrent.Visible = false, false
+		miniNext.Visible, fullNext.Visible = false, false
+	end
+
+	-- Follow whatever the camera is following (you, or who you're spectating).
+	local camera = workspace.CurrentCamera
+	local subject = camera.CameraSubject
+	local focus: Vector3 = camera.Focus.Position
+	if subject and subject:IsA("Humanoid") and subject.RootPart then
+		focus = subject.RootPart.Position
+	end
+	local look = camera.CFrame.LookVector
+	local heading = math.deg(math.atan2(look.X, -look.Z))
+
+	local p = toMap(focus)
+	local size = miniCanvas.AbsoluteSize.X
+	miniCanvas.Position = UDim2.fromOffset(MINIMAP_SIZE / 2 - p.X * size, MINIMAP_SIZE / 2 - p.Y * size)
+	miniYou.Rotation = heading
+	fullYou.Position = UDim2.fromScale(p.X, p.Y)
+	fullYou.Rotation = heading
+end)

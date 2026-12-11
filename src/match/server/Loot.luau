@@ -10,6 +10,7 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Items = require(ReplicatedStorage.Shared.Items)
+local WeaponModels = require(script.Parent.WeaponModels)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
 
 local Loot = {}
@@ -95,6 +96,7 @@ function Loot.makeTool(itemId: string, data: ItemData): Tool
 	handle.Material = Enum.Material.SmoothPlastic
 	handle.CanCollide = false
 	handle.Massless = true
+	WeaponModels.dressHandle(handle, itemId, Items.getRarity(rarity).Color)
 	handle.Parent = tool
 	return tool
 end
@@ -181,6 +183,7 @@ function Loot.spawnItem(itemId: string, position: Vector3, data: ItemData): Base
 	part.Color = itemColor(def, rarity)
 	part.Material = if def.Kind == "Gun" then Enum.Material.Neon else Enum.Material.SmoothPlastic
 	part.CFrame = CFrame.new(position) * CFrame.Angles(0, rng:NextNumber(0, math.pi * 2), 0)
+	WeaponModels.dressFloorItem(part, itemId, Items.getRarity(rarity).Color, def.Kind == "Gun")
 	part:SetAttribute("ItemId", itemId)
 	part:SetAttribute("Rarity", rarity)
 	if data.Mag then
