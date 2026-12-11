@@ -596,13 +596,17 @@ function Cosmetics.shopRotation(serverTime: number): number
 end
 
 -- The items for sale in one rotation: the same on every server and every device.
--- ShopPerCategory of each kind, in Cosmetics.Categories order.
--- Each category works through ALL its items in a shuffled order (a "cycle") before any item
--- comes back, so nothing is gone for good. Every cycle gets a fresh order, and the first day of
--- a cycle never repeats the last day of the one before. More items = a longer cycle.
-local function shuffled(category: string, cycle: number, items: { string }): { string }
+-- ShopPerCategory of each kind, in Cosmetics.Categories order. Each section shows ONE top item
+-- (Epic or Legendary, ShopTopPerCategory) a day and fills the rest with Uncommon/Rare items.
+-- Each pool works through ALL its items in a shuffled order (a "cycle") before any item comes
+-- back, so nothing is gone for good. Every cycle gets a fresh order, and the first day of a cycle
+-- never repeats the last day of the one before. More items = a longer cycle.
+Cosmetics.ShopTopPerCategory = 1
+local TOP_RARITY = { Epic = true, Legendary = true }
+
+local function shuffled(key: string, cycle: number, items: { string }): { string }
 	local order = table.clone(items)
-	local seed = cycle * 7919 + #category * 104729 + string.byte(category, 1) * 31 + 13
+	local seed = cycle * 7919 + #key * 104729 + string.byte(key, 1) * 31 + string.byte(key, #key) * 17 + 13
 	local random = Random.new(seed)
 	for i = #order, 2, -1 do
 		local j = random:NextInteger(1, i)
@@ -611,48 +615,66 @@ local function shuffled(category: string, cycle: number, items: { string }): { s
 	return order
 end
 
+-- `per` items from `pool` for this rotation, cycling through the whole pool before repeats.
+local function cyclePicks(key: string, pool: { string }, per: number, rotation: number): { string }
+	local count = #pool
+	if count == 0 or per <= 0 then
+		return {}
+	end
+	per = math.min(per, count)
+	local days = math.max(1, math.ceil(count / per))
+	local cycle = rotation // days
+	local day = rotation % days
+	local order = shuffled(key, cycle, pool)
+	if days >= 3 then
+		-- Keep last cycle's final items off this cycle's first day (swap them into day 2).
+		local before = shuffled(key, cycle - 1, pool)
+		local lastDay: { [string]: boolean } = {}
+		for i = (days - 1) * per + 1, count do
+			lastDay[before[i]] = true
+		end
+		local spare = per + 1
+		for i = 1, per do
+			if lastDay[order[i]] then
+				while spare <= math.min(2 * per, count) and lastDay[order[spare]] do
+					spare += 1
+				end
+				if spare <= math.min(2 * per, count) then
+					order[i], order[spare] = order[spare], order[i]
+					spare += 1
+				end
+			end
+		end
+	end
+	-- The last day of a cycle may be short; top it up from the start of the cycle.
+	local picks = {}
+	for i = 1, per do
+		table.insert(picks, order[(day * per + i - 1) % count + 1])
+	end
+	return picks
+end
+
 function Cosmetics.shopItems(rotation: number): { { Category: string, Id: string } }
 	local per = Cosmetics.ShopPerCategory
 	local picks = {}
 	for _, category in Cosmetics.Categories do
-		local priced: { string } = {}
+		local top: { string } = {}
+		local rest: { string } = {}
 		for _, item in Cosmetics.list(category) do
 			if item.Price or item.PricePoints then
-				table.insert(priced, item.Id)
+				table.insert(if TOP_RARITY[item.Rarity or ""] then top else rest, item.Id)
 			end
 		end
-		local count = #priced
-		if count == 0 then
-			continue
+		local topCount = math.min(Cosmetics.ShopTopPerCategory, #top)
+		if #rest < per - topCount then
+			-- Not enough everyday items to fill the section: use more top ones.
+			topCount = math.min(#top, per - #rest)
 		end
-		local days = math.max(1, math.ceil(count / per))
-		local cycle = rotation // days
-		local day = rotation % days
-		local order = shuffled(category, cycle, priced)
-		if days >= 3 then
-			-- Keep last cycle's final items off this cycle's first day (swap them into day 2).
-			local before = shuffled(category, cycle - 1, priced)
-			local lastDay: { [string]: boolean } = {}
-			for i = (days - 1) * per + 1, count do
-				lastDay[before[i]] = true
-			end
-			local spare = per + 1
-			for i = 1, per do
-				if lastDay[order[i]] then
-					while spare <= math.min(2 * per, count) and lastDay[order[spare]] do
-						spare += 1
-					end
-					if spare <= math.min(2 * per, count) then
-						order[i], order[spare] = order[spare], order[i]
-						spare += 1
-					end
-				end
-			end
+		for _, id in cyclePicks(category .. "Top", top, topCount, rotation) do
+			table.insert(picks, { Category = category, Id = id })
 		end
-		-- The last day of a cycle may be short; top it up from the start of the cycle.
-		for i = 1, math.min(per, count) do
-			local index = (day * per + i - 1) % count + 1
-			table.insert(picks, { Category = category, Id = order[index] })
+		for _, id in cyclePicks(category, rest, per - topCount, rotation) do
+			table.insert(picks, { Category = category, Id = id })
 		end
 	end
 	return picks
@@ -1198,6 +1220,11 @@ function Cosmetics.holdBreaker(character: Model, skinId: string?): Model?
 		piece(CFrame.new(0, 0.55, -1.2) * CFrame.Angles(math.rad(40), 0, 0), Vector3.new(0.3, 0.5, 0.3), STEEL, METAL),
 		piece(CFrame.new(0, -0.2, -1.45), Vector3.new(0.38, 0.2, 0.2), Color3.fromRGB(160, 50, 40), METAL),
 	}
+	-- Camo trim made of real parts, so the camo still looks detailed when Roblox drops material
+	-- textures (lower graphics quality, phones, VR, or Studio's automatic quality dipping).
+	for _, extra in Cosmetics.breakerTrim(skin) do
+		table.insert(pieces, piece(extra.At, extra.Size, extra.Color, extra.Material))
+	end
 	for _, spec in pieces do
 		local part = Instance.new("Part")
 		part.Size = spec.Size
@@ -1209,6 +1236,9 @@ function Cosmetics.holdBreaker(character: Model, skinId: string?): Model?
 		part.CanQuery = false
 		part.CanTouch = false
 		part.Massless = true
+		if spec.Material == METAL or spec.Material == Enum.Material.Foil or spec.Material == Enum.Material.DiamondPlate then
+			part.Reflectance = 0.12
+		end
 		part.CFrame = base * spec.At
 		local weld = Instance.new("WeldConstraint")
 		weld.Part0 = hand
@@ -1218,6 +1248,21 @@ function Cosmetics.holdBreaker(character: Model, skinId: string?): Model?
 	end
 	model.Parent = character
 	return model
+end
+
+-- Extra pieces that give a melee camo its look without relying on material textures: three
+-- bands in a darker shade of the camo, and a lighter strip along the top edge of the bar.
+-- Positions are on the Breaker bar (0.3 x 0.3 x 2.6, running along Z, -Z is the head end).
+function Cosmetics.breakerTrim(skin: BreakerSkin): { { At: CFrame, Size: Vector3, Color: Color3, Material: Enum.Material } }
+	local dark = skin.Color:Lerp(Color3.new(0, 0, 0), 0.4)
+	local light = skin.Color:Lerp(Color3.new(1, 1, 1), 0.3)
+	local trim = {}
+	for _, z in { -1.0, -0.6, -0.2 } do
+		table.insert(trim, { At = CFrame.new(0, 0, z), Size = Vector3.new(0.32, 0.32, 0.06), Color = dark, Material = skin.Material })
+	end
+	local edge = if skin.Material == Enum.Material.Neon or skin.Material == Enum.Material.Glass then skin.Material else Enum.Material.SmoothPlastic
+	table.insert(trim, { At = CFrame.new(0, 0.15, -0.5), Size = Vector3.new(0.1, 0.02, 1.2), Color = light, Material = edge })
+	return trim
 end
 
 -- Puts a simple rifle in the character's right hand, painted with a gun camo, for the Locker

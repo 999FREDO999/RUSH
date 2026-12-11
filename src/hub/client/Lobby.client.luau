@@ -54,6 +54,21 @@ task.spawn(function()
 	end
 end)
 
+-- Nobody walks in the lobby, so hide the phone thumbstick and jump button (they sat on top of
+-- the PLAY button and the turning area) and the VR movement controls.
+task.spawn(function()
+	local scripts = player:WaitForChild("PlayerScripts")
+	local module = scripts:WaitForChild("PlayerModule", 20)
+	if module then
+		pcall(function()
+			(require(module :: any) :: any):GetControls():Disable()
+		end)
+	end
+end)
+
+-- Phones, tablets and Meta Quest: smaller screens get a bigger menu, fewer effects in VR.
+local IS_VR = UserInputService.VREnabled
+
 ---------------------------------------------------------------------------
 -- UI helpers
 ---------------------------------------------------------------------------
@@ -124,8 +139,10 @@ local function fitCanvas()
 	if size.X < 1 or size.Y < 1 then
 		return
 	end
-	-- Designed for about 1400 x 800 or bigger; smaller screens shrink everything evenly.
-	local scale = math.clamp(math.min(size.Y / 800, size.X / 1400), 0.5, 1)
+	-- Designed for about 1400 x 800 or bigger; smaller screens shrink everything evenly, but
+	-- never below 0.62 so text and buttons stay readable and tappable on phones. (Below 0.62
+	-- the layout gets taller than the screen allows; the menus scroll, so that's fine.)
+	local scale = math.clamp(math.min(size.Y / 680, size.X / 1250), 0.62, 1)
 	uiScale.Scale = scale
 	gui.Size = UDim2.fromScale(1 / scale, 1 / scale)
 end
@@ -174,15 +191,44 @@ local tabBar = create("Frame", {
 	}),
 })
 
+local tabScale = create("UIScale", { Scale = 1, Parent = tabBar })
+local gameNameLabel: TextLabel
+-- Fits the tabs, level and wallet into the free part of Roblox's top row. On phones that row
+-- is narrow, so the game name is dropped first and then the whole bar shrinks to fit (before
+-- this, the level and coins ran off the right edge of the screen).
 local function placeTopBar()
 	local inset = GuiService.TopbarInset
 	local rowHeight = math.max(inset.Height, 44)
-	tabBar.Position = UDim2.fromOffset(inset.Min.X + 12, inset.Min.Y + (rowHeight - 36) / 2)
+	local available = inset.Width - 24
+	if available < 200 then
+		-- No top row (VR) or not ready yet: use the screen width.
+		available = topGui.AbsoluteSize.X - inset.Min.X - 24
+	end
+	local function contentWidth(): number
+		local width, count = 0, 0
+		for _, child in tabBar:GetChildren() do
+			if child:IsA("GuiObject") and child.Visible then
+				width += child.Size.X.Offset
+				count += 1
+			end
+		end
+		return width + math.max(count - 1, 0) * 8
+	end
+	if gameNameLabel then
+		gameNameLabel.Visible = true
+		if contentWidth() > available then
+			gameNameLabel.Visible = false
+		end
+	end
+	local scale = math.clamp(available / math.max(contentWidth(), 1), 0.55, 1)
+	tabScale.Scale = scale
+	tabBar.Position = UDim2.fromOffset(inset.Min.X + 12, inset.Min.Y + (rowHeight - 36 * scale) / 2)
 end
 GuiService:GetPropertyChangedSignal("TopbarInset"):Connect(placeTopBar)
+topGui:GetPropertyChangedSignal("AbsoluteSize"):Connect(placeTopBar)
 placeTopBar()
 
-text({
+gameNameLabel = text({
 	Size = UDim2.fromOffset(84, 30),
 	Font = FONT_HEAVY,
 	TextColor3 = YELLOW,
@@ -1788,6 +1834,7 @@ end
 refreshWallet()
 rebuildLocker()
 rebuildStore()
+placeTopBar() -- again, now the level and wallet are in the bar
 
 ---------------------------------------------------------------------------
 -- Messages from the server
@@ -2159,6 +2206,11 @@ depth.NearIntensity = 0
 depth.InFocusRadius = 6
 depth.FocusDistance = 12
 depth.Parent = game:GetService("Lighting")
+if IS_VR then
+	-- Blur and depth of field feel bad in a headset.
+	depth.Enabled = false
+	blur.Enabled = false
+end
 local fade = create("Frame", {
 	Size = UDim2.fromScale(1, 1),
 	BackgroundColor3 = Color3.new(0, 0, 0),
