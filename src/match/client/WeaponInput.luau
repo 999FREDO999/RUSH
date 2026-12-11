@@ -55,9 +55,52 @@ local function aimPoint(): Vector3
 	return if result then result.Position else ray.Origin + ray.Direction * 2000
 end
 
+-- A quick punch with the right arm (just on your screen; the server does the hit).
+local function punchAnimation()
+	local character = player.Character
+	local arm = character and character:FindFirstChild("RightUpperArm")
+	local shoulder = arm and arm:FindFirstChild("RightShoulder")
+	if not (shoulder and shoulder:IsA("Motor6D")) then
+		return
+	end
+	local rest = shoulder:GetAttribute("RestC0") :: CFrame?
+	if not rest then
+		rest = shoulder.C0
+		shoulder:SetAttribute("RestC0", rest)
+	end
+	local restC0 = rest :: CFrame
+	local out = TweenService:Create(shoulder, TweenInfo.new(0.08, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+		C0 = restC0 * CFrame.Angles(math.rad(90), 0, 0),
+	})
+	out:Play()
+	out.Completed:Once(function()
+		TweenService:Create(shoulder, TweenInfo.new(0.18, Enum.EasingStyle.Quad), { C0 = restC0 }):Play()
+	end)
+end
+
+local function canPunch(): boolean
+	return player:GetAttribute("Alive") == true and player:GetAttribute("OnCarrier") ~= true
+end
+
+local function tryPunch()
+	if equippedTool or not canPunch() then
+		return
+	end
+	local now = os.clock()
+	if now - lastShot < Items.Defs.Fists.FireDelay then
+		return
+	end
+	lastShot = now
+	punchAnimation()
+	fireRemote:FireServer(aimPoint())
+end
+
 local function tryFire(firstPress: boolean)
 	local tool = equippedTool
 	if not tool or tool.Parent ~= player.Character then
+		if firstPress then
+			tryPunch()
+		end
 		return
 	end
 	local def = Items.Defs[tool:GetAttribute("ItemId") :: string]
@@ -198,6 +241,26 @@ function WeaponInput.start()
 			tryFire(false)
 		end
 	end)
+
+	-- Punching with nothing selected: same button as shooting (left click / R2 / tap the Punch button).
+	UserInputService.InputBegan:Connect(function(input, processed)
+		if processed or equippedTool then
+			return
+		end
+		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.KeyCode == Enum.KeyCode.ButtonR2 then
+			tryPunch()
+		end
+	end)
+	if UserInputService.TouchEnabled then
+		ContextActionService:BindAction("RushPunch", function(_name, state, _input)
+			if state == Enum.UserInputState.Begin then
+				tryPunch()
+			end
+			return Enum.ContextActionResult.Sink
+		end, true)
+		ContextActionService:SetTitle("RushPunch", "Punch")
+		ContextActionService:SetPosition("RushPunch", UDim2.new(1, -95, 1, -150))
+	end
 
 	tracerRemote.OnClientEvent:Connect(function(from: Vector3, hits: { Vector3 })
 		for _, hit in hits do

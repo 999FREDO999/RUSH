@@ -278,15 +278,13 @@ local function onFire(player: Player, target: any)
 		return
 	end
 	local tool = character:FindFirstChildOfClass("Tool")
-	if not tool then
-		return
-	end
-	local def = Items.Defs[tool:GetAttribute("ItemId") :: string]
+	-- Nothing selected: you punch.
+	local def = if tool then Items.Defs[tool:GetAttribute("ItemId") :: string] else Items.Defs.Fists
 	if not def then
 		return
 	end
 
-	if def.Kind == "Heal" or def.Kind == "Shield" then
+	if tool and (def.Kind == "Heal" or def.Kind == "Shield") then
 		task.spawn(useHeal, player, humanoid, tool, def)
 		return
 	end
@@ -297,7 +295,7 @@ local function onFire(player: Player, target: any)
 	end
 	lastFire[player] = now
 
-	if def.Kind == "Gun" then
+	if def.Kind == "Gun" and tool then
 		fireGun(player, character, head, tool, def, target)
 	elseif def.Kind == "Melee" then
 		swingMelee(player, character, head, root, def, target)

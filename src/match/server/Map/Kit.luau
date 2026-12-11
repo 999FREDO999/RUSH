@@ -148,7 +148,7 @@ end
 function Kit.addFootprint(cframe: CFrame, size: Vector3)
 	table.insert(Kit.footprints, { CFrame = cframe, Size = size })
 	-- Mark every grid cell the (rotated) footprint touches, with a little margin.
-	local r = math.sqrt(size.X * size.X + size.Z * size.Z) / 2 + 4
+	local r = math.sqrt(size.X * size.X + size.Z * size.Z) / 2 + 9
 	local p = cframe.Position
 	for cx = math.floor((p.X - r) / CELL), math.floor((p.X + r) / CELL) do
 		for cz = math.floor((p.Z - r) / CELL), math.floor((p.Z + r) / CELL) do
@@ -302,8 +302,8 @@ local function counter(parent: Instance, cf: CFrame, length: number): { Vector3 
 	Kit.box(parent, cf * CFrame.new(0, 3.35, -0.1), Vector3.new(length + 0.2, 0.3, 2.9), top, M.Marble)
 	-- Cupboard doors and handles.
 	for x = -length / 2 + 1.5, length / 2 - 1.5, 3 do
-		Kit.ghost(Kit.box(parent, cf * CFrame.new(x, 1.6, -1.32), Vector3.new(2.6, 2.6, 0.06), body:Lerp(Color3.new(1, 1, 1), 0.12), M.Wood))
-		Kit.ghost(Kit.box(parent, cf * CFrame.new(x + 0.9, 2.4, -1.4), Vector3.new(0.15, 0.6, 0.12), C.Metal, M.Metal))
+		Kit.ghost(Kit.box(parent, cf * CFrame.new(x, 1.6, -1.36), Vector3.new(2.6, 2.6, 0.08), body:Lerp(Color3.new(1, 1, 1), 0.12), M.Wood))
+		Kit.ghost(Kit.box(parent, cf * CFrame.new(x + 0.9, 2.4, -1.48), Vector3.new(0.15, 0.6, 0.12), C.Metal, M.Metal))
 	end
 	-- Wall cupboards above.
 	Kit.box(parent, cf * CFrame.new(0, 7.2, 0.4), Vector3.new(length, 2.4, 1.6), body, M.Wood)
@@ -318,8 +318,8 @@ end
 
 local function fridge(parent: Instance, cf: CFrame)
 	Kit.box(parent, cf * CFrame.new(0, 3.6, 0), Vector3.new(3, 7.2, 2.8), Color3.fromRGB(215, 215, 210), M.SmoothPlastic)
-	Kit.ghost(Kit.box(parent, cf * CFrame.new(1, 4.5, -1.45), Vector3.new(0.15, 2.4, 0.15), C.Metal, M.Metal))
-	Kit.ghost(Kit.box(parent, cf * CFrame.new(0, 5, -1.41), Vector3.new(2.9, 0.06, 0.05), Color3.fromRGB(150, 150, 150)))
+	Kit.ghost(Kit.box(parent, cf * CFrame.new(1, 4.5, -1.52), Vector3.new(0.15, 2.4, 0.15), C.Metal, M.Metal))
+	Kit.ghost(Kit.box(parent, cf * CFrame.new(0, 5, -1.46), Vector3.new(2.9, 0.06, 0.08), Color3.fromRGB(150, 150, 150)))
 end
 
 local function diningTable(parent: Instance, cf: CFrame): { Vector3 }
@@ -352,13 +352,13 @@ end
 
 local function bookshelf(parent: Instance, cf: CFrame): { Vector3 }
 	local wood = Kit.pick({ C.Wood, C.DarkWood, Color3.fromRGB(150, 120, 90) })
-	Kit.box(parent, cf * CFrame.new(0, 3.75, 0.7), Vector3.new(6, 7.5, 0.2), wood, M.Wood)
+	Kit.box(parent, cf * CFrame.new(0, 3.75, 0.7), Vector3.new(5.6, 7.4, 0.2), wood, M.Wood)
 	for _, x in { -2.9, 2.9 } do
 		Kit.box(parent, cf * CFrame.new(x, 3.75, 0), Vector3.new(0.2, 7.5, 1.6), wood, M.Wood)
 	end
 	local spots = {}
 	for i, y in { 0.15, 2.6, 5.1, 7.4 } do
-		Kit.box(parent, cf * CFrame.new(0, y, 0), Vector3.new(5.8, 0.2, 1.6), wood, M.Wood)
+		Kit.box(parent, cf * CFrame.new(0, y, -0.05), Vector3.new(5.7, 0.2, 1.45), wood, M.Wood)
 		if i < 4 then
 			-- Some books.
 			local x = -2.5
@@ -380,9 +380,9 @@ local function sofaAndTv(parent: Instance, cf: CFrame): { Vector3 }
 	local fabric = Kit.pick(FABRICS)
 	-- Sofa against the wall, facing -Z.
 	Kit.box(parent, cf * CFrame.new(0, 1, 0), Vector3.new(7, 2, 3), fabric, M.Fabric)
-	Kit.box(parent, cf * CFrame.new(0, 2.6, 1.1), Vector3.new(7, 2.4, 0.8), fabric, M.Fabric)
+	Kit.box(parent, cf * CFrame.new(0, 2.6, 1.2), Vector3.new(6.8, 2.4, 0.8), fabric, M.Fabric)
 	for _, x in { -3.3, 3.3 } do
-		Kit.box(parent, cf * CFrame.new(x, 1.8, 0), Vector3.new(0.6, 1.6, 3), fabric, M.Fabric)
+		Kit.box(parent, cf * CFrame.new(x, 1.8, -0.05), Vector3.new(0.6, 1.6, 3.2), fabric, M.Fabric)
 	end
 	-- Coffee table and a TV stand opposite.
 	Kit.box(parent, cf * CFrame.new(0, 1.3, -4), Vector3.new(4, 0.3, 2.2), C.Wood, M.Wood)
@@ -410,7 +410,7 @@ local function rack(parent: Instance, cf: CFrame, length: number): { Vector3 }
 	end
 	local spots = {}
 	for _, y in { 0.4, 3.3, 6.4 } do
-		Kit.box(parent, cf * CFrame.new(0, y, 0), Vector3.new(length, 0.25, 2.6), steel, M.Metal)
+		Kit.box(parent, cf * CFrame.new(0, y, 0), Vector3.new(length - 0.1, 0.25, 2.45), steel, M.Metal)
 		-- Boxes on the shelves.
 		for _ = 1, math.floor(length / 3) do
 			if rng:NextNumber() < 0.55 then
@@ -574,14 +574,14 @@ function Kit.building(parent: Instance, cframe: CFrame, opts: BuildingOptions): 
 	local top = 1 + floors * h
 	local roof = opts.Roof or (if w > 34 or d > 34 then "Flat" else "Gable")
 	if roof == "Gable" then
-		Kit.box(m, cframe * CFrame.new(0, top + 0.25, 0), Vector3.new(w, 0.5, d), C.Floor)
+		Kit.box(m, cframe * CFrame.new(0, top + 0.25, 0), Vector3.new(w - 2 * WALL, 0.5, d - 2 * WALL), C.Floor)
 		Kit.gableRoof(m, cframe, w, d, top, math.min(d * 0.4, 10), roofColor, wallColor)
 	elseif roof == "Flat" then
 		Kit.box(m, cframe * CFrame.new(0, top + 0.5, 0), Vector3.new(w + 1, 1, d + 1), roofColor)
 		-- A low wall around the edge.
 		for _, s in { -1, 1 } do
 			Kit.box(m, cframe * CFrame.new(0, top + 1.75, s * (d / 2)), Vector3.new(w + 1, 1.5, 1), C.Trim)
-			Kit.box(m, cframe * CFrame.new(s * (w / 2), top + 1.75, 0), Vector3.new(1, 1.5, d + 1), C.Trim)
+			Kit.box(m, cframe * CFrame.new(s * (w / 2), top + 1.75, 0), Vector3.new(1, 1.5, d - 1), C.Trim)
 		end
 		-- An air-con box on top.
 		Kit.box(m, cframe * CFrame.new(rng:NextNumber(-w / 4, w / 4), top + 2.5, rng:NextNumber(-d / 4, d / 4)), Vector3.new(4, 3, 3), C.Metal, M.Metal)
@@ -690,16 +690,53 @@ function Kit.birch(parent: Instance, position: Vector3, scale: number)
 	end
 end
 
--- A random tree.
-function Kit.tree(parent: Instance, position: Vector3, kind: string?)
+-- Trees keep their distance from each other and from buildings.
+local TREE_CELL = 8
+local TREE_GAP = 11
+local treeCells: { [number]: { Vector3 } } = {}
+
+function Kit.canPlant(x: number, z: number): boolean
+	if Kit.isBlocked(x, z) then
+		return false
+	end
+	local cx, cz = math.floor(x / TREE_CELL), math.floor(z / TREE_CELL)
+	for dx = -2, 2 do
+		for dz = -2, 2 do
+			local list = treeCells[cellKey(cx + dx, cz + dz)]
+			if list then
+				for _, p in list do
+					local ox, oz = p.X - x, p.Z - z
+					if ox * ox + oz * oz < TREE_GAP * TREE_GAP then
+						return false
+					end
+				end
+			end
+		end
+	end
+	return true
+end
+
+-- A random tree. Returns false (and plants nothing) if the spot is too crowded.
+function Kit.tree(parent: Instance, position: Vector3, kind: string?): boolean
+	if not Kit.canPlant(position.X, position.Z) then
+		return false
+	end
+	local key = cellKey(math.floor(position.X / TREE_CELL), math.floor(position.Z / TREE_CELL))
+	local list = treeCells[key]
+	if not list then
+		list = {}
+		treeCells[key] = list
+	end
+	table.insert(list, position)
 	local k = kind or Kit.pick({ "Oak", "Oak", "Pine", "Birch" })
 	if k == "Pine" then
 		Kit.pine(parent, position, rng:NextNumber(0.9, 1.5))
 	elseif k == "Birch" then
 		Kit.birch(parent, position, rng:NextNumber(0.9, 1.3))
 	else
-		Kit.oak(parent, position, rng:NextNumber(0.85, 1.35))
+		Kit.oak(parent, position, rng:NextNumber(0.85, 1.3))
 	end
+	return true
 end
 
 -- A bush: two or three puffs. Players can hide in it (it doesn't block).
@@ -770,22 +807,76 @@ function Kit.hayBale(parent: Instance, cframe: CFrame)
 	Kit.log(parent, cframe * CFrame.new(0, 2.5, 0), 5, 5, Color3.fromRGB(196, 172, 104), M.Fabric)
 end
 
--- A boxy cartoon car, good cover. Front faces -Z.
-function Kit.car(parent: Instance, cframe: CFrame, color: Color3?)
+-- A detailed car, good cover. Front faces -Z. cframe is on the ground under its middle.
+-- rusty = true for abandoned cars out in the wilds.
+function Kit.car(parent: Instance, cframe: CFrame, color: Color3?, rusty: boolean?)
 	local m = Kit.model("Car", parent)
-	local c = color or Color3.fromHSV(rng:NextNumber(), 0.35, 0.6)
-	Kit.box(m, cframe * CFrame.new(0, 2.2, 0), Vector3.new(7, 2.6, 15), c, M.SmoothPlastic)
-	Kit.box(m, cframe * CFrame.new(0, 4.6, 1), Vector3.new(6.4, 2.4, 8), c, M.SmoothPlastic)
-	Kit.ghost(Kit.box(m, cframe * CFrame.new(0, 4.6, 1), Vector3.new(6.5, 1.8, 7.4), Color3.fromRGB(150, 200, 230), M.Glass)).Transparency = 0.3
+	local paint = color or Kit.pick({
+		Color3.fromRGB(150, 40, 38),
+		Color3.fromRGB(40, 62, 96),
+		Color3.fromRGB(200, 200, 196),
+		Color3.fromRGB(34, 36, 40),
+		Color3.fromRGB(90, 100, 84),
+		Color3.fromRGB(170, 150, 110),
+		Color3.fromRGB(110, 116, 124),
+	})
+	local bodyMat = if rusty then M.CorrodedMetal else M.Metal
+	local chrome = Color3.fromRGB(175, 178, 182)
+	local dark = Color3.fromRGB(28, 28, 30)
+	local glassColor = Color3.fromRGB(120, 150, 165)
+	local WHEEL_R = 1.35
+
+	-- Lower body, hood and boot, cabin.
+	Kit.box(m, cframe * CFrame.new(0, 2.15, 0), Vector3.new(7, 1.9, 15), paint, bodyMat)
+	Kit.wedge(m, cframe * CFrame.new(0, 3.45, -5.2) * CFrame.Angles(0, math.pi, 0), Vector3.new(6.9, 0.7, 4.6), paint, bodyMat)
+	Kit.box(m, cframe * CFrame.new(0, 3.35, 5.6), Vector3.new(6.9, 0.5, 3.6), paint, bodyMat)
+	Kit.box(m, cframe * CFrame.new(0, 4.7, 0.9), Vector3.new(6.3, 2.2, 6.6), paint, bodyMat)
+	Kit.box(m, cframe * CFrame.new(0, 5.85, 0.9), Vector3.new(6.1, 0.2, 6.2), paint:Lerp(Color3.new(0, 0, 0), 0.15), bodyMat) -- roof
+	-- Windows: windscreen, rear and sides (glass sits just proud of the cabin).
+	local ws = Kit.box(m, cframe * CFrame.new(0, 4.75, -2.5) * CFrame.Angles(math.rad(-30), 0, 0), Vector3.new(5.9, 2.3, 0.2), glassColor, M.Glass)
+	ws.Transparency = 0.35
+	local rear = Kit.box(m, cframe * CFrame.new(0, 4.75, 4.3) * CFrame.Angles(math.rad(25), 0, 0), Vector3.new(5.9, 2.1, 0.2), glassColor, M.Glass)
+	rear.Transparency = 0.35
+	for _, x in { -3.18, 3.18 } do
+		for _, z in { -0.6, 2.6 } do
+			Kit.ghost(Kit.box(m, cframe * CFrame.new(x, 4.85, z), Vector3.new(0.1, 1.5, 2.6), glassColor, M.Glass)).Transparency = 0.3
+		end
+		-- Door lines and handles.
+		Kit.ghost(Kit.box(m, cframe * CFrame.new(x * 1.104, 2.6, 1), Vector3.new(0.06, 1.6, 0.08), dark))
+		Kit.ghost(Kit.box(m, cframe * CFrame.new(x * 1.104, 2.6, -2.2), Vector3.new(0.06, 1.6, 0.08), dark))
+		Kit.ghost(Kit.box(m, cframe * CFrame.new(x * 1.11, 2.9, -1.3), Vector3.new(0.12, 0.16, 0.6), chrome, M.Metal))
+		-- Mirror.
+		Kit.ghost(Kit.box(m, cframe * CFrame.new(x * 1.16, 4.1, -2.2), Vector3.new(0.5, 0.45, 0.3), paint, bodyMat))
+	end
+	-- Bumpers, grille, plates and lights.
+	Kit.box(m, cframe * CFrame.new(0, 1.45, -7.65), Vector3.new(7.2, 0.8, 0.5), chrome, M.Metal)
+	Kit.box(m, cframe * CFrame.new(0, 1.45, 7.65), Vector3.new(7.2, 0.8, 0.5), chrome, M.Metal)
+	Kit.ghost(Kit.box(m, cframe * CFrame.new(0, 2.5, -7.56), Vector3.new(3.2, 0.9, 0.1), dark, M.DiamondPlate))
+	Kit.ghost(Kit.box(m, cframe * CFrame.new(0, 1.45, 7.95), Vector3.new(1.8, 0.5, 0.06), Color3.fromRGB(225, 220, 200)))
+	for _, x in { -2.6, 2.6 } do
+		Kit.ghost(Kit.box(m, cframe * CFrame.new(x, 2.6, -7.56), Vector3.new(1.3, 0.6, 0.1), Color3.fromRGB(235, 232, 210), M.Glass))
+		Kit.ghost(Kit.box(m, cframe * CFrame.new(x, 2.6, 7.56), Vector3.new(1.3, 0.5, 0.1), Color3.fromRGB(150, 30, 30), M.Glass))
+	end
+	-- Wheels: tyre, rim and hub, sitting on the ground, with dark arches behind them.
 	for _, x in { -3.3, 3.3 } do
 		for _, z in { -4.8, 4.8 } do
-			Kit.log(m, cframe * CFrame.new(x, 1.2, z), 1.2, 2.6, Color3.fromRGB(30, 30, 30), M.Rubber)
+			local wheel = cframe * CFrame.new(x, WHEEL_R, z)
+			Kit.log(m, wheel, 1.2, WHEEL_R * 2, dark, M.Rubber)
+			Kit.ghost(Kit.log(m, wheel * CFrame.new(math.sign(x) * 0.08, 0, 0), 1.1, WHEEL_R * 1.15, chrome, M.Metal))
+			Kit.ghost(Kit.log(m, wheel * CFrame.new(math.sign(x) * 0.14, 0, 0), 1.1, 0.5, Color3.fromRGB(90, 90, 95), M.Metal))
 		end
 	end
-	for _, x in { -2.4, 2.4 } do
-		Kit.ghost(Kit.box(m, cframe * CFrame.new(x, 2.6, -7.55), Vector3.new(1.4, 0.8, 0.2), Color3.fromRGB(255, 250, 210), M.Neon))
-		Kit.ghost(Kit.box(m, cframe * CFrame.new(x, 2.6, 7.55), Vector3.new(1.4, 0.8, 0.2), Color3.fromRGB(220, 40, 40), M.Neon))
+	return m
+end
+
+-- Ground height under a car's four wheels, so it never sinks into a slope.
+function Kit.carHeight(heightAt: (number, number) -> number, cframe: CFrame): number
+	local best = -math.huge
+	for _, corner in { Vector3.new(-3.3, 0, -4.8), Vector3.new(3.3, 0, -4.8), Vector3.new(-3.3, 0, 4.8), Vector3.new(3.3, 0, 4.8) } do
+		local p = cframe:PointToWorldSpace(corner)
+		best = math.max(best, heightAt(p.X, p.Z))
 	end
+	return best
 end
 
 -- A tall street lamp.
@@ -826,9 +917,9 @@ function Kit.container(parent: Instance, cframe: CFrame, tier: string, color: Co
 	local col = color or Color3.fromHSV(rng:NextNumber(), 0.4, 0.55)
 	Kit.box(c, cframe * CFrame.new(0, 0.25, 0), Vector3.new(10, 0.5, 24), col, M.Metal)
 	Kit.box(c, cframe * CFrame.new(0, 10.25, 0), Vector3.new(10, 0.5, 24), col, M.Metal)
-	Kit.box(c, cframe * CFrame.new(-4.75, 5.25, 0), Vector3.new(0.5, 10, 24), col, M.CorrodedMetal)
-	Kit.box(c, cframe * CFrame.new(4.75, 5.25, 0), Vector3.new(0.5, 10, 24), col, M.CorrodedMetal)
-	Kit.box(c, cframe * CFrame.new(0, 5.25, 11.75), Vector3.new(10, 10, 0.5), col, M.Metal)
+	Kit.box(c, cframe * CFrame.new(-4.75, 5.25, 0), Vector3.new(0.5, 9.5, 23.9), col, M.CorrodedMetal)
+	Kit.box(c, cframe * CFrame.new(4.75, 5.25, 0), Vector3.new(0.5, 9.5, 23.9), col, M.CorrodedMetal)
+	Kit.box(c, cframe * CFrame.new(0, 5.25, 11.75), Vector3.new(9, 9.5, 0.5), col, M.Metal)
 	-- Open door swung to one side.
 	Kit.box(c, cframe * CFrame.new(-7.5, 5.25, -12) * CFrame.Angles(0, math.rad(-80), 0) * CFrame.new(0, 0, -2.5), Vector3.new(0.4, 9.8, 5), col, M.Metal)
 	Kit.addSpot((cframe * CFrame.new(0, 1.5, 4)).Position, tier)

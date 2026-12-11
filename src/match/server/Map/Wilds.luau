@@ -20,11 +20,13 @@ local COUNTS = {
 	Bushes = 1000,
 	Rocks = 380,
 	Logs = 90,
-	Cabins = 34,
-	Camps = 10,
-	RoadsideStops = 6,
+	Cabins = 44,
+	Hamlets = 9,
+	Ruins = 8,
+	Camps = 14,
+	RoadsideStops = 8,
 	RoadCars = 40,
-	CrateStacks = 50,
+	CrateStacks = 70,
 }
 
 -- Forests grow where this noise is high, so trees come in woods and clearings, not evenly.
@@ -32,6 +34,10 @@ local function forestDensity(x: number, z: number): number
 	return math.noise(x / 260 + 5.3, z / 260 + 1.7) + math.noise(x / 90 + 2.1, z / 90 + 8.4) * 0.3
 end
 Wilds.forestDensity = forestDensity
+
+local function groundAt(x: number, z: number): number
+	return (IslandTerrain.height(x, z))
+end
 
 local function randomPoint(): (number, number)
 	local a = rng:NextNumber(0, math.pi * 2)
@@ -105,7 +111,8 @@ local function roadsideStop(parent: Instance, position: Vector3, yaw: number)
 		Kit.box(m, cf * CFrame.new(x, 5.5, -10), Vector3.new(1, 11, 1), Color3.fromRGB(220, 220, 215), Enum.Material.Metal)
 		Kit.box(m, cf * CFrame.new(x * 0.4, 2.3, -10), Vector3.new(1.8, 4.6, 2.6), Color3.fromRGB(220, 220, 215), Enum.Material.Metal)
 	end
-	Kit.car(m, cf * CFrame.new(-12, 0, -16) * CFrame.Angles(0, math.rad(80), 0))
+	local carCf = cf * CFrame.new(-12, 0, -16) * CFrame.Angles(0, math.rad(80), 0)
+	Kit.car(m, carCf + Vector3.new(0, Kit.carHeight(groundAt, carCf) - carCf.Position.Y, 0))
 end
 
 -- Wooden power poles every so often along each road, with wires between them.
@@ -154,12 +161,9 @@ local function roadCars(parent: Instance, count: number)
 		if ok then
 			local h = IslandTerrain.height(p.X, p.Z)
 			local cf = CFrame.lookAt(Vector3.new(p.X, h, p.Z), Vector3.new(p.X, h, p.Z) + dir) * CFrame.Angles(0, rng:NextNumber(-0.5, 0.5), 0)
-			local color = Color3.fromHSV(rng:NextNumber(), 0.3, rng:NextNumber(0.45, 0.75))
-			if rng:NextNumber() < 0.2 then
-				-- Rolled over.
-				cf = cf * CFrame.new(0, 3.5, 0) * CFrame.Angles(0, 0, math.rad(90)) * CFrame.new(0, -3.5, 0)
-			end
-			Kit.car(parent, cf, color)
+			cf = cf + Vector3.new(0, Kit.carHeight(groundAt, cf) - h, 0)
+			Kit.car(parent, cf, nil, rng:NextNumber() < 0.5)
+			Kit.addFootprint(cf, Vector3.new(8, 0, 16))
 			if rng:NextNumber() < 0.4 then
 				Kit.addSpot((cf * CFrame.new(6, 1.5, 0)).Position, "low")
 			end
@@ -193,6 +197,50 @@ function Wilds.build(parent: Instance)
 		if rng:NextNumber() < 0.5 then
 			Kit.barrel(buildings, CFrame.new(p + Vector3.new(rng:NextNumber(-14, -10), -0.4, rng:NextNumber(-6, 6))))
 		end
+	end)
+
+	-- Hamlets: two to four houses together with a yard, a car and a fence.
+	scatter(COUNTS.Hamlets, 80, 16, nil, function(p)
+		local m = Kit.model("Hamlet", buildings)
+		local houses = rng:NextInteger(2, 4)
+		local yaw = Kit.anyYaw()
+		for i = 1, houses do
+			local a = (i / houses) * math.pi * 2
+			local offset = Vector3.new(math.cos(a) * 34, 0, math.sin(a) * 34)
+			local pos = p + offset
+			local h = groundAt(pos.X, pos.Z)
+			local face = CFrame.lookAt(Vector3.new(pos.X, h, pos.Z), Vector3.new(p.X, h, p.Z))
+			Kit.building(m, face, {
+				Size = Vector3.new(rng:NextInteger(20, 26), 11, rng:NextInteger(22, 25)),
+				Floors = if rng:NextNumber() < 0.5 then 2 else 1,
+				Loot = 2,
+				Tier = "low",
+				Foundation = 8,
+			})
+		end
+		local carCf = CFrame.new(p) * yaw
+		Kit.car(m, carCf + Vector3.new(0, Kit.carHeight(groundAt, carCf) - p.Y, 0))
+		Kit.addFootprint(carCf, Vector3.new(8, 0, 16))
+		Kit.fence(m, p + (yaw * CFrame.new(-20, 0, 14)).Position, p + (yaw * CFrame.new(20, 0, 14)).Position)
+	end)
+
+	-- Ruins: broken stone walls to fight around.
+	scatter(COUNTS.Ruins, 40, 14, nil, function(p)
+		local m = Kit.model("Ruin", wilds)
+		local cf = CFrame.new(p - Vector3.new(0, 1, 0)) * Kit.anyYaw()
+		Kit.addFootprint(cf, Vector3.new(26, 0, 26))
+		local stone = Color3.fromRGB(150, 145, 135)
+		for i = 0, 3 do
+			local side = cf * CFrame.Angles(0, i * math.pi / 2, 0) * CFrame.new(0, 0, -11)
+			local segments = rng:NextInteger(2, 4)
+			for k = 1, segments do
+				local x = -10 + (k - 0.5) * 20 / segments
+				local hgt = rng:NextNumber(3, 10)
+				Kit.box(m, side * CFrame.new(x, hgt / 2, 0), Vector3.new(20 / segments - rng:NextNumber(0.5, 2.5), hgt, 1.6), stone, Enum.Material.Cobblestone)
+			end
+		end
+		Kit.addSpot((cf * CFrame.new(0, 2.5, 0)).Position, "medium")
+		Kit.addSpot((cf * CFrame.new(5, 2.5, -4)).Position, "low")
 	end)
 
 	scatter(COUNTS.Camps, 40, 20, function(x, z)
@@ -246,7 +294,7 @@ function Wilds.build(parent: Instance)
 	-- Trees: thick in the woods, a few dotted across the fields.
 	scatter(COUNTS.Trees, 12, 4, function(x, z)
 		local density = forestDensity(x, z)
-		return density > 0.1 or rng:NextNumber() < 0.18
+		return (density > 0.1 or rng:NextNumber() < 0.18) and Kit.canPlant(x, z)
 	end, function(p)
 		local h = p.Y
 		local kind = if h > 30 then "Pine" elseif forestDensity(p.X, p.Z) > 0.35 then Kit.pick({ "Pine", "Oak" }) else nil

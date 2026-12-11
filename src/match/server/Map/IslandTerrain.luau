@@ -46,7 +46,7 @@ end
 type Flat = { X: number, Z: number, Y: number, R: number, Fall: number, Kind: string }
 local flats: { Flat } = {}
 for _, place in MapLayout.Places do
-	local fall = if place.Kind == "Quarry" then 34 elseif place.Kind == "Lake" then 50 else 90
+	local fall = if place.Kind == "Quarry" then 40 elseif place.Kind == "Lake" then 60 else 140
 	table.insert(flats, {
 		X = place.Position.X,
 		Z = place.Position.Z,
@@ -140,7 +140,7 @@ function IslandTerrain.height(x: number, z: number): (number, string?, number)
 	local inland = 1 - smoothstep(0.72, 0.94, t)
 	if inland > 0 then
 		local n = math.noise(x / 420 + NX, z / 420 + NZ) * 1.0 + math.noise(x / 140 + NZ, z / 140 + NX) * 0.35
-		h += math.max(n * 26, -3) * inland
+		h += math.max(n * 20, -3) * inland
 		for _, hill in MapLayout.Hills do
 			local hx, hz = x - hill.Position.X, z - hill.Position.Z
 			local d = math.sqrt(hx * hx + hz * hz)

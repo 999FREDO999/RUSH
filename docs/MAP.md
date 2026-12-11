@@ -6,7 +6,7 @@ prints `[RUSH] Terrain built in ...` and `[RUSH] Map built in ...` when it's don
 
 ## What's on it
 
-About 780 m across (radius 1400 studs), sized for 50 players. Real Roblox terrain with
+About 700 m across (radius 1260 studs), sized for 50 players. Real Roblox terrain with
 rolling hills, a mountain, beaches, sea you can swim in, a lake, and roads joining every place.
 
 | Place | What it is | Loot |

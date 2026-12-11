@@ -48,6 +48,16 @@ Items.Defs = {
 		Color = Color3.fromRGB(120, 85, 60),
 	},
 
+	-- Used when you have nothing selected: click to punch.
+	Fists = {
+		Kind = "Melee",
+		DisplayName = "Fists",
+		Damage = 12,
+		FireDelay = 0.45,
+		Range = 7,
+		Size = Vector3.new(1, 1, 1),
+	},
+
 	Sparrow = {
 		Kind = "Gun",
 		DisplayName = "Sparrow Pistol",

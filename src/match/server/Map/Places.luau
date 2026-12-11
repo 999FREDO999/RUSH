@@ -35,14 +35,12 @@ local function faceToward(x: number, z: number, tx: number, tz: number): number
 end
 
 -- A road made of parts, with a dashed middle line. Runs along the cframe's Z axis.
-local function roadStrip(parent: Instance, cframe: CFrame, length: number, width: number)
-	box(parent, cframe * CFrame.new(0, 0.15, 0), Vector3.new(width, 0.3, length), ROAD, M.Asphalt)
+-- lift raises it a touch so crossing roads don't flicker where they overlap.
+local function roadStrip(parent: Instance, cframe: CFrame, length: number, width: number, lift: number?)
+	local y = 0.15 + (lift or 0)
+	box(parent, cframe * CFrame.new(0, y, 0), Vector3.new(width, 0.3, length), ROAD, M.Asphalt)
 	for z = -length / 2 + 4, length / 2 - 4, 12 do
-		Kit.ghost(box(parent, cframe * CFrame.new(0, 0.32, z), Vector3.new(0.6, 0.05, 5), LINE))
-	end
-	-- Pavement curbs.
-	for _, s in { -1, 1 } do
-		box(parent, cframe * CFrame.new(s * (width / 2 + 2), 0.4, 0), Vector3.new(4, 0.8, length), Color3.fromRGB(190, 186, 178), M.Concrete)
+		Kit.ghost(box(parent, cframe * CFrame.new(0, y + 0.17, z), Vector3.new(0.6, 0.05, 5), LINE))
 	end
 end
 
@@ -95,7 +93,7 @@ local function buildTown(place: Place)
 	local streets = { -98, 0, 98 }
 	for _, s in streets do
 		roadStrip(m, at(place, s, 0), 400, if s == 0 then 16 else 12)
-		roadStrip(m, at(place, 0, s, 90), 400, if s == 0 then 16 else 12)
+		roadStrip(m, at(place, 0, s, 90), 400, if s == 0 then 16 else 12, 0.04)
 	end
 
 	local lots = { -164, -120, -76, -32, 32, 76, 120, 164 }
@@ -565,7 +563,7 @@ local function buildSuburb(place: Place)
 	for i = 0, 23 do
 		local a = i / 24 * math.pi * 2
 		local cf = at(place, math.cos(a) * 80, math.sin(a) * 80) * CFrame.Angles(0, -a, 0)
-		box(m, cf * CFrame.new(0, 0.15, 0), Vector3.new(14, 0.3, 22), ROAD, M.Asphalt)
+		box(m, cf * CFrame.new(0, 0.15 + (i % 2) * 0.03, 0), Vector3.new(14, 0.3, 22), ROAD, M.Asphalt)
 	end
 	-- Houses outside the loop, facing in; a park inside.
 	for i = 0, 11 do
@@ -582,7 +580,7 @@ local function buildSuburb(place: Place)
 		local back1 = (cf * CFrame.new(-18, 0, 24)).Position
 		local back2 = (cf * CFrame.new(18, 0, 24)).Position
 		Kit.fence(m, back1, back2, Color3.fromRGB(245, 245, 245))
-		Kit.tree(m, (cf * CFrame.new(rng:NextNumber(-14, 14), 0, 19)).Position, "Oak")
+		Kit.tree(m, (cf * CFrame.new(rng:NextNumber(-14, 14), 0, 36)).Position, "Oak")
 		Kit.car(m, cf * CFrame.new(16, 0, -10))
 		Kit.bush(m, (cf * CFrame.new(-10, 0, -16)).Position)
 		box(m, cf * CFrame.new(-6, 1.8, -22), Vector3.new(0.4, 3.6, 0.4), C.DarkWood, M.Wood)
