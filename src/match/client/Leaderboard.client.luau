@@ -40,7 +40,7 @@ local MUTED = Color3.fromRGB(190, 190, 185)
 local FONT = Enum.Font.GothamBold
 local ROW = 20
 local MAX_ROWS = 10
-local WIDTH = 230
+local WIDTH = 230 -- same width as the minimap and the storm panel above it
 
 local gui = Instance.new("ScreenGui")
 gui.Name = "RushLeaderboard"
@@ -103,10 +103,10 @@ for i = 1, MAX_ROWS do
 	rows[i] = makeRow(i + 1)
 end
 
--- Right side, just under the minimap (which is 190 tall, 6 from the top corner).
+-- Right side, under the minimap (230 tall, 6 from the corner) and the storm panel (62 tall).
 local function placePanel()
 	panel.AnchorPoint = Vector2.new(1, 0)
-	panel.Position = UDim2.new(1, -6, 0, 6 + 190 + 8)
+	panel.Position = UDim2.new(1, -6, 0, 6 + 230 + 6 + 62 + 6)
 end
 
 local function xpFor(p: Player, alive: number, state: string): number?

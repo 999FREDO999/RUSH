@@ -95,6 +95,58 @@ local function useLockpick(player: Player): boolean
 	return true
 end
 
+-- Breaking a locked door with the Breaker: louder and slower than a lockpick, but you
+-- don't need one. Each hit dents the door; on the last one it bursts open.
+Doors.BashesToBreak = 5
+
+local function bangSound(door: BasePart, final: boolean)
+	local sound = Instance.new("Sound")
+	sound.SoundId = "rbxasset://sounds/swordlunge.wav"
+	sound.PlaybackSpeed = if final then 0.45 else 0.6
+	sound.Volume = if final then 1.6 else 1.1
+	sound.RollOffMaxDistance = 160 -- people nearby hear you breaking in
+	sound.Parent = door
+	sound:Play()
+	task.delay(2, function()
+		sound:Destroy()
+	end)
+end
+
+-- Called by Weapons when a melee swing hits a door. Returns true if it was a locked door.
+function Doors.bash(door: BasePart, player: Player, weaponName: string): boolean
+	if door.Name ~= "Door" or door:GetAttribute("Locked") ~= true then
+		return false
+	end
+	if weaponName ~= "Breaker" then
+		toast(player, "Locked. Break it down with your Breaker, or use a lockpick.")
+		return true
+	end
+	if player:GetAttribute("Alive") ~= true then
+		return true
+	end
+	local hits = ((door:GetAttribute("Bashes") :: number?) or 0) + 1
+	door:SetAttribute("Bashes", hits)
+	local closed = door:GetAttribute("ClosedCFrame") :: CFrame?
+	if hits < Doors.BashesToBreak then
+		bangSound(door, false)
+		-- A little jolt so you can see it took the hit.
+		if closed then
+			door.CFrame = closed * CFrame.new(0, 0, 0.12)
+			TweenService:Create(door, TweenInfo.new(0.15), { CFrame = closed }):Play()
+		end
+		toast(player, `Breaking in... {hits}/{Doors.BashesToBreak}`)
+		return true
+	end
+	bangSound(door, true)
+	local prompt = door:FindFirstChild("DoorPrompt")
+	if prompt and prompt:IsA("ProximityPrompt") then
+		unlock(door, prompt)
+	end
+	door:SetAttribute("Broken", true)
+	toast(player, "Door smashed open!")
+	return true
+end
+
 local function onTriggered(prompt: ProximityPrompt, player: Player)
 	if prompt.Name ~= "DoorPrompt" then
 		return

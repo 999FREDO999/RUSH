@@ -100,8 +100,11 @@ function Loot.makeTool(itemId: string, data: ItemData): Tool
 	WeaponModels.dressHandle(handle, itemId, Items.getRarity(rarity).Color)
 	handle.Parent = tool
 	if itemId == "Breaker" then
-		-- Roll the bar over so the head and hook point at the ground, not up at your face.
-		tool.Grip = CFrame.Angles(0, 0, math.pi)
+		-- Held upright like an axe: the handle goes up out of your fist with the head on top
+		-- and the blade facing forward. Your hand holds the taped end.
+		-- (The model's head is at its -Z end; see WeaponModels.)
+		tool.Grip = CFrame.new(0, 0, 0.8) * CFrame.Angles(-math.pi / 2, 0, 0) * CFrame.Angles(0, math.pi, 0)
+		tool:SetAttribute("RestGrip", tool.Grip)
 	end
 	return tool
 end
