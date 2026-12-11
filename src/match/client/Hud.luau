@@ -97,6 +97,7 @@ local resultsPanel: Frame
 local resultsTitle: TextLabel
 local resultsBody: TextLabel
 local resultsButton: TextButton
+local hubButton: TextButton
 local spectateBar: Frame
 local spectateText: TextLabel
 local hitGui: ScreenGui
@@ -136,11 +137,12 @@ local function buildScreen()
 		Parent = player:WaitForChild("PlayerGui"),
 	})
 
-	-- Top middle: state / storm timer, players alive, eliminations.
+	-- Bottom-right corner: state / storm timer, players alive, eliminations
+	-- (weapon and ammo sit just above it).
 	local top = create("Frame", {
-		AnchorPoint = Vector2.new(0.5, 0),
-		Position = UDim2.new(0.5, 0, 0, 8),
-		Size = UDim2.fromOffset(420, 62),
+		AnchorPoint = Vector2.new(1, 1),
+		Position = UDim2.new(1, -8, 1, -8),
+		Size = UDim2.fromOffset(340, 62),
 		BackgroundColor3 = PANEL,
 		BackgroundTransparency = 0.35,
 		Parent = gui,
@@ -161,9 +163,9 @@ local function buildScreen()
 		Parent = top,
 	})
 
-	-- Bottom left: shield and health.
-	shieldFill, shieldText = bar(UDim2.new(0, 16, 1, -112), Color3.fromRGB(70, 160, 255))
-	healthFill, healthText = bar(UDim2.new(0, 16, 1, -84), Color3.fromRGB(80, 200, 90))
+	-- Bottom-left corner: shield and health.
+	shieldFill, shieldText = bar(UDim2.new(0, 8, 1, -60), Color3.fromRGB(70, 160, 255))
+	healthFill, healthText = bar(UDim2.new(0, 8, 1, -32), Color3.fromRGB(80, 200, 90))
 
 	-- Bottom right: weapon and ammo.
 	weaponName = label({
@@ -231,10 +233,10 @@ local function buildScreen()
 		Parent = gui,
 	})
 
-	-- Kill feed, under the minimap.
+	-- Kill feed, bottom right, stacked above the weapon, ammo and storm panel.
 	feedList = create("Frame", {
-		AnchorPoint = Vector2.new(1, 0),
-		Position = UDim2.new(1, -12, 0, 212),
+		AnchorPoint = Vector2.new(1, 1),
+		Position = UDim2.new(1, -12, 1, -142),
 		Size = UDim2.fromOffset(320, 140),
 		BackgroundTransparency = 1,
 		Parent = gui,
@@ -242,6 +244,7 @@ local function buildScreen()
 		create("UIListLayout", {
 			SortOrder = Enum.SortOrder.LayoutOrder,
 			HorizontalAlignment = Enum.HorizontalAlignment.Right,
+			VerticalAlignment = Enum.VerticalAlignment.Bottom,
 			Padding = UDim.new(0, 2),
 		}),
 	})
@@ -295,6 +298,18 @@ local function buildScreen()
 		Text = "Spectate",
 		TextScaled = true,
 		TextColor3 = WHITE,
+		Parent = resultsPanel,
+	}, { corner() })
+	hubButton = create("TextButton", {
+		AnchorPoint = Vector2.new(0.5, 1),
+		Position = UDim2.new(0.5, 105, 1, -16),
+		Size = UDim2.fromOffset(200, 44),
+		BackgroundColor3 = Color3.fromRGB(255, 190, 40),
+		Font = FONT,
+		Text = "Back to hub",
+		TextScaled = true,
+		TextColor3 = Color3.fromRGB(30, 30, 30),
+		Visible = false,
 		Parent = resultsPanel,
 	}, { corner() })
 
@@ -512,8 +527,14 @@ local function showResults(result: { [string]: any })
 		end
 	end
 	table.insert(lines, `Eliminations: {result.Kills}`)
-	table.insert(lines, `Coins earned: {result.Coins} (saving coins comes in a later update)`)
+	table.insert(lines, `Coins earned: {result.Coins}`)
+	table.insert(lines, `XP earned: {result.XP or 0}`)
 	resultsBody.Text = table.concat(lines, "\n")
+
+	-- In a real (queued) match you can leave early for the hub; the winner goes back with everyone.
+	local canLeave = matchState:GetAttribute("HubAvailable") == true and not result.Won
+	hubButton.Visible = canLeave
+	resultsButton.Position = UDim2.new(0.5, if canLeave then -105 else 0, 1, -16)
 end
 
 ---------------------------------------------------------------------------
@@ -541,7 +562,10 @@ local function updateTop(state: string, storm: StormMath.StormState, now: number
 		end
 	elseif state == "Ended" then
 		local winner = (matchState:GetAttribute("WinnerName") :: string?) or "Nobody"
-		topText.Text = `{winner} wins! Next round in {formatTime(endsAt - now)}`
+		local next = if matchState:GetAttribute("HubAvailable") then "Back to the hub" else "Next round"
+		topText.Text = `{winner} wins! {next} in {formatTime(endsAt - now)}`
+	elseif state == "Returning" then
+		topText.Text = "Heading back to the hub..."
 	end
 
 	local alive = (matchState:GetAttribute("AliveCount") :: number?) or 0
@@ -653,6 +677,10 @@ function Hud.start()
 
 	resultsButton.Activated:Connect(function()
 		resultsPanel.Visible = false
+	end)
+	hubButton.Activated:Connect(function()
+		hubButton.Text = "Going..."
+		Remotes.get("ReturnToHub"):FireServer()
 	end)
 
 	player.CharacterAdded:Connect(function()

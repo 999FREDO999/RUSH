@@ -8,17 +8,20 @@
       }
     },
     "ServerScriptService": {
+      "$ignoreUnknownInstances": false,
       "Match": {
         "$path": "src/match/server"
       }
     },
     "StarterPlayer": {
       "StarterPlayerScripts": {
+        "$ignoreUnknownInstances": false,
         "Match": {
           "$path": "src/match/client"
         }
       },
       "StarterCharacterScripts": {
+        "$ignoreUnknownInstances": false,
         "Health": {
           "$path": "src/match/character/Health.server.luau"
         }
@@ -28,6 +31,11 @@
       "TreeModels": {
         "$className": "Folder",
         "$ignoreUnknownInstances": true
+      }
+    },
+    "Workspace": {
+      "$attributes": {
+        "RushPlace": "Match"
       }
     }
   }
