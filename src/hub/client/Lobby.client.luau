@@ -1737,7 +1737,9 @@ local function updateHeldItem()
 		stopTryOn()
 	end
 	local wanted: string? = nil
-	if inMenu and character then
+	-- Put the Breaker (or gun) away while an emote plays, unless the emote uses it.
+	local emoting = character ~= nil and Emotes.isPlaying(character) and not Emotes.usesBreaker(character)
+	if inMenu and character and not emoting then
 		local id = (player:GetAttribute(`Equipped{heldSlot}`) :: string?) or Cosmetics.Defaults[heldSlot]
 		if previewCamo and previewCamo.Category == heldSlot then
 			id = previewCamo.Id

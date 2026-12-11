@@ -21,6 +21,7 @@ export type Emote = {
 	Poses: { Pose },
 	Bounce: number?, -- studs the whole body bobs up and down on each beat
 	Spin: number?, -- full turns over the whole emote
+	UsesBreaker: boolean?, -- true = the Breaker stays in hand while it plays
 }
 
 local function v(x: number, y: number, z: number): Vector3
@@ -392,6 +393,11 @@ function Emotes.stop(character: Model)
 	if entry then
 		entry.Emote = nil
 	end
+end
+
+function Emotes.usesBreaker(character: Model): boolean
+	local entry = active[character]
+	return entry ~= nil and entry.Emote ~= nil and entry.Emote.UsesBreaker == true
 end
 
 function Emotes.isPlaying(character: Model): boolean
