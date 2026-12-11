@@ -138,15 +138,23 @@ local function buildScreen()
 		Parent = player:WaitForChild("PlayerGui"),
 	})
 
-	-- Bottom-right corner: state / storm timer, players alive, eliminations
-	-- (weapon and ammo sit just above it).
+	-- Top right, straight under the minimap and the same width: storm timer, players alive,
+	-- eliminations. The leaderboard sits under this (MapView.client.luau / Leaderboard.client.luau
+	-- use the same sizes: minimap 230 wide, 6 from the corner, panels 6 apart).
+	local topGui = create("ScreenGui", {
+		Name = "RushStormPanel",
+		ResetOnSpawn = false,
+		IgnoreGuiInset = true,
+		DisplayOrder = 3,
+		Parent = player:WaitForChild("PlayerGui"),
+	})
 	local top = create("Frame", {
-		AnchorPoint = Vector2.new(1, 1),
-		Position = UDim2.new(1, -8, 1, -8),
-		Size = UDim2.fromOffset(340, 62),
+		AnchorPoint = Vector2.new(1, 0),
+		Position = UDim2.new(1, -6, 0, 6 + 230 + 6),
+		Size = UDim2.fromOffset(230, 62),
 		BackgroundColor3 = PANEL,
 		BackgroundTransparency = 0.35,
-		Parent = gui,
+		Parent = topGui,
 	}, { corner() })
 	topText = label({ Position = UDim2.fromOffset(10, 4), Size = UDim2.new(1, -20, 0, 26), Text = "", Parent = top })
 	aliveText = label({
@@ -171,7 +179,7 @@ local function buildScreen()
 	-- Bottom right: weapon and ammo.
 	weaponName = label({
 		AnchorPoint = Vector2.new(1, 1),
-		Position = UDim2.new(1, -16, 1, -112),
+		Position = UDim2.new(1, -16, 1, -48),
 		Size = UDim2.fromOffset(260, 24),
 		TextXAlignment = Enum.TextXAlignment.Right,
 		Text = "",
@@ -179,7 +187,7 @@ local function buildScreen()
 	})
 	ammoText = label({
 		AnchorPoint = Vector2.new(1, 1),
-		Position = UDim2.new(1, -16, 1, -76),
+		Position = UDim2.new(1, -16, 1, -12),
 		Size = UDim2.fromOffset(260, 34),
 		TextXAlignment = Enum.TextXAlignment.Right,
 		Font = FONT_BIG,
@@ -234,10 +242,10 @@ local function buildScreen()
 		Parent = gui,
 	})
 
-	-- Kill feed, bottom right, stacked above the weapon, ammo and storm panel.
+	-- Kill feed, bottom right, stacked above the weapon and ammo.
 	feedList = create("Frame", {
 		AnchorPoint = Vector2.new(1, 1),
-		Position = UDim2.new(1, -12, 1, -142),
+		Position = UDim2.new(1, -12, 1, -78),
 		Size = UDim2.fromOffset(320, 140),
 		BackgroundTransparency = 1,
 		Parent = gui,

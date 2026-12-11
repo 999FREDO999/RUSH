@@ -1196,10 +1196,15 @@ function Kit.car(parent: Instance, cframe: CFrame, color: Color3?, rusty: boolea
 	Kit.box(m, cframe * CFrame.new(0, 4.45, 0.7), Vector3.new(6.2, 1.9, 5.6), paint, bodyMat)
 	Kit.box(m, cframe * CFrame.new(0, 5.5, 0.7), Vector3.new(6.0, 0.25, 5.2), paint:Lerp(Color3.new(0, 0, 0), 0.15), bodyMat)
 	-- Windows: windscreen, rear and sides (glass sits just proud of the cabin).
-	local ws = Kit.box(m, cframe * CFrame.new(0, 4.5, -2.45) * CFrame.Angles(math.rad(-32), 0, 0), Vector3.new(5.9, 2.2, 0.2), glassColor, M.Glass)
+	-- Both lean in over the cabin (they used to lean outwards and stick out past it).
+	-- From the back of the bonnet (y 3.7, z -3.0) up to the front of the roof (y 5.45, z -2.15).
+	local ws = Kit.box(m, cframe * CFrame.new(0, 4.575, -2.575) * CFrame.Angles(math.rad(26), 0, 0), Vector3.new(5.8, 1.95, 0.15), glassColor, M.Glass)
 	ws.Transparency = 0.3
-	local rear = Kit.box(m, cframe * CFrame.new(0, 4.5, 3.85) * CFrame.Angles(math.rad(28), 0, 0), Vector3.new(5.9, 2.0, 0.2), glassColor, M.Glass)
+	ws.Reflectance = 0
+	-- From the boot (y 3.7, z 4.6) up to the back of the roof (y 5.45, z 3.4).
+	local rear = Kit.box(m, cframe * CFrame.new(0, 4.575, 4.0) * CFrame.Angles(math.rad(-34), 0, 0), Vector3.new(5.8, 2.1, 0.15), glassColor, M.Glass)
 	rear.Transparency = 0.3
+	rear.Reflectance = 0
 	for _, x in { -3.12, 3.12 } do
 		for _, z in { -0.7, 2.1 } do
 			Kit.ghost(Kit.box(m, cframe * CFrame.new(x, 4.6, z), Vector3.new(0.1, 1.3, 2.4), glassColor, M.Glass)).Transparency = 0.25

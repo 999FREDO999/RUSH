@@ -22,7 +22,7 @@ local mapData = ReplicatedStorage:WaitForChild("MapData") :: StringValue
 
 local N = MapLayout.MapGridSize
 local HALF = MapLayout.MapHalfWidth
-local MINIMAP_SIZE = 190
+local MINIMAP_SIZE = 230 -- the storm panel and leaderboard under it use the same width
 local MINIMAP_VIEW = 430 -- studs from the middle of the minimap to its edge
 
 local WHITE = Color3.new(1, 1, 1)
@@ -157,6 +157,9 @@ local gui = make("ScreenGui", {
 	Name = "RushMap",
 	ResetOnSpawn = false,
 	IgnoreGuiInset = true, -- lets the minimap sit right up in the corner
+	-- Children always draw over their parents (the full map's names and picture were hidden
+	-- behind its blue background before).
+	ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
 	DisplayOrder = 4,
 	Parent = player:WaitForChild("PlayerGui"),
 })

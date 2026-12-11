@@ -60,7 +60,48 @@ end
 -- Swings the right arm of any character: a jab for fists, a big overhead chop for the Breaker.
 -- Your own swing plays the moment you click; other players' swings play when the server
 -- says they swung (see watchSwings).
+-- Tilts the held tool forward and back (works on every kind of avatar, including the newer
+-- ones whose shoulders aren't Motor6Ds any more). angles = degrees forward per step.
+local function swingTool(character: Model, steps: { { Angle: number, Time: number } })
+	local tool = character:FindFirstChildOfClass("Tool")
+	if not tool then
+		return
+	end
+	local rest = (tool:GetAttribute("RestGrip") :: CFrame?) or tool.Grip
+	tool:SetAttribute("RestGrip", rest)
+	local value = Instance.new("NumberValue")
+	value.Value = 0
+	local connection = value.Changed:Connect(function(a)
+		if tool.Parent == character then
+			tool.Grip = rest * CFrame.Angles(math.rad(a), 0, 0)
+		end
+	end)
+	local function play(i: number)
+		local step = steps[i]
+		if not step then
+			connection:Disconnect()
+			value:Destroy()
+			tool.Grip = rest
+			return
+		end
+		local tween = TweenService:Create(value, TweenInfo.new(step.Time, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Value = step.Angle })
+		tween.Completed:Once(function()
+			play(i + 1)
+		end)
+		tween:Play()
+	end
+	play(1)
+end
+
 local function swingArm(character: Model, kind: string)
+	if kind ~= "Fists" then
+		-- Wind back, then chop forward and down hard, then recover.
+		swingTool(character, {
+			{ Angle = -45, Time = 0.1 },
+			{ Angle = 95, Time = 0.09 },
+			{ Angle = 0, Time = 0.22 },
+		})
+	end
 	-- R15 avatars have RightUpperArm.RightShoulder; R6 (blocky) avatars have Torso["Right Shoulder"].
 	local arm = character:FindFirstChild("RightUpperArm")
 	local shoulder = arm and arm:FindFirstChild("RightShoulder")
