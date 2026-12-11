@@ -311,16 +311,8 @@ local function jumpOut(player: Player)
 end
 
 local function makeCarrier(): Part
-	local carrier = Instance.new("Part")
-	carrier.Name = "Flyover"
-	carrier.Anchored = true
-	carrier.CanCollide = false
-	carrier.CanQuery = false
-	carrier.Size = Vector3.new(26, 8, 60)
-	carrier.Color = Color3.fromRGB(255, 190, 40)
-	carrier.Material = Enum.Material.SmoothPlastic
-	carrier.Parent = workspace
-	return carrier
+	-- The airship model lives in Map/Vehicle.luau; this is its invisible Base part.
+	return require(script.Parent.Map.Vehicle).buildCarrier()
 end
 
 local function runDrop(participants: { Player })

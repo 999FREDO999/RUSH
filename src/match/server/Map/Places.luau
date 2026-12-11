@@ -85,128 +85,228 @@ local function pier(parent: Instance, cframe: CFrame, length: number, width: num
 end
 
 ---------------------------------------------------------------------------
--- Old Town: a grid of streets, shops and houses, a church and a central plaza.
+-- Old Town: a planned town on a street grid. 3 x 3 blocks separated by streets with
+-- pavements. Houses sit in rows facing the street with front gardens and back yards,
+-- the two middle blocks are a high street of shops, and the centre is the town square.
 ---------------------------------------------------------------------------
+
+local STREET_LINES = { -180, -60, 60, 180 }
+local STREET_W = 14
+local BLOCK_HALF = 53 -- from block centre to the street edge
+local PAVE_W = 4
+local LOT_HALF = BLOCK_HALF - PAVE_W -- 49: the buildable part of a block
+local PAVEMENT = Color3.fromRGB(168, 164, 156)
+local KERB = Color3.fromRGB(130, 128, 124)
+local LAWN = Color3.fromRGB(96, 128, 70)
+
+-- Yaw that turns a building's front (-Z) toward one side of its block.
+local SIDE_YAW = { N = 0, S = 180, W = 90, E = -90 }
+
+local function sideFrame(block: CFrame, side: string, along: number, depth: number): CFrame
+	-- depth = distance from the block centre toward that side.
+	if side == "N" then
+		return block * CFrame.new(along, 0, -depth) * CFrame.Angles(0, math.rad(SIDE_YAW.N), 0)
+	elseif side == "S" then
+		return block * CFrame.new(-along, 0, depth) * CFrame.Angles(0, math.rad(SIDE_YAW.S), 0)
+	elseif side == "W" then
+		return block * CFrame.new(-depth, 0, -along) * CFrame.Angles(0, math.rad(SIDE_YAW.W), 0)
+	end
+	return block * CFrame.new(depth, 0, along) * CFrame.Angles(0, math.rad(SIDE_YAW.E), 0)
+end
+
+local function pavementRing(m: Instance, block: CFrame)
+	local len = BLOCK_HALF * 2
+	for _, side in { "N", "S" } do
+		local cf = sideFrame(block, side, 0, BLOCK_HALF - PAVE_W / 2)
+		box(m, cf * CFrame.new(0, 0.3, 0), Vector3.new(len, 0.6, PAVE_W), PAVEMENT, M.Concrete)
+		box(m, cf * CFrame.new(0, 0.32, -PAVE_W / 2 + 0.2), Vector3.new(len, 0.6, 0.4), KERB, M.Concrete)
+	end
+	for _, side in { "W", "E" } do
+		local cf = sideFrame(block, side, 0, BLOCK_HALF - PAVE_W / 2)
+		box(m, cf * CFrame.new(0, 0.3, 0), Vector3.new(len - PAVE_W * 2, 0.6, PAVE_W), PAVEMENT, M.Concrete)
+		box(m, cf * CFrame.new(0, 0.32, -PAVE_W / 2 + 0.2), Vector3.new(len - PAVE_W * 2 - 0.1, 0.6, 0.4), KERB, M.Concrete)
+	end
+	-- Street lamps along every side.
+	for _, side in { "N", "S", "W", "E" } do
+		for _, along in { -36, 0, 36 } do
+			Kit.lamp(m, sideFrame(block, side, along, BLOCK_HALF - 1.2))
+		end
+	end
+end
+
+local function houseRow(m: Instance, block: CFrame, tier: string)
+	-- Back yards: lawn over the whole inside of the block.
+	box(m, block * CFrame.new(0, 0.15, 0), Vector3.new(LOT_HALF * 2, 0.3, LOT_HALF * 2), LAWN, M.Grass)
+	for _, side in { "N", "S", "W", "E" } do
+		for _, along in { -12, 12 } do
+			local lot = sideFrame(block, side, along, LOT_HALF - 5 - 10)
+			local tall = rng:NextNumber() < 0.6
+			Kit.building(m, lot, {
+				Size = Vector3.new(20, 11, 20),
+				Floors = if tall then 2 else 1,
+				Loot = 2,
+				Tier = tier,
+				Roof = "Gable",
+			})
+			-- Front garden: path to the door, a low fence with a gap for the gate, a bush.
+			local front = lot * CFrame.new(0, 0, -10)
+			box(m, front * CFrame.new(0, 0.32, -2.5), Vector3.new(3, 0.1, 5), PAVEMENT, M.Concrete)
+			Kit.fence(m, (front * CFrame.new(-10, 0, -4.6)).Position, (front * CFrame.new(-2, 0, -4.6)).Position, Color3.fromRGB(230, 228, 220))
+			Kit.fence(m, (front * CFrame.new(2, 0, -4.6)).Position, (front * CFrame.new(10, 0, -4.6)).Position, Color3.fromRGB(230, 228, 220))
+			Kit.bush(m, (front * CFrame.new(-6, 0, -2)).Position, 0.7)
+			Kit.bush(m, (front * CFrame.new(6, 0, -2)).Position, 0.7)
+		end
+	end
+	-- Fences splitting the back yards, a shed and a washing line.
+	for _, s in { -1, 1 } do
+		Kit.fence(m, (block * CFrame.new(s * 2, 0, -22)).Position, (block * CFrame.new(s * 2, 0, 22)).Position)
+	end
+	Kit.shed(m, block * CFrame.new(-12, 0, 0) * Kit.randomYaw(), tier)
+	Kit.crate(m, block * CFrame.new(12, 0, -8) * Kit.anyYaw(), 4)
+	Kit.barrel(m, block * CFrame.new(10, 0, 10))
+end
+
+local SHOP_SIGNS = {
+	Color3.fromRGB(150, 50, 45),
+	Color3.fromRGB(45, 80, 120),
+	Color3.fromRGB(60, 100, 70),
+	Color3.fromRGB(120, 95, 50),
+	Color3.fromRGB(90, 60, 100),
+}
+
+local function shopRow(m: Instance, block: CFrame, tier: string)
+	box(m, block * CFrame.new(0, 0.15, 0), Vector3.new(LOT_HALF * 2, 0.3, LOT_HALF * 2), Color3.fromRGB(120, 118, 114), M.Asphalt)
+	local rows: { [string]: { number } } = {
+		N = { -33.9, -11.3, 11.3, 33.9 },
+		S = { -33.9, -11.3, 11.3, 33.9 },
+		W = { -11.3, 11.3 },
+		E = { -11.3, 11.3 },
+	}
+	for side, alongs in rows do
+		for _, along in alongs do
+			local lot = sideFrame(block, side, along, LOT_HALF - 9)
+			local sign = Kit.pick(SHOP_SIGNS)
+			local shop = Kit.building(m, lot, {
+				Size = Vector3.new(22, 12, 18),
+				Floors = 2,
+				Loot = 2,
+				Tier = tier,
+				Roof = "Flat",
+				Interior = "Shop",
+				DoorWidth = 7,
+				RoofColor = Color3.fromRGB(90, 90, 95),
+			})
+			-- Shop front: a striped awning and a sign board.
+			box(shop, lot * CFrame.new(0, 10.6, -10.4), Vector3.new(20, 0.4, 3), sign, M.Fabric)
+			box(shop, lot * CFrame.new(0, 12.2, -9.15), Vector3.new(14, 2.2, 0.3), sign:Lerp(Color3.new(0, 0, 0), 0.3), M.SmoothPlastic)
+		end
+	end
+	-- Delivery yard behind the shops.
+	for _ = 1, 4 do
+		Kit.crate(m, block * CFrame.new(rng:NextNumber(-18, 18), 0, rng:NextNumber(-12, 12)) * Kit.anyYaw(), 4)
+	end
+	Kit.car(m, block * CFrame.new(0, 0.3, 0) * CFrame.Angles(0, math.rad(90), 0))
+	addSpot((block * CFrame.new(-8, 1.8, 6)).Position, tier)
+end
+
+local function townSquare(m: Instance, block: CFrame, tier: string)
+	box(m, block * CFrame.new(0, 0.2, 0), Vector3.new(LOT_HALF * 2, 0.4, LOT_HALF * 2), Color3.fromRGB(176, 170, 158), M.Cobblestone)
+	-- Fountain.
+	cylinder(m, block * CFrame.new(0, 1.2, 0), 1.6, 24, C.Concrete, M.Concrete)
+	local water = cylinder(m, block * CFrame.new(0, 1.9, 0), 0.4, 21, Color3.fromRGB(70, 110, 130), M.Glass)
+	water.Transparency = 0.3
+	cylinder(m, block * CFrame.new(0, 4.5, 0), 5, 3, C.Concrete, M.Concrete)
+	cylinder(m, block * CFrame.new(0, 7.2, 0), 0.6, 8, C.Concrete, M.Concrete)
+	-- Lawns with trees in the four corners, benches facing the fountain.
+	for i = 0, 3 do
+		local corner = block * CFrame.Angles(0, i * math.pi / 2, 0)
+		box(m, corner * CFrame.new(30, 0.45, 30), Vector3.new(28, 0.3, 28), LAWN, M.Grass)
+		Kit.oak(m, (corner * CFrame.new(32, 0.6, 32)).Position, 0.9)
+		Kit.bench(m, corner * CFrame.new(0, 0.4, 17) * CFrame.Angles(0, math.pi, 0))
+		Kit.lamp(m, corner * CFrame.new(16, 0.4, 16))
+	end
+	-- Bandstand: a little round roof on posts, with loot.
+	local stand = block * CFrame.new(0, 0, -32)
+	cylinder(m, stand * CFrame.new(0, 1, 0), 1.2, 16, C.Concrete, M.Concrete)
+	for i = 0, 5 do
+		local a = i / 6 * math.pi * 2
+		box(m, stand * CFrame.new(math.cos(a) * 6.5, 5.5, math.sin(a) * 6.5), Vector3.new(0.6, 8, 0.6), C.Trim)
+	end
+	cylinder(m, stand * CFrame.new(0, 9.7, 0), 0.6, 17, Color3.fromRGB(70, 80, 100))
+	addSpot((stand * CFrame.new(0, 2.8, 0)).Position, tier)
+	addSpot((block * CFrame.new(14, 1.8, 0)).Position, tier)
+	addSpot((block * CFrame.new(-14, 1.8, 0)).Position, tier)
+end
+
+local function gasStation(m: Instance, block: CFrame, tier: string)
+	box(m, block * CFrame.new(0, 0.15, 0), Vector3.new(LOT_HALF * 2, 0.3, LOT_HALF * 2), Color3.fromRGB(70, 70, 74), M.Asphalt)
+	local canopy = block * CFrame.new(0, 0, -20)
+	box(m, canopy * CFrame.new(0, 13, 0), Vector3.new(40, 1.4, 20), Color3.fromRGB(200, 200, 196), M.Metal)
+	box(m, canopy * CFrame.new(0, 13.9, 0), Vector3.new(40.4, 0.6, 20.4), Color3.fromRGB(150, 50, 45), M.Metal)
+	for _, x in { -14, 0, 14 } do
+		box(m, canopy * CFrame.new(x, 6.2, 0), Vector3.new(1.2, 12.4, 1.2), C.Trim, M.Metal)
+		box(m, canopy * CFrame.new(x, 2.4, 3), Vector3.new(2, 4.8, 3), Color3.fromRGB(200, 200, 196), M.Metal)
+	end
+	Kit.car(m, canopy * CFrame.new(-7, 0.3, 4))
+	Kit.building(m, block * CFrame.new(0, 0, 24) * CFrame.Angles(0, 0, 0), { Size = Vector3.new(30, 12, 18), Loot = 3, Tier = tier, Roof = "Flat", Interior = "Shop", Color = Color3.fromRGB(205, 200, 190) })
+	addSpot((canopy * CFrame.new(7, 1.8, 4)).Position, tier)
+end
 
 local function buildTown(place: Place)
 	local m = model(place.Name)
-	local streets = { -98, 0, 98 }
-	for _, s in streets do
-		roadStrip(m, at(place, s, 0), 400, if s == 0 then 16 else 12)
-		roadStrip(m, at(place, 0, s, 90), 400, if s == 0 then 16 else 12, 0.04)
+	local extent = 191
+	-- Streets: north-south ones, then east-west ones sitting a hair higher where they cross.
+	for _, v in STREET_LINES do
+		roadStrip(m, at(place, v, 0), extent * 2, STREET_W)
+		roadStrip(m, at(place, 0, v, 90), extent * 2, STREET_W, 0.04)
+		-- Zebra crossings next to each junction.
+		for _, w in STREET_LINES do
+			for k = -2, 2 do
+				Kit.ghost(box(m, at(place, v + k * 2.6, w - 12) * CFrame.new(0, 0.37, 0), Vector3.new(1.3, 0.05, 6), Color3.fromRGB(225, 225, 220)))
+			end
+		end
+	end
+	-- Parked cars along the kerbs, facing along the street.
+	for _, v in STREET_LINES do
+		for d = -170, 170, 24 do
+			local nearJunction = false
+			for _, w in STREET_LINES do
+				if math.abs(d - w) < 16 then
+					nearJunction = true
+				end
+			end
+			if not nearJunction and rng:NextNumber() < 0.22 then
+				local s = if rng:NextNumber() < 0.5 then 1 else -1
+				Kit.car(m, at(place, v + s * 4.2, d, if s > 0 then 0 else 180) * CFrame.new(0, 0.3, 0))
+			end
+			if not nearJunction and rng:NextNumber() < 0.22 then
+				local s = if rng:NextNumber() < 0.5 then 1 else -1
+				Kit.car(m, at(place, d, v + s * 4.2, if s > 0 then -90 else 90) * CFrame.new(0, 0.34, 0))
+			end
+		end
 	end
 
-	local lots = { -164, -120, -76, -32, 32, 76, 120, 164 }
-	local specials = {
-		["32,32"] = "Plaza",
-		["-32,-120"] = "Church",
-		["120,-32"] = "Park",
-		["-120,76"] = "Parking",
+	local kinds = {
+		["0,0"] = "Square",
+		["0,-120"] = "Shops",
+		["0,120"] = "Shops",
+		["120,-120"] = "Gas",
 	}
-	for _, x in lots do
-		for _, z in lots do
-			if math.sqrt(x * x + z * z) > 200 then
-				continue
-			end
-			local key = `{x},{z}`
-			local special = specials[key]
-			-- Door faces the nearest street.
-			local yaw
-			local nearX, nearZ = math.huge, math.huge
-			for _, s in streets do
-				if math.abs(x - s) < math.abs(nearX) then
-					nearX = x - s
-				end
-				if math.abs(z - s) < math.abs(nearZ) then
-					nearZ = z - s
-				end
-			end
-			if math.abs(nearX) < math.abs(nearZ) then
-				yaw = if nearX > 0 then -90 else 90
+	for _, bx in { -120, 0, 120 } do
+		for _, bz in { -120, 0, 120 } do
+			local block = at(place, bx, bz)
+			local kind = kinds[`{bx},{bz}`] or "Houses"
+			pavementRing(m, block)
+			if kind == "Square" then
+				townSquare(m, block, place.Tier)
+			elseif kind == "Shops" then
+				shopRow(m, block, place.Tier)
+			elseif kind == "Gas" then
+				gasStation(m, block, place.Tier)
 			else
-				yaw = if nearZ > 0 then 0 else 180
-			end
-			local cf = at(place, x, z, yaw)
-
-			if special == "Plaza" then
-				local p = at(place, 0, 0)
-				-- The plaza takes the four lots around the middle crossing.
-				cylinder(m, p * CFrame.new(0, 1, 0), 2, 26, C.Concrete, M.Concrete)
-				cylinder(m, p * CFrame.new(0, 2.1, 0), 0.4, 22, Color3.fromRGB(90, 130, 150), M.Glass)
-				cylinder(m, p * CFrame.new(0, 5, 0), 6, 3, C.Concrete, M.Concrete)
-				ball(m, (p * CFrame.new(0, 8.5, 0)).Position, 4, Color3.fromRGB(90, 130, 150), M.Glass)
-				for i = 0, 3 do
-					local a = i * math.pi / 2 + math.pi / 4
-					Kit.bench(m, p * CFrame.Angles(0, a, 0) * CFrame.new(0, 0, 20))
-					Kit.oak(m, (p * CFrame.Angles(0, a, 0) * CFrame.new(0, 0, 32)).Position, 0.9)
-				end
-				addSpot((p * CFrame.new(14, 1.5, 0)).Position, place.Tier)
-				addSpot((p * CFrame.new(-14, 1.5, 0)).Position, place.Tier)
-			elseif special == "Church" then
-				local church = Kit.building(m, cf, {
-					Size = Vector3.new(26, 16, 36),
-					Loot = 3,
-					Tier = place.Tier,
-					Color = Color3.fromRGB(235, 230, 215),
-					RoofColor = Color3.fromRGB(90, 60, 60),
-					Roof = "Gable",
-				})
-				-- Bell tower beside the front door.
-				local tower = cf * CFrame.new(-17, 0, -14)
-				box(church, tower * CFrame.new(0, 17, 0), Vector3.new(8, 34, 8), Color3.fromRGB(225, 220, 205))
-				box(church, tower * CFrame.new(0, 28, -4.05), Vector3.new(4, 4, 0.2), Color3.fromRGB(250, 250, 250))
-				Kit.wedge(church, tower * CFrame.new(0, 38, -2), Vector3.new(8, 8, 4), Color3.fromRGB(90, 60, 60))
-				Kit.wedge(church, tower * CFrame.new(0, 38, 2) * CFrame.Angles(0, math.pi, 0), Vector3.new(8, 8, 4), Color3.fromRGB(90, 60, 60))
-			elseif special == "Park" then
-				for _ = 1, 5 do
-					Kit.tree(m, (cf * CFrame.new(rng:NextNumber(-16, 16), 0, rng:NextNumber(-16, 16))).Position, "Oak")
-				end
-				Kit.bench(m, cf * CFrame.new(0, 0, -10))
-				Kit.bush(m, (cf * CFrame.new(10, 0, 8)).Position)
-				Kit.bush(m, (cf * CFrame.new(-10, 0, -4)).Position)
-				addSpot((cf * CFrame.new(0, 1.5, 0)).Position, place.Tier)
-			elseif special == "Parking" then
-				box(m, cf * CFrame.new(0, 0.15, 0), Vector3.new(38, 0.3, 38), ROAD, M.Asphalt)
-				for i = -1, 1 do
-					Kit.car(m, cf * CFrame.new(i * 11, 0, rng:NextNumber(-8, 8)) * Kit.randomYaw())
-				end
-				addSpot((cf * CFrame.new(5, 1.5, 0)).Position, place.Tier)
-			elseif not (math.abs(x) == 32 and math.abs(z) == 32) then
-				local tall = rng:NextNumber() < 0.45
-				Kit.building(m, cf, {
-					Size = Vector3.new(rng:NextInteger(22, 30), if tall then 12 else rng:NextInteger(12, 14), rng:NextInteger(24, 30)),
-					Floors = if tall then 2 else 1,
-					Loot = 2,
-					Tier = place.Tier,
-					Roof = if rng:NextNumber() < 0.4 then "Flat" else "Gable",
-					Interior = if rng:NextNumber() < 0.35 then "Shop" else "Home",
-				})
-				-- Something to hide behind out front.
-				local front = cf * CFrame.new(rng:NextNumber(-8, 8), 0, -19)
-				if rng:NextNumber() < 0.5 then
-					Kit.car(m, front * CFrame.Angles(0, math.rad(90), 0))
-				else
-					Kit.crate(m, front * Kit.anyYaw(), 4)
-				end
+				houseRow(m, block, place.Tier)
 			end
 		end
-	end
-
-	-- Street lamps and benches along the main roads.
-	for d = -180, 180, 40 do
-		if math.abs(d) > 20 then
-			Kit.lamp(m, at(place, 11, d, 90))
-			Kit.lamp(m, at(place, d, 11, 0))
-		end
-	end
-
-	-- A gas station on the edge of town.
-	local gas = at(place, 235, 30, -90)
-	box(m, gas * CFrame.new(0, 0.15, 0), Vector3.new(40, 0.3, 30), ROAD, M.Asphalt)
-	box(m, gas * CFrame.new(0, 12, 0), Vector3.new(34, 1, 18), Color3.fromRGB(220, 60, 50))
-	for _, x in { -14, 14 } do
-		box(m, gas * CFrame.new(x, 6, 0), Vector3.new(1.4, 12, 1.4), C.Trim)
-		box(m, gas * CFrame.new(x * 0.5, 2.5, 0), Vector3.new(2, 5, 3), C.Trim)
 	end
 end
 
@@ -505,7 +605,7 @@ local function buildMall(place: Place)
 
 	-- A strip of little shops.
 	for i = 0, 3 do
-		Kit.building(m, at(place, -140, -60 + i * 34, 90), { Size = Vector3.new(28, 12, 24), Loot = 2, Tier = place.Tier, Roof = "Flat", Interior = "Shop" })
+		Kit.building(m, at(place, -140, 40 + i * 34, 90), { Size = Vector3.new(28, 12, 24), Loot = 2, Tier = place.Tier, Roof = "Flat", Interior = "Shop" })
 	end
 end
 

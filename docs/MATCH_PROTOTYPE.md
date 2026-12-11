@@ -108,7 +108,7 @@ from `4` to `1`.
 | Island | Grey-box, about 560 m across: Old Town, Harbor, Haybrook Farm, Grit Quarry, Signal Hill (climbable tower), Megamart (two floors), Pinewood Camp, plus hills, trees, rocks and sheds |
 | Weapons | Sparrow Pistol (light ammo), Ranger Rifle (medium ammo, automatic), Thumper Shotgun (shells), plus the Breaker melee tool everyone starts with |
 | Rarity | Common, Uncommon, Rare, Epic. Higher rarity = a little more damage and faster reload |
-| Loot | Floor loot in every building and place; busier places have more and better loot. Weapons come with matching ammo. 5 slots plus the Breaker. Holding an item and picking up a new one swaps them when you're full |
+| Loot | Floor loot in every building and place; busier places have more and better loot. Weapons come with matching ammo. 8 slots plus the Breaker. Holding an item and picking up a new one swaps them when you're full |
 | Healing | 100 health, up to 100 shield. Bandages heal to 75 max, Shield Cells add 25 shield. Both take a few seconds |
 | Storm | 7 stages from the design doc (21 minutes in total). If fewer players are alive than a stage's number (scaled to the match size), that stage runs a third faster |
 | Match | Warm-up, flyover drop with gliding, eliminations with a kill feed, spectating after you're out, winner screen, then a new round |

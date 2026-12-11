@@ -175,7 +175,7 @@ Items.AmmoMax = {
 Items.AmmoTypes = { "Light", "Medium", "Shells" }
 
 -- How many slots you have for weapons and heals (the Breaker doesn't use one).
-Items.MaxSlots = 5
+Items.MaxSlots = 8
 
 ---------------------------------------------------------------------------
 -- Floor loot table. Weights are relative chances.

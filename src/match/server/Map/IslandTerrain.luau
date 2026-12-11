@@ -20,7 +20,9 @@ local VOXEL = 4
 local CHUNK = 64 -- voxels per chunk side (256 studs)
 local EXTENT = math.ceil(RADIUS * 1.16 / (CHUNK * VOXEL)) * CHUNK * VOXEL -- half-width of the built area
 local OCEAN = 3200 -- half-width of the open sea around everything
-local ROAD_HALF_WIDTH = 9
+local ROAD_HALF_WIDTH = 9 -- the road surface (built from parts in Roads.luau)
+local ROAD_BLEND = 26 -- how far out the ground is levelled to meet the road
+local PROFILE_STEP = 16
 
 -- Fixed offsets into the noise, so the island looks the same in every match.
 local NX, NZ = 37.17, 91.53
@@ -57,7 +59,7 @@ for _, place in MapLayout.Places do
 	})
 end
 
-type Segment = { AX: number, AZ: number, BX: number, BZ: number, MinX: number, MaxX: number, MinZ: number, MaxZ: number }
+type Segment = { AX: number, AZ: number, BX: number, BZ: number, MinX: number, MaxX: number, MinZ: number, MaxZ: number, Length: number, Profile: { number }, Road: number }
 local segments: { Segment } = {}
 
 local function stopPosition(stop: any): Vector3
@@ -69,11 +71,14 @@ local function stopPosition(stop: any): Vector3
 	return place.Position
 end
 
-for _, road in MapLayout.Roads do
+for roadIndex, road in MapLayout.Roads do
 	for i = 1, #road - 1 do
 		local a, b = stopPosition(road[i]), stopPosition(road[i + 1])
-		local pad = ROAD_HALF_WIDTH + 2
+		local pad = ROAD_BLEND + 2
 		table.insert(segments, {
+			Length = (Vector3.new(b.X, 0, b.Z) - Vector3.new(a.X, 0, a.Z)).Magnitude,
+			Profile = {},
+			Road = roadIndex,
 			AX = a.X,
 			AZ = a.Z,
 			BX = b.X,
@@ -86,9 +91,11 @@ for _, road in MapLayout.Roads do
 	end
 end
 
--- Distance from (x, z) to the nearest road, and that road's direction there.
-function IslandTerrain.roadDistance(x: number, z: number): number
+-- Distance from (x, z) to the nearest road, plus that road segment and how far along it (0..1).
+function IslandTerrain.roadDistance(x: number, z: number): (number, Segment?, number)
 	local best = math.huge
+	local bestSeg: Segment? = nil
+	local bestT = 0
 	for _, s in segments do
 		if x >= s.MinX and x <= s.MaxX and z >= s.MinZ and z <= s.MaxZ then
 			local dx, dz = s.BX - s.AX, s.BZ - s.AZ
@@ -98,10 +105,21 @@ function IslandTerrain.roadDistance(x: number, z: number): number
 			local d = math.sqrt(px * px + pz * pz)
 			if d < best then
 				best = d
+				bestSeg = s
+				bestT = t
 			end
 		end
 	end
-	return best
+	return best, bestSeg, bestT
+end
+
+-- Height of the road surface at a point along a segment (smoothed, so roads don't follow every bump).
+function IslandTerrain.roadHeight(s: Segment, t: number): number
+	local profile = s.Profile
+	local f = t * (#profile - 1) + 1
+	local i = math.clamp(math.floor(f), 1, #profile)
+	local j = math.min(i + 1, #profile)
+	return profile[i] + (profile[j] - profile[i]) * (f - i)
 end
 
 function IslandTerrain.roadSegments(): { Segment }
@@ -118,9 +136,9 @@ function IslandTerrain.coastFraction(x: number, z: number): number
 	return dist / coastRadius(dx / dist, dz / dist)
 end
 
--- Ground height at a point. Also returns which flat place (if any) owns it most,
+-- Ground height before roads are cut in. Also returns which flat place (if any) owns it most,
 -- and how far toward the coast the point is (0 = middle, 1 = coast).
-function IslandTerrain.height(x: number, z: number): (number, string?, number)
+local function baseHeight(x: number, z: number): (number, string?, number)
 	local t = IslandTerrain.coastFraction(x, z)
 	if t > 1.12 then
 		return SEA_FLOOR + 2, nil, t -- open sea, nothing to work out
@@ -177,6 +195,41 @@ function IslandTerrain.height(x: number, z: number): (number, string?, number)
 	return h, if strongest > 0.5 then owner else nil, t
 end
 
+-- Work out each road's height along its length, smoothed, never under the lake or sea.
+for _, seg in segments do
+	local samples = math.max(2, math.ceil(seg.Length / PROFILE_STEP) + 1)
+	local raw = table.create(samples)
+	for k = 1, samples do
+		local t = (k - 1) / (samples - 1)
+		local h = baseHeight(seg.AX + (seg.BX - seg.AX) * t, seg.AZ + (seg.BZ - seg.AZ) * t)
+		raw[k] = math.max(h, SEA + 3)
+	end
+	for k = 1, samples do
+		local sum, n = 0, 0
+		for o = -3, 3 do
+			local v = raw[math.clamp(k + o, 1, samples)]
+			sum += v
+			n += 1
+		end
+		-- Keep the ends exactly where the places are, so roads meet them cleanly.
+		seg.Profile[k] = if k == 1 or k == samples then raw[k] else sum / n
+	end
+end
+
+-- Ground height at a point, with the ground levelled where roads run.
+function IslandTerrain.height(x: number, z: number): (number, string?, number)
+	local h, owner, t = baseHeight(x, z)
+	if t > 1.05 or owner == "Lake" then
+		return h, owner, t
+	end
+	local d, seg, along = IslandTerrain.roadDistance(x, z)
+	if seg and d < ROAD_BLEND then
+		local w = 1 - smoothstep(ROAD_HALF_WIDTH + 2, ROAD_BLEND, d)
+		h = h + (IslandTerrain.roadHeight(seg, along) - h) * w
+	end
+	return h, owner, t
+end
+
 -- True if this point is under the lake's water.
 local LAKE_LEVEL = 0
 local function inLake(x: number, z: number): boolean
@@ -207,8 +260,11 @@ local function surfaceMaterial(x: number, z: number, h: number, owner: string?, 
 	if owner == "Beach" then
 		return M.Sand
 	end
-	if IslandTerrain.roadDistance(x, z) < ROAD_HALF_WIDTH then
-		return M.Asphalt
+	local roadD = IslandTerrain.roadDistance(x, z)
+	if roadD < ROAD_HALF_WIDTH - 1 then
+		return M.Asphalt -- hidden under the road parts
+	elseif roadD < ROAD_HALF_WIDTH + 4 then
+		return M.Ground -- a dirt verge along the road
 	end
 	if owner == "Quarry" then
 		return if math.noise(x / 30, z / 30 + NX) > 0 then M.Sandstone else M.Ground

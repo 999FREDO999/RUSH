@@ -21,6 +21,7 @@ local Kit = require(script.Parent.Map.Kit)
 local IslandTerrain = require(script.Parent.Map.IslandTerrain)
 local Places = require(script.Parent.Map.Places)
 local Wilds = require(script.Parent.Map.Wilds)
+local Roads = require(script.Parent.Map.Roads)
 
 local MapBuilder = {}
 
@@ -103,28 +104,101 @@ end
 -- Warm-up island and place labels
 ---------------------------------------------------------------------------
 
+-- The warm-up island: a small floating island where everyone waits before the drop.
+-- Made of terrain (grass on top, rock hanging underneath) with a few things to look at.
 local function buildLobby()
 	local lobby = Kit.model("WarmupIsland", mapFolder)
 	local top = MapLayout.LobbyPosition
-	local size = 140
+	local radius = 70
+	local terrain = workspace.Terrain
+	local rng = Random.new(42)
 
-	local floor = Kit.box(lobby, CFrame.new(top - Vector3.new(0, 2, 0)), Vector3.new(size, 4, size), Color3.fromRGB(100, 140, 80), Enum.Material.Grass)
-	floor.Name = "Floor"
+	-- Island body: a grassy disc on a cone of rock.
+	terrain:FillCylinder(CFrame.new(top - Vector3.new(0, 3, 0)), 6, radius, Enum.Material.Grass)
+	terrain:FillCylinder(CFrame.new(top - Vector3.new(0, 7, 0)), 4, radius - 2, Enum.Material.Ground)
+	for i = 1, 7 do
+		local r = radius * (1 - i / 8)
+		terrain:FillBall(top - Vector3.new(0, 6 + i * 7, 0), r, Enum.Material.Rock)
+	end
+	for _ = 1, 10 do
+		local a = rng:NextNumber(0, math.pi * 2)
+		local d = rng:NextNumber(10, radius - 16)
+		terrain:FillBall(top + Vector3.new(math.cos(a) * d, -14 - rng:NextNumber(0, 18), math.sin(a) * d), rng:NextNumber(8, 16), Enum.Material.Slate)
+	end
 
-	-- Invisible walls so nobody falls off while waiting.
-	for _, dir in { Vector3.xAxis, -Vector3.xAxis, Vector3.zAxis, -Vector3.zAxis } do
-		local wall = Kit.box(lobby, CFrame.new(top + dir * (size / 2) + Vector3.new(0, 20, 0)), Vector3.new(
-			if dir.X ~= 0 then 2 else size,
-			40,
-			if dir.Z ~= 0 then 2 else size
-		), Color3.new(1, 1, 1))
+	-- A ring of invisible walls (and a ceiling) so nobody falls off while waiting.
+	for i = 0, 31 do
+		local a = i / 32 * math.pi * 2
+		local cf = CFrame.new(top + Vector3.new(math.cos(a) * (radius - 4), 20, math.sin(a) * (radius - 4))) * CFrame.Angles(0, -a, 0)
+		local wall = Kit.box(lobby, cf, Vector3.new(2, 44, radius * 2 * math.pi / 32 + 2), Color3.new(1, 1, 1))
 		wall.Transparency = 1
 		wall.Name = "Wall"
 	end
-	Kit.box(lobby, CFrame.new(top + Vector3.new(0, 60, 0)), Vector3.new(size, 2, size), Color3.new(1, 1, 1)).Transparency = 1
+	Kit.box(lobby, CFrame.new(top + Vector3.new(0, 60, 0)), Vector3.new(radius * 2, 2, radius * 2), Color3.new(1, 1, 1)).Transparency = 1
 
-	for _ = 1, 8 do
-		Kit.rock(lobby, top + Vector3.new(Kit.rng:NextNumber(-55, 55), 0, Kit.rng:NextNumber(-55, 55)), Kit.rng:NextNumber(3, 6))
+	-- A low stone wall and fence just inside the edge, so the edge looks finished.
+	for i = 0, 39 do
+		local a = i / 40 * math.pi * 2
+		local cf = CFrame.new(top + Vector3.new(math.cos(a) * (radius - 6), 0.9, math.sin(a) * (radius - 6))) * CFrame.Angles(0, -a, 0)
+		Kit.box(lobby, cf, Vector3.new(1.6, 1.8, radius * 2 * math.pi / 40 + 0.2), Color3.fromRGB(140, 136, 128), Enum.Material.Cobblestone)
+	end
+
+	-- Cobbled plaza in the middle with the spawn pad, and paths out to the edge.
+	Kit.cylinder(lobby, CFrame.new(top + Vector3.new(0, 0.15, 0)), 0.3, 44, Color3.fromRGB(150, 145, 136), Enum.Material.Cobblestone)
+	for i = 0, 3 do
+		local a = i * math.pi / 2 + math.pi / 4
+		local cf = CFrame.new(top) * CFrame.Angles(0, a, 0) * CFrame.new(0, 0.12, -40)
+		Kit.box(lobby, cf, Vector3.new(6, 0.24, 36), Color3.fromRGB(150, 145, 136), Enum.Material.Cobblestone)
+	end
+
+	-- Trees, benches, lamps, a hut and crates around the plaza.
+	for i = 0, 7 do
+		local a = i / 8 * math.pi * 2 + 0.2
+		local d = rng:NextNumber(34, 52)
+		Kit.oak(lobby, top + Vector3.new(math.cos(a) * d, -0.5, math.sin(a) * d), rng:NextNumber(0.8, 1.1))
+	end
+	for i = 0, 3 do
+		local a = i * math.pi / 2
+		local cf = CFrame.new(top) * CFrame.Angles(0, a, 0)
+		Kit.bench(lobby, cf * CFrame.new(0, 0.3, -26))
+		Kit.lamp(lobby, cf * CFrame.new(8, 0.3, -24))
+		Kit.bush(lobby, (cf * CFrame.new(-10, 0, -30)).Position, 0.9)
+	end
+	Kit.building(lobby, CFrame.new(top + Vector3.new(-30, 0, 30)) * CFrame.Angles(0, math.rad(135), 0), {
+		Size = Vector3.new(14, 10, 12),
+		Loot = 0,
+		Tier = "low",
+		Color = Color3.fromRGB(125, 95, 70),
+	})
+	for _, offset in { Vector3.new(28, 0, -26), Vector3.new(32, 0, -22), Vector3.new(30, 4.5, -24) } do
+		Kit.crate(lobby, CFrame.new(top + offset) * CFrame.Angles(0, rng:NextNumber(0, 1), 0), 4.5)
+	end
+
+	-- A big sign with the game name, facing the plaza.
+	local signCf = CFrame.new(top + Vector3.new(0, 0, 50)) * CFrame.Angles(0, math.pi, 0)
+	for _, x in { -11, 11 } do
+		Kit.box(lobby, signCf * CFrame.new(x, 6, 0), Vector3.new(1, 12, 1), Color3.fromRGB(90, 70, 52), Enum.Material.Wood)
+	end
+	local board = Kit.box(lobby, signCf * CFrame.new(0, 10, 0), Vector3.new(24, 6, 0.6), Color3.fromRGB(40, 42, 46), Enum.Material.WoodPlanks)
+	local surface = Instance.new("SurfaceGui")
+	surface.Face = Enum.NormalId.Front
+	surface.PixelsPerStud = 40
+	surface.LightInfluence = 0.3
+	surface.Parent = board
+	local title = Instance.new("TextLabel")
+	title.Size = UDim2.fromScale(1, 1)
+	title.BackgroundTransparency = 1
+	title.Text = "RUSH"
+	title.Font = Enum.Font.GothamBlack
+	title.TextScaled = true
+	title.TextColor3 = Color3.fromRGB(235, 225, 200)
+	title.Parent = surface
+	-- Flags on the wall.
+	for i = 0, 5 do
+		local a = i / 6 * math.pi * 2
+		local cf = CFrame.new(top + Vector3.new(math.cos(a) * (radius - 9), 0, math.sin(a) * (radius - 9)))
+		Kit.cylinder(lobby, cf * CFrame.new(0, 7, 0), 14, 0.4, Color3.fromRGB(200, 200, 196), Enum.Material.Metal)
+		Kit.ghost(Kit.box(lobby, cf * CFrame.new(0, 12.5, -2), Vector3.new(0.1, 3, 4), Color3.fromRGB(160, 60, 50), Enum.Material.Fabric))
 	end
 
 	local spawn = Instance.new("SpawnLocation")
@@ -134,8 +208,8 @@ local function buildLobby()
 	spawn.Duration = 0 -- no force field
 	spawn.Size = Vector3.new(16, 1, 16)
 	spawn.CFrame = CFrame.new(top + Vector3.new(0, 0.5, 0))
-	spawn.Color = Color3.fromRGB(200, 170, 90)
-	spawn.Material = Enum.Material.SmoothPlastic
+	spawn.Color = Color3.fromRGB(170, 150, 100)
+	spawn.Material = Enum.Material.Slate
 	spawn.TopSurface = Enum.SurfaceType.Smooth
 	spawn.Parent = lobby
 end
@@ -171,10 +245,11 @@ function MapBuilder.build(): { LootSpot }
 	setLighting()
 	IslandTerrain.build()
 	Places.buildAll()
+	Roads.build(mapFolder)
 	Wilds.build(mapFolder)
+	buildLobby()
 	IslandTerrain.clearGrassUnder(Kit.footprints)
 	publishMapData()
-	buildLobby()
 	-- Parent at the end: much faster than adding thousands of parts to the live workspace one by one.
 	mapFolder.Parent = workspace
 
