@@ -458,8 +458,8 @@ end
 local storePage = makePage("STORE")
 local storeScroll = scrollPage(storePage)
 -- Leave room at the top for the section buttons.
-storeScroll.Position = UDim2.fromOffset(0, 70)
-storeScroll.Size = UDim2.new(1, 0, 1, -70)
+storeScroll.Position = UDim2.fromOffset(0, 74)
+storeScroll.Size = UDim2.new(1, 0, 1, -74)
 local rotationLabel: TextLabel
 local shownRotation = -1
 local sectionAnchors: { [string]: GuiObject } = {}
@@ -474,12 +474,13 @@ local STORE_ORDER = { "Outfit", "Backpack", "Breaker", "GunSkin" }
 
 -- Section buttons above the Store: tap one to jump to it.
 local jumpBar = create("Frame", {
-	Size = UDim2.new(1, 0, 0, 62),
+	Position = UDim2.fromOffset(0, -14),
+	Size = UDim2.new(1, 0, 0, 80),
 	BackgroundTransparency = 1,
 	Parent = storePage,
 }, {
 	create("UIGridLayout", {
-		CellSize = UDim2.new(1 / 4, -5, 0, 28),
+		CellSize = UDim2.new(1 / 4, -5, 0, 38),
 		CellPadding = UDim2.fromOffset(6, 4),
 		SortOrder = Enum.SortOrder.LayoutOrder,
 	}),
@@ -494,6 +495,9 @@ local JUMPS = {
 	{ "GET COINS", "Coins" },
 }
 local jumpButtons: { [string]: TextButton } = {}
+local highlightJump: () -> ()
+local forcedJump: string? = nil -- the button you tapped, until you scroll by hand
+local forcedAt = 0
 local function jumpColor(key: string): Color3
 	return if key == "Points" then POINTS elseif key == "Coins" then COIN else WHITE
 end
@@ -511,7 +515,7 @@ for order, jump in JUMPS do
 	}, {
 		create("UICorner", { CornerRadius = UDim.new(0.5, 0) }),
 		create("UIStroke", { Color = WHITE, Transparency = 0.85, Thickness = 1, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }),
-		create("UITextSizeConstraint", { MaxTextSize = 16 }),
+		create("UITextSizeConstraint", { MaxTextSize = 20 }),
 		create("UIPadding", { PaddingTop = UDim.new(0, 6), PaddingBottom = UDim.new(0, 6), PaddingLeft = UDim.new(0, 4), PaddingRight = UDim.new(0, 4) }),
 	})
 	jumpButtons[jump[2]] = button
@@ -519,27 +523,22 @@ for order, jump in JUMPS do
 		local anchor = sectionAnchors[jump[2]]
 		if anchor then
 			local y = anchor.AbsolutePosition.Y - storeScroll.AbsolutePosition.Y + storeScroll.CanvasPosition.Y - 6
-			storeScroll.CanvasPosition = Vector2.new(0, math.max(0, y))
+			local maxScroll = math.max(0, storeScroll.AbsoluteCanvasSize.Y - storeScroll.AbsoluteWindowSize.Y)
+			y = math.clamp(y, 0, maxScroll)
+			-- The tapped section stays lit even if it can't scroll to the top.
+			forcedJump = jump[2]
+			forcedAt = y
+			storeScroll.CanvasPosition = Vector2.new(0, y)
+			highlightJump()
 		end
 	end)
 end
 
--- Lights up the button of the section you're looking at.
+-- Lights up the button of the section you're looking at. Near the bottom the sections
+-- can't reach the top of the list, so the line that decides moves down the list as you
+-- reach the end; that way the last few sections each get their turn.
 local litJump = ""
-local function highlightJump()
-	local current = JUMPS[1][2]
-	local top = storeScroll.AbsolutePosition.Y + 40
-	for _, jump in JUMPS do
-		local anchor = sectionAnchors[jump[2]]
-		if anchor and anchor.Parent and anchor.AbsolutePosition.Y <= top then
-			current = jump[2]
-		end
-	end
-	-- At the very bottom, the last section counts even if its title can't reach the top.
-	local maxScroll = storeScroll.AbsoluteCanvasSize.Y - storeScroll.AbsoluteWindowSize.Y
-	if maxScroll > 0 and storeScroll.CanvasPosition.Y >= maxScroll - 2 then
-		current = JUMPS[#JUMPS][2]
-	end
+local function setLit(current: string)
 	if current == litJump then
 		return
 	end
@@ -551,6 +550,27 @@ local function highlightJump()
 		button.TextColor3 = if on then DARK_TEXT else jumpColor(key)
 	end
 end
+highlightJump = function()
+	if forcedJump and math.abs(storeScroll.CanvasPosition.Y - forcedAt) <= 4 then
+		setLit(forcedJump)
+		return
+	end
+	forcedJump = nil
+	local window = storeScroll.AbsoluteWindowSize.Y
+	local maxScroll = math.max(0, storeScroll.AbsoluteCanvasSize.Y - window)
+	local scrolled = storeScroll.CanvasPosition.Y
+	local reach = window * 0.6
+	local t = if maxScroll > 0 then math.clamp((scrolled - (maxScroll - reach)) / reach, 0, 1) else 0
+	local line = storeScroll.AbsolutePosition.Y + 40 + t * (window - 90)
+	local current = JUMPS[1][2]
+	for _, jump in JUMPS do
+		local anchor = sectionAnchors[jump[2]]
+		if anchor and anchor.Parent and anchor.AbsolutePosition.Y <= line then
+			current = jump[2]
+		end
+	end
+	setLit(current)
+end
 storeScroll:GetPropertyChangedSignal("CanvasPosition"):Connect(highlightJump)
 storeScroll:GetPropertyChangedSignal("AbsoluteCanvasSize"):Connect(highlightJump)
 
@@ -561,6 +581,43 @@ local function priceText(item: any): (string, Color3)
 	return `{item.Price} coins`, COIN
 end
 
+-- Trying on an outfit or backpack you don't own yet: the server dresses your character
+-- on your stage (only until you leave the Store). Camos are tried on your device.
+local previewRemote = Remotes.get("PreviewLook")
+local lookPreviewOn = false
+local function tryOn(category: string, id: string)
+	if category == "GunSkin" or category == "Breaker" then
+		previewCamo = { Category = category :: string, Id = id }
+	else
+		previewRemote:FireServer(category, id)
+		lookPreviewOn = true
+	end
+	showOff(category)
+end
+local function stopTryOn()
+	previewCamo = nil
+	if lookPreviewOn then
+		lookPreviewOn = false
+		previewRemote:FireServer(nil, nil)
+	end
+end
+
+local function pillButton(parent: Instance, props: { [string]: any }): TextButton
+	local base: { [string]: any } = {
+		AutoButtonColor = true,
+		Font = FONT_HEAVY,
+		TextScaled = true,
+		Parent = parent,
+	}
+	for key, value in props do
+		base[key] = value
+	end
+	return create("TextButton", base, {
+		create("UICorner", { CornerRadius = UDim.new(0.5, 0) }),
+		create("UIPadding", { PaddingTop = UDim.new(0, 7), PaddingBottom = UDim.new(0, 7), PaddingLeft = UDim.new(0, 6), PaddingRight = UDim.new(0, 6) }),
+	})
+end
+
 local function storeCard(parent: Instance, order: number, category: string, item: any, owned: { [string]: boolean })
 	local isOwned = Cosmetics.owns(owned, category, item.Id)
 	local premium = item.PricePoints ~= nil
@@ -569,58 +626,70 @@ local function storeCard(parent: Instance, order: number, category: string, item
 		LayoutOrder = order,
 		Parent = parent,
 	}, { corner(12), create("UIStroke", { Color = if premium then POINTS else Color3.fromRGB(60, 62, 76), Transparency = if premium then 0.4 else 0, Thickness = 1 }) })
-	swatchRow(cardFrame, Cosmetics.swatch(category, item), 56)
-	-- Tap the colours to try the item: camos show on what you're holding, the rest turn you
-	-- to show that spot.
-	local tryButton = create("TextButton", {
-		Position = UDim2.fromOffset(0, 0),
-		Size = UDim2.new(1, 0, 0, 72),
+	swatchRow(cardFrame, Cosmetics.swatch(category, item), 50)
+	-- Tapping the colours tries the item on too.
+	local tapArea = create("TextButton", {
+		Size = UDim2.new(1, 0, 0, 66),
 		BackgroundTransparency = 1,
 		Text = "",
 		Parent = cardFrame,
 	})
-	tryButton.Activated:Connect(function()
-		if category == "GunSkin" or category == "Breaker" then
-			previewCamo = { Category = category :: string, Id = item.Id :: string }
-		end
-		showOff(category)
+	tapArea.Activated:Connect(function()
+		tryOn(category, item.Id)
 	end)
-	text({ Position = UDim2.fromOffset(10, 70), Size = UDim2.new(1, -20, 0, 22), Text = item.Name, TextXAlignment = Enum.TextXAlignment.Left, Parent = cardFrame })
+	text({ Position = UDim2.fromOffset(10, 66), Size = UDim2.new(1, -20, 0, 30), Font = FONT_HEAVY, Text = item.Name, TextXAlignment = Enum.TextXAlignment.Left, Parent = cardFrame })
 	text({
-		Position = UDim2.fromOffset(10, 94),
-		Size = UDim2.new(1, -20, 0, 16),
+		Position = UDim2.fromOffset(10, 98),
+		Size = UDim2.new(1, -20, 0, 20),
 		TextScaled = false,
-		TextSize = 14,
-		Text = if isOwned then `{Cosmetics.CategoryNames[category]}  ·  OWNED` elseif premium then `{Cosmetics.CategoryNames[category]}  ·  PREMIUM` else Cosmetics.CategoryNames[category],
+		TextSize = 17,
+		Text = if isOwned then "OWNED" elseif premium then "PREMIUM" else Cosmetics.CategoryNames[category],
 		TextColor3 = if premium and not isOwned then POINTS else GREY_TEXT,
 		TextXAlignment = Enum.TextXAlignment.Left,
 		Parent = cardFrame,
 	})
-	local label, color = priceText(item)
-	-- Owned items get EQUIP / UNEQUIP instead of a price.
-	local isOn = isOwned and player:GetAttribute(`Equipped{category}`) == item.Id
-	local buttonText = if not isOwned then label elseif isOn then "UNEQUIP" else "EQUIP"
-	local buyButton = create("TextButton", {
-		Position = UDim2.new(0, 10, 1, -40),
-		Size = UDim2.new(1, -20, 0, 30),
-		BackgroundColor3 = if not isOwned then color elseif isOn then Color3.fromRGB(60, 62, 70) else WHITE,
-		AutoButtonColor = true,
-		Font = FONT_HEAVY,
-		Text = buttonText,
-		TextScaled = true,
-		TextColor3 = if isOn then WHITE else DARK_TEXT,
-		Parent = cardFrame,
-	}, { create("UICorner", { CornerRadius = UDim.new(0.5, 0) }), create("UIPadding", { PaddingTop = UDim.new(0, 6), PaddingBottom = UDim.new(0, 6) }) })
-	buyButton.Activated:Connect(function()
-		previewCamo = nil
-		if not isOwned then
+
+	if not isOwned then
+		-- PREVIEW and the price side by side.
+		local label, color = priceText(item)
+		local preview = pillButton(cardFrame, {
+			Position = UDim2.new(0, 8, 1, -44),
+			Size = UDim2.new(0.5, -11, 0, 34),
+			BackgroundColor3 = Color3.fromRGB(60, 62, 72),
+			Text = "PREVIEW",
+			TextColor3 = WHITE,
+		})
+		preview.Activated:Connect(function()
+			tryOn(category, item.Id)
+		end)
+		local buy = pillButton(cardFrame, {
+			Position = UDim2.new(0.5, 3, 1, -44),
+			Size = UDim2.new(0.5, -11, 0, 34),
+			BackgroundColor3 = color,
+			Text = label,
+			TextColor3 = DARK_TEXT,
+		})
+		buy.Activated:Connect(function()
+			stopTryOn()
 			Remotes.get("Buy"):FireServer(category, item.Id)
-		elseif isOn then
-			-- Unequip: back to the free default for that slot.
-			equipRemote:FireServer(category, Cosmetics.Defaults[category])
-		else
-			equipRemote:FireServer(category, item.Id)
-		end
+			showOff(category)
+		end)
+		return
+	end
+
+	-- Owned items get EQUIP / UNEQUIP.
+	local isOn = player:GetAttribute(`Equipped{category}`) == item.Id
+	local equip = pillButton(cardFrame, {
+		Position = UDim2.new(0, 8, 1, -44),
+		Size = UDim2.new(1, -16, 0, 34),
+		BackgroundColor3 = if isOn then Color3.fromRGB(60, 62, 70) else WHITE,
+		Text = if isOn then "UNEQUIP" else "EQUIP",
+		TextColor3 = if isOn then WHITE else DARK_TEXT,
+	})
+	equip.Activated:Connect(function()
+		stopTryOn()
+		-- Unequip puts the slot back to its free default.
+		equipRemote:FireServer(category, if isOn then Cosmetics.Defaults[category] else item.Id)
 		showOff(category)
 	end)
 end
@@ -700,7 +769,7 @@ local function rebuildStore()
 	for _, category in STORE_ORDER do
 		sectionAnchors[category] = heading(storeScroll, Cosmetics.StoreSectionNames[category], order)
 		smallNote(storeScroll, SECTION_INFO[category], order + 1)
-		local cards = grid(storeScroll, order + 2, Vector2.new(165, 164))
+		local cards = grid(storeScroll, order + 2, Vector2.new(165, 172))
 		local todays: { any } = byCategory[category] or {}
 		for index, item in todays do
 			storeCard(cards, index, category, item, owned)
@@ -959,7 +1028,9 @@ local function updateHeldItem()
 	local inMenu = currentPage == "LOCKER" or currentPage == "STORE"
 	if not inMenu then
 		heldSlot = "Breaker"
-		previewCamo = nil
+	end
+	if currentPage ~= "STORE" and (previewCamo or lookPreviewOn) then
+		stopTryOn()
 	end
 	local wanted: string? = nil
 	if inMenu and character then

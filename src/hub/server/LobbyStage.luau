@@ -7,6 +7,7 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Cosmetics = require(ReplicatedStorage.Shared.Cosmetics)
+local Remotes = require(ReplicatedStorage.Shared.Remotes)
 
 local LobbyStage = {}
 
@@ -24,6 +25,14 @@ local GLOW_TRANSPARENCY = 0.45 -- dims the neon a little without changing its co
 local folder: Folder
 local stages: { [number]: Vector3 } = {}
 local slotOf: { [Player]: number } = {}
+-- Store items being tried on (not owned yet): Category = Id. Only shown on your own stage.
+local previews: { [Player]: { [string]: string } } = {}
+
+-- The outfit and backpack to show: a Store try-on if there is one, otherwise your picks.
+local function looks(player: Player): (string?, string?)
+	local preview: { [string]: string } = previews[player] or {}
+	return preview.Outfit or player:GetAttribute("EquippedOutfit") :: string?, preview.Backpack or player:GetAttribute("EquippedBackpack") :: string?
+end
 
 local function box(parent: Instance, cframe: CFrame, size: Vector3, color: Color3, material: Enum.Material?): Part
 	local p = Instance.new("Part")
@@ -158,7 +167,8 @@ function LobbyStage.place(player: Player, character: Model)
 	root.Anchored = true
 
 	task.spawn(function()
-		Cosmetics.applyOutfit(player, humanoid, player:GetAttribute("EquippedOutfit") :: string?, player:GetAttribute("EquippedBackpack") :: string?)
+		local outfit, backpack = looks(player)
+		Cosmetics.applyOutfit(player, humanoid, outfit, backpack)
 	end)
 end
 
@@ -167,7 +177,8 @@ local function redress(player: Player)
 	local character = player.Character
 	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
 	if humanoid then
-		Cosmetics.applyOutfit(player, humanoid, player:GetAttribute("EquippedOutfit") :: string?, player:GetAttribute("EquippedBackpack") :: string?)
+		local outfit, backpack = looks(player)
+		Cosmetics.applyOutfit(player, humanoid, outfit, backpack)
 	end
 end
 
@@ -217,12 +228,34 @@ function LobbyStage.init(loadPlayer: (Player) -> ())
 			LobbyStage.place(player, player.Character)
 		end
 	end
+	-- Store try-ons. Any outfit or backpack can be tried; only buying makes it yours.
+	Remotes.get("PreviewLook").OnServerEvent:Connect(function(player, category: any, id: any)
+		if category == nil then
+			if previews[player] then
+				previews[player] = nil
+				redress(player)
+			end
+			return
+		end
+		if (category ~= "Outfit" and category ~= "Backpack") or type(id) ~= "string" or not Cosmetics.find(category, id) then
+			return
+		end
+		local preview = previews[player] or {}
+		if preview[category] == id then
+			return
+		end
+		preview[category] = id
+		previews[player] = preview
+		redress(player)
+	end)
+
 	Players.PlayerAdded:Connect(onPlayer)
 	for _, player in Players:GetPlayers() do
 		task.spawn(onPlayer, player)
 	end
 	Players.PlayerRemoving:Connect(function(player)
 		slotOf[player] = nil
+		previews[player] = nil
 	end)
 	print("[RUSH] Lobby ready.")
 end
