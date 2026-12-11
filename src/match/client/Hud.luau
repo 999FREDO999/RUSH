@@ -219,11 +219,12 @@ local function buildScreen()
 		Parent = player:WaitForChild("PlayerGui"),
 	})
 
-	-- Top middle: state / storm timer, players alive, eliminations.
+	-- Bottom-right corner: state / storm timer, players alive, eliminations
+	-- (weapon and ammo sit just above it).
 	local top = create("Frame", {
-		AnchorPoint = Vector2.new(0.5, 0),
-		Position = UDim2.new(0.5, 0, 0, 8),
-		Size = UDim2.fromOffset(420, 62),
+		AnchorPoint = Vector2.new(1, 1),
+		Position = UDim2.new(1, -8, 1, -8),
+		Size = UDim2.fromOffset(340, 62),
 		BackgroundColor3 = PANEL,
 		BackgroundTransparency = 0.35,
 		Parent = gui,
