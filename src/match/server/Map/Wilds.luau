@@ -16,18 +16,34 @@ local SEA = MapLayout.SeaLevel
 
 -- How many of each thing to place. Raise these for an even denser island.
 local COUNTS = {
-	Trees = 1300,
-	Bushes = 1000,
-	Rocks = 380,
-	Logs = 90,
-	Cabins = 44,
-	Hamlets = 9,
-	Ruins = 8,
-	Camps = 14,
-	RoadsideStops = 8,
-	RoadCars = 40,
-	CrateStacks = 70,
+	Trees = 1700,
+	Bushes = 1400,
+	Rocks = 480,
+	Logs = 120,
+	Cabins = 60,
+	Hamlets = 15,
+	Ruins = 12,
+	Camps = 16,
+	RoadsideStops = 12,
+	RoadCars = 50,
+	CrateStacks = 90,
+	Farmsteads = 7,
+	Scrapyards = 4,
+	Nurseries = 4,
+	WaterTowers = 6,
 }
+
+-- Trees, bushes and rocks may also grow in the outer part of these places (as a fraction
+-- of the place's radius), so their edges blend into the countryside.
+local NATURE_INSIDE = {
+	Mall = 0.9,
+	Power = 0.85,
+	Tower = 0.7,
+	Camp = 0.6,
+	Sawmill = 0.85,
+	Suburb = 0.92,
+	Lighthouse = 0.85,
+} :: { [string]: number }
 
 -- Forests grow where this noise is high, so trees come in woods and clearings, not evenly.
 local function forestDensity(x: number, z: number): number
@@ -46,10 +62,12 @@ local function randomPoint(): (number, number)
 end
 
 -- Is this spot free to put something on? Not in a place, not on a road, not underwater.
-local function isOpen(x: number, z: number, placeMargin: number, roadMargin: number): (boolean, number)
+-- nature = true lets trees and bushes into the outer edge of some places.
+local function isOpen(x: number, z: number, placeMargin: number, roadMargin: number, nature: boolean?): (boolean, number)
 	for _, place in MapLayout.Places do
 		local dx, dz = x - place.Position.X, z - place.Position.Z
-		if dx * dx + dz * dz < (place.Radius + placeMargin) ^ 2 then
+		local inside = if nature then NATURE_INSIDE[place.Kind] or 1 else 1
+		if dx * dx + dz * dz < (place.Radius * inside + placeMargin) ^ 2 then
 			return false, 0
 		end
 	end
@@ -67,12 +85,12 @@ local function isOpen(x: number, z: number, placeMargin: number, roadMargin: num
 end
 
 -- Tries random spots until it has placed `count` things (or gives up).
-local function scatter(count: number, placeMargin: number, roadMargin: number, accept: ((number, number) -> boolean)?, make: (Vector3) -> ())
+local function scatter(count: number, placeMargin: number, roadMargin: number, accept: ((number, number) -> boolean)?, make: (Vector3) -> (), nature: boolean?)
 	local placed, tries = 0, 0
 	while placed < count and tries < count * 25 do
 		tries += 1
 		local x, z = randomPoint()
-		local ok, h = isOpen(x, z, placeMargin, roadMargin)
+		local ok, h = isOpen(x, z, placeMargin, roadMargin, nature)
 		if ok and (accept == nil or accept(x, z)) then
 			make(Vector3.new(x, h, z))
 			placed += 1
@@ -144,6 +162,123 @@ local function powerLines(parent: Instance)
 				previousTop = nil
 			end
 		end
+	end
+end
+
+
+-- True if the ground within r of (x, z) is within tol studs of flat.
+local function flatEnough(x: number, z: number, r: number, tol: number): boolean
+	local lo, hi = math.huge, -math.huge
+	for i = 0, 8 do
+		local a = i / 8 * math.pi * 2
+		local d = if i == 8 then 0 else r
+		local h = groundAt(x + math.cos(a) * d, z + math.sin(a) * d)
+		lo, hi = math.min(lo, h), math.max(hi, h)
+	end
+	return hi - lo <= tol
+end
+
+-- A farmstead: farmhouse, barn, silo, tractor, a fenced paddock and hay. Sometimes a
+-- glasshouse or a water tower.
+local function farmstead(parent: Instance, p: Vector3)
+	local m = Kit.model("Farmstead", parent)
+	local base = CFrame.new(p) * Kit.anyYaw()
+	local function onGround(local_: CFrame): CFrame
+		local w = base * local_
+		return CFrame.new(w.X, groundAt(w.X, w.Z), w.Z) * (w - w.Position)
+	end
+	Kit.building(m, onGround(CFrame.new(-22, 0, -14)), { Size = Vector3.new(24, 11, 20), Floors = 2, Loot = 2, Tier = "medium", Foundation = 6, Interior = "Home" })
+	Kit.building(m, onGround(CFrame.new(22, 0, -8) * CFrame.Angles(0, math.rad(90), 0)), {
+		Size = Vector3.new(30, 15, 24),
+		Loot = 3,
+		Tier = "medium",
+		Color = Color3.fromRGB(130, 52, 44),
+		RoofColor = Color3.fromRGB(70, 70, 74),
+		Roof = "Gable",
+		Material = Enum.Material.WoodPlanks,
+		DoorWidth = 12,
+		Interior = "Warehouse",
+		Foundation = 6,
+	})
+	Kit.silo(m, onGround(CFrame.new(42, -1, 18)))
+	Kit.addFootprint(onGround(CFrame.new(42, 0, 18)), Vector3.new(12, 0, 12))
+	Kit.tractor(m, onGround(CFrame.new(4, 0, 6) * Kit.anyYaw()))
+	Kit.addFootprint(onGround(CFrame.new(4, 0, 6)), Vector3.new(8, 0, 10))
+	-- Paddock fence and hay bales.
+	local corners = { Vector3.new(-30, 0, 14), Vector3.new(8, 0, 14), Vector3.new(8, 0, 44), Vector3.new(-30, 0, 44) }
+	for i = 1, 4 do
+		local a = (base * CFrame.new(corners[i])).Position
+		local b = (base * CFrame.new(corners[i % 4 + 1])).Position
+		Kit.fence(m, Vector3.new(a.X, groundAt(a.X, a.Z), a.Z), Vector3.new(b.X, groundAt(b.X, b.Z), b.Z))
+	end
+	for _ = 1, 3 do
+		Kit.hayBale(m, onGround(CFrame.new(rng:NextNumber(-24, 2), -0.3, rng:NextNumber(20, 38)) * Kit.anyYaw()))
+	end
+	Kit.addFootprint(base * CFrame.new(-11, 0, 29), Vector3.new(38, 0, 30))
+	if rng:NextNumber() < 0.5 then
+		Kit.greenhouse(m, onGround(CFrame.new(-40, 0, -46)), 18, 12, "medium")
+	else
+		Kit.waterTower(m, onGround(CFrame.new(-44, 0, -44)), "medium")
+	end
+	Kit.addSpot((onGround(CFrame.new(0, 1.5, -2))).Position, "low")
+end
+
+-- A scrapyard: a metal fence around piles of wrecked cars, tyres, a container and an office.
+local function scrapyard(parent: Instance, p: Vector3)
+	local m = Kit.model("Scrapyard", parent)
+	local base = CFrame.new(p) * Kit.anyYaw()
+	Kit.addFootprint(base, Vector3.new(70, 0, 56))
+	local sheet = Color3.fromRGB(110, 104, 96)
+	-- Corrugated fence with a gate gap at the front.
+	for i = 0, 3 do
+		local side = base * CFrame.Angles(0, i * math.pi / 2, 0)
+		local half = if i % 2 == 0 then 28 else 35
+		local length = if i % 2 == 0 then 70 else 56
+		for x = -length / 2 + 3, length / 2 - 3, 6 do
+			if not (i == 0 and math.abs(x) < 8) then
+				local w = side * CFrame.new(x, 0, -half)
+				local h = groundAt(w.X, w.Z)
+				Kit.box(m, CFrame.new(w.X, h + 3.5, w.Z) * (w - w.Position), Vector3.new(6.1, 8, 0.3), sheet:Lerp(Color3.fromRGB(130, 90, 60), rng:NextNumber(0, 0.5)), Enum.Material.CorrodedMetal)
+			end
+		end
+	end
+	-- Wrecks: some in pairs, one on top of another.
+	for i = 1, 7 do
+		local local_ = CFrame.new(rng:NextNumber(-26, 26), 0, rng:NextNumber(-8, 20)) * Kit.anyYaw()
+		local w = base * local_
+		local cf = CFrame.new(w.X, groundAt(w.X, w.Z), w.Z) * (w - w.Position)
+		Kit.car(m, cf, Color3.fromRGB(90, 70, 55):Lerp(Color3.fromRGB(70, 75, 80), rng:NextNumber()), true)
+		if i <= 2 then
+			-- Resting on the roof of the one below (so it is not snapped to the ground).
+			Kit.car(m, cf * CFrame.new(0, 4.3, 0) * CFrame.Angles(0, rng:NextNumber(-0.4, 0.4), 0), nil, true)
+			table.remove(Kit.toSettle)
+		end
+	end
+	for _ = 1, 4 do
+		local w = base * CFrame.new(rng:NextNumber(-30, 30), 0, rng:NextNumber(-24, 24))
+		Kit.tyrePile(m, CFrame.new(w.X, groundAt(w.X, w.Z) - 0.2, w.Z))
+	end
+	local cw = base * CFrame.new(-24, 0, -18) * CFrame.Angles(0, math.rad(90), 0)
+	Kit.container(m, CFrame.new(cw.X, groundAt(cw.X, cw.Z) - 0.3, cw.Z) * (cw - cw.Position), "medium")
+	local ow = base * CFrame.new(24, 0, -18)
+	Kit.shed(m, CFrame.new(ow.X, groundAt(ow.X, ow.Z), ow.Z) * (ow - ow.Position), "medium", 4)
+	Kit.addSpot((base * CFrame.new(0, 1.5, 0)).Position, "medium")
+	Kit.addSpot((base * CFrame.new(10, 1.5, 14)).Position, "low")
+end
+
+-- A plant nursery: a few glasshouses, a potting shed and sometimes a water tower.
+local function nursery(parent: Instance, p: Vector3)
+	local m = Kit.model("Nursery", parent)
+	local base = CFrame.new(p) * Kit.anyYaw()
+	for i = 0, rng:NextInteger(1, 2) do
+		local w = base * CFrame.new(-24 + i * 24, 0, 0)
+		Kit.greenhouse(m, CFrame.new(w.X, groundAt(w.X, w.Z) - 0.3, w.Z) * (w - w.Position), 20, 14, "low")
+	end
+	local sw = base * CFrame.new(0, 0, 22) * CFrame.Angles(0, math.pi, 0)
+	Kit.shed(m, CFrame.new(sw.X, groundAt(sw.X, sw.Z), sw.Z) * (sw - sw.Position), "low", 4)
+	if rng:NextNumber() < 0.4 then
+		local tw = base * CFrame.new(36, 0, 22)
+		Kit.waterTower(m, CFrame.new(tw.X, groundAt(tw.X, tw.Z), tw.Z), "medium")
 	end
 end
 
@@ -224,6 +359,28 @@ function Wilds.build(parent: Instance)
 		Kit.fence(m, p + (yaw * CFrame.new(-20, 0, 14)).Position, p + (yaw * CFrame.new(20, 0, 14)).Position)
 	end)
 
+	-- Farmsteads, scrapyards, plant nurseries and water towers fill the gaps between places.
+	scatter(COUNTS.Farmsteads, 90, 20, function(x, z)
+		return flatEnough(x, z, 45, 8) and forestDensity(x, z) < 0.2
+	end, function(p)
+		farmstead(buildings, p)
+	end)
+	scatter(COUNTS.Scrapyards, 70, 16, function(x, z)
+		return flatEnough(x, z, 36, 5)
+	end, function(p)
+		scrapyard(buildings, p)
+	end)
+	scatter(COUNTS.Nurseries, 60, 14, function(x, z)
+		return flatEnough(x, z, 34, 4)
+	end, function(p)
+		nursery(buildings, p)
+	end)
+	scatter(COUNTS.WaterTowers, 40, 14, function(x, z)
+		return flatEnough(x, z, 12, 3)
+	end, function(p)
+		Kit.waterTower(buildings, CFrame.new(p) * Kit.anyYaw(), "medium")
+	end)
+
 	-- Ruins: broken stone walls to fight around.
 	scatter(COUNTS.Ruins, 40, 14, nil, function(p)
 		local m = Kit.model("Ruin", wilds)
@@ -299,16 +456,16 @@ function Wilds.build(parent: Instance)
 		local h = p.Y
 		local kind = if h > 30 then "Pine" elseif forestDensity(p.X, p.Z) > 0.35 then Kit.pick({ "Pine", "Oak" }) else nil
 		Kit.tree(forest, p - Vector3.new(0, 0.6, 0), kind)
-	end)
+	end, true)
 
 	scatter(COUNTS.Bushes, 4, 2, nil, function(p)
 		Kit.bush(undergrowth, p - Vector3.new(0, 0.5, 0))
-	end)
+	end, true)
 
 	scatter(COUNTS.Rocks, 6, 3, nil, function(p)
 		local big = rng:NextNumber() < 0.2
 		Kit.rock(rocks, p - Vector3.new(0, 1, 0), if big then rng:NextNumber(10, 18) else rng:NextNumber(3, 8))
-	end)
+	end, true)
 
 	scatter(COUNTS.Logs, 8, 3, function(x, z)
 		return forestDensity(x, z) > 0

@@ -250,6 +250,43 @@ IslandTerrain.LakeLevel = LAKE_LEVEL
 -- Ground materials
 ---------------------------------------------------------------------------
 
+-- Roads stop at the edge of a place; the place has its own streets or car park.
+function IslandTerrain.insidePlace(x: number, z: number): boolean
+	for _, place in MapLayout.Places do
+		local dx, dz = x - place.Position.X, z - place.Position.Z
+		if place.Kind == "Town" then
+			-- The town's street grid is a square.
+			if math.abs(dx) < place.Radius - 18 and math.abs(dz) < place.Radius - 18 then
+				return true
+			end
+		else
+			local stop = if place.Kind == "Lake" then place.Radius + 50 else place.Radius * 0.6
+			if dx * dx + dz * dz < stop * stop then
+				return true
+			end
+		end
+	end
+	return false
+end
+
+-- How far into a place a point is: 0 in the middle, 1 at its edge. The town and the fort
+-- are laid out as squares, so they measure square.
+local flatByKind: { [string]: Flat } = {}
+for _, f in flats do
+	flatByKind[f.Kind] = f
+end
+local function placeDepth(x: number, z: number, kind: string): number
+	local f = flatByKind[kind]
+	if not f then
+		return 2
+	end
+	local dx, dz = x - f.X, z - f.Z
+	if kind == "Town" or kind == "Fort" then
+		return math.max(math.abs(dx), math.abs(dz)) / f.R
+	end
+	return math.sqrt(dx * dx + dz * dz) / f.R
+end
+
 local function surfaceMaterial(x: number, z: number, h: number, owner: string?, t: number): Enum.Material
 	if h < SEA + 3 and t > 0.8 then
 		return M.Sand
@@ -260,7 +297,7 @@ local function surfaceMaterial(x: number, z: number, h: number, owner: string?, 
 	if owner == "Beach" then
 		return M.Sand
 	end
-	local roadD = IslandTerrain.roadDistance(x, z)
+	local roadD = if IslandTerrain.insidePlace(x, z) then math.huge else IslandTerrain.roadDistance(x, z)
 	if roadD < ROAD_HALF_WIDTH - 1 then
 		return M.Asphalt -- hidden under the road parts
 	elseif roadD < ROAD_HALF_WIDTH + 4 then
@@ -269,14 +306,19 @@ local function surfaceMaterial(x: number, z: number, h: number, owner: string?, 
 	if owner == "Quarry" then
 		return if math.noise(x / 30, z / 30 + NX) > 0 then M.Sandstone else M.Ground
 	end
-	if owner == "Port" or owner == "Power" then
+	-- Hard ground only in the built-up middle of a place; grass and dirt around its edges.
+	local depth = if owner then placeDepth(x, z, owner) else 2
+	if (owner == "Port" or owner == "Power") and depth < 0.8 then
 		return M.Concrete
 	end
-	if owner == "Fort" then
+	if owner == "Fort" and depth < 0.8 then
 		return M.Mud
 	end
-	if owner == "Town" or owner == "Mall" then
+	if owner == "Town" and depth < 0.93 then
 		return M.Pavement
+	end
+	if owner == "Mall" and depth < 0.85 then
+		return M.Grass -- the car park, paths and plazas are built from parts on top
 	end
 	if h > 58 then
 		return M.Rock

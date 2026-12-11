@@ -5,8 +5,10 @@
 -- weapon, the ammo and the fire rate, does the bullet raycast itself, and deals damage.
 -- (Design doc, "Cheat safety".)
 
+local Debris = game:GetService("Debris")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local TweenService = game:GetService("TweenService")
 
 local Items = require(ReplicatedStorage.Shared.Items)
 local MatchConfig = require(ReplicatedStorage.Shared.MatchConfig)
@@ -146,7 +148,9 @@ local function fireGun(player: Player, character: Model, head: BasePart, tool: T
 	local headshot = false
 
 	for _ = 1, def.Pellets do
-		local pelletDir = applySpread(direction, def.Spread)
+		-- Crouching steadies your aim.
+		local spread = if character:GetAttribute("Crouching") then def.Spread * 0.65 else def.Spread
+		local pelletDir = applySpread(direction, spread)
 		local result = Breakables.raycast(origin, pelletDir * def.Range, params)
 		table.insert(hitPoints, if result then result.Position else origin + pelletDir * def.Range)
 		if result then
@@ -180,11 +184,49 @@ local function fireGun(player: Player, character: Model, head: BasePart, tool: T
 	end
 end
 
+-- Built-in Roblox sounds (no uploads needed).
+local SWING_SOUND = "rbxasset://sounds/swordslash.wav"
+local HIT_SOUND = "rbxasset://sounds/swordlunge.wav"
+
+local function playSound(parent: Instance, id: string, speed: number, volume: number)
+	local sound = Instance.new("Sound")
+	sound.SoundId = id
+	sound.PlaybackSpeed = speed
+	sound.Volume = volume
+	sound.RollOffMaxDistance = 80
+	sound.Parent = parent
+	sound:Play()
+	Debris:AddItem(sound, 2)
+end
+
+-- A quick flash where a melee hit lands, so you can see it connected.
+local function impactFlash(position: Vector3)
+	local flash = Instance.new("Part")
+	flash.Shape = Enum.PartType.Ball
+	flash.Anchored = true
+	flash.CanCollide = false
+	flash.CanQuery = false
+	flash.CanTouch = false
+	flash.CastShadow = false
+	flash.Material = Enum.Material.Neon
+	flash.Color = Color3.fromRGB(255, 235, 190)
+	flash.Size = Vector3.new(0.8, 0.8, 0.8)
+	flash.CFrame = CFrame.new(position)
+	flash.Parent = workspace
+	TweenService:Create(flash, TweenInfo.new(0.18), { Size = Vector3.new(2.6, 2.6, 2.6), Transparency = 1 }):Play()
+	Debris:AddItem(flash, 0.25)
+end
+
 local function swingMelee(player: Player, character: Model, head: BasePart, root: BasePart, def: any, target: Vector3)
+	-- Everyone sees the swing: each player's device animates the arm when this changes.
+	character:SetAttribute("SwingKind", def.DisplayName)
+	character:SetAttribute("Swing", ((character:GetAttribute("Swing") :: number?) or 0) + 1)
+	playSound(root, SWING_SOUND, if def.DisplayName == "Fists" then 1.4 else 1, 0.5)
+
 	local params = rayParams(character)
 	local origin = head.Position
 	local toward = target - origin
-	local directions = { root.CFrame.LookVector }
+	local directions = { root.CFrame.LookVector, (root.CFrame.LookVector - Vector3.new(0, 0.5, 0)).Unit }
 	if toward.Magnitude > 0.5 then
 		table.insert(directions, 1, toward.Unit)
 	end
@@ -195,8 +237,10 @@ local function swingMelee(player: Player, character: Model, head: BasePart, root
 			return
 		end
 		local humanoid = result and humanoidFromHit(result.Instance)
-		if humanoid then
+		if result and humanoid then
 			local hit = Combat.damage(humanoid, def.Damage, player, def.DisplayName)
+			impactFlash(result.Position)
+			playSound(result.Instance, HIT_SOUND, 0.8, 0.7)
 			if hit.Dealt > 0 then
 				hitRemote:FireClient(player, hit.Dealt, false, hit.Eliminated)
 			end
@@ -303,6 +347,8 @@ local function onFire(player: Player, target: any)
 end
 
 function Weapons.init()
+	-- Crouching lives in its own file; it is started here so Main doesn't need to change.
+	require(script.Parent.Crouch).init()
 	fireRemote.OnServerEvent:Connect(onFire)
 	reloadRemote.OnServerEvent:Connect(function(player)
 		local character = player.Character

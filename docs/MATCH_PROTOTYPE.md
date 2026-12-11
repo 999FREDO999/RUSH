@@ -58,8 +58,12 @@ What happens:
    **JUMP!** button) to jump. You glide down slowly; steer with **WASD**. If you don't jump,
    you're dropped at the end of the line.
 3. **Loot:** walk up to glowing blocks and press **E** to pick them up. Weapons go in your
-   hotbar (keys **1** to **6**), ammo goes into your pockets, heals stack.
-4. **Fight:** **click** to fire (hold for the Ranger Rifle), **R** to reload. Five
+   hotbar (keys **1** to **8**), ammo goes into your pockets, heals stack. A gun you pick up
+   for the first time comes with two magazines of spare ammo.
+4. **Fight:** **click** to fire (hold for the Ranger Rifle), **R** to reload. With nothing
+   selected (press the selected number again to put it away), **click** to punch; with the
+   Breaker selected, click to swing it. **C** (or Ctrl) to crouch: slower, lower and steadier
+   aim; jump to stand up. Five
    **practice dummies** stand in Old Town (in Studio only) so you can try the weapons alone.
    Press **Shift** for shift-lock if you prefer aiming with the camera.
 5. **Storm:** the purple wall shrinks in 7 stages. The minimap (top right) shows the

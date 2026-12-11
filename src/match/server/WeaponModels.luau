@@ -218,7 +218,9 @@ function WeaponModels.dressFloorItem(part: BasePart, itemId: string, rarityColor
 	if not design then
 		return
 	end
-	local scale = if isGun then 1.25 else 1.3
+	local isAmmo = Items.Defs[itemId] ~= nil and Items.Defs[itemId].Kind == "Ammo"
+	-- Ammo boxes are drawn big, so they are easy to spot on the floor.
+	local scale = if isGun then 1.25 elseif isAmmo then 2 else 1.3
 	part.Size = design.Handle * scale
 	part.Color = design.HandleColor
 	part.Material = design.HandleMaterial
@@ -228,6 +230,14 @@ function WeaponModels.dressFloorItem(part: BasePart, itemId: string, rarityColor
 	end
 	addPieces(part, design, rarityColor, true, scale)
 
+	if isAmmo then
+		local glow = Instance.new("PointLight")
+		glow.Color = design.Pieces[2].Color or Color3.new(1, 1, 1)
+		glow.Brightness = 0.8
+		glow.Range = 5
+		glow.Shadows = false
+		glow.Parent = part
+	end
 	if isGun then
 		local light = Instance.new("PointLight")
 		light.Color = rarityColor

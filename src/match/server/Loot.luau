@@ -284,8 +284,10 @@ function Loot.spawnFromSpots(spots: { { Position: Vector3, Tier: string } })
 			if category == "Weapon" then
 				local weaponId = Items.pickWeighted(Items.WeaponWeights, rng).Id
 				local def = Items.Defs[weaponId]
-				Loot.spawnItem(weaponId, spot.Position, { Rarity = Items.rollRarity(rng, bonus), Mag = def.MagSize })
-				-- A weapon always comes with some matching ammo next to it.
+				local gun = Loot.spawnItem(weaponId, spot.Position, { Rarity = Items.rollRarity(rng, bonus), Mag = def.MagSize })
+				-- Fresh guns hand over spare ammo when first picked up (see pickUp).
+				gun:SetAttribute("SpareAmmo", def.MagSize * Items.SpareMagsWithGun)
+				-- And a weapon always comes with a pile of matching ammo next to it.
 				local ammoId = Items.AmmoPickupFor[def.AmmoType]
 				Loot.spawnItem(ammoId, spot.Position + Vector3.new(rng:NextNumber(-2, 2), 0, rng:NextNumber(-2, 2)), { Amount = Items.Defs[ammoId].Amount })
 				count += 2
@@ -424,6 +426,13 @@ function pickUp(player: Player, part: BasePart)
 		Mag = part:GetAttribute("Mag") :: number?,
 		Count = part:GetAttribute("Count") :: number?,
 	})
+	local spare = (part:GetAttribute("SpareAmmo") :: number?) or 0
+	if def.Kind == "Gun" and spare > 0 then
+		local added = addAmmo(player, def.AmmoType, spare)
+		if added > 0 then
+			toast(player, `+{added} {def.AmmoType} ammo`)
+		end
+	end
 	part:Destroy()
 	local backpack = player:FindFirstChildOfClass("Backpack")
 	tool.Parent = backpack

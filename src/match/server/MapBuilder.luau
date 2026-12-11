@@ -241,6 +241,11 @@ function MapBuilder.build(): { LootSpot }
 	Kit.root = mapFolder
 	Kit.spots = {}
 	Kit.footprints = {}
+	table.clear(Kit.toSettle)
+	local templates = Kit.loadTreeTemplates(game:GetService("ServerStorage"):FindFirstChild("TreeModels"))
+	if templates > 0 then
+		print(`[RUSH] Using {templates} tree models from ServerStorage.TreeModels.`)
+	end
 
 	setLighting()
 	IslandTerrain.build()
@@ -252,6 +257,9 @@ function MapBuilder.build(): { LootSpot }
 	publishMapData()
 	-- Parent at the end: much faster than adding thousands of parts to the live workspace one by one.
 	mapFolder.Parent = workspace
+	-- Now that everything is in the world, snap the cars onto the real ground.
+	task.wait()
+	local settled = Kit.settleAll()
 
 	local parts = 0
 	for _, d in mapFolder:GetDescendants() do
@@ -259,7 +267,7 @@ function MapBuilder.build(): { LootSpot }
 			parts += 1
 		end
 	end
-	print(`[RUSH] Map built in {string.format("%.1f", os.clock() - started)} s: {#Kit.spots} loot spots, {parts} parts.`)
+	print(`[RUSH] Map built in {string.format("%.1f", os.clock() - started)} s: {#Kit.spots} loot spots, {parts} parts, {settled} cars lifted onto the ground.`)
 	return Kit.spots
 end
 

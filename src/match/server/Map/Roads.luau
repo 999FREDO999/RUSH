@@ -2,9 +2,6 @@
 -- Country roads between places: real asphalt strips (not painted terrain) that follow the
 -- levelled ground, with white edge lines, a dashed centre line, reflector posts and signs.
 
-local ReplicatedStorage = game:GetService("ReplicatedStorage")
-
-local MapLayout = require(ReplicatedStorage.Shared.MapLayout)
 local Kit = require(script.Parent.Kit)
 local IslandTerrain = require(script.Parent.IslandTerrain)
 
@@ -17,24 +14,7 @@ local ASPHALT = Color3.fromRGB(62, 62, 66)
 local WHITE_LINE = Color3.fromRGB(225, 225, 220)
 local YELLOW_LINE = Color3.fromRGB(215, 185, 90)
 
--- Roads stop at the edge of a place; the place has its own streets or yard.
-local function insidePlace(x: number, z: number): boolean
-	for _, place in MapLayout.Places do
-		local dx, dz = x - place.Position.X, z - place.Position.Z
-		if place.Kind == "Town" then
-			-- The town's street grid is a square.
-			if math.abs(dx) < place.Radius - 18 and math.abs(dz) < place.Radius - 18 then
-				return true
-			end
-		else
-			local stop = if place.Kind == "Lake" then place.Radius + 50 else place.Radius * 0.6
-			if dx * dx + dz * dz < stop * stop then
-				return true
-			end
-		end
-	end
-	return false
-end
+local insidePlace = IslandTerrain.insidePlace
 
 function Roads.build(parent: Instance)
 	local folder = Kit.model("Roads", parent)

@@ -563,49 +563,243 @@ local function buildTower(place: Place)
 end
 
 ---------------------------------------------------------------------------
--- Megamart: a two-floor shopping center with a parking lot and a row of shops.
+-- Megamart: a retail park. The big store and a row of shops face one large car park,
+-- with a loading yard behind the store, a diner, an auto shop, a garden centre with
+-- glasshouses, a playground and a used-car lot around the edges.
 ---------------------------------------------------------------------------
 
-local function buildMall(place: Place)
-	local m = model(place.Name)
-	local cf = at(place, 0, 40, 180)
-	local mall = Kit.building(m, cf, {
-		Size = Vector3.new(110, 14, 70),
-		Floors = 2,
-		Loot = 9,
-		Tier = place.Tier,
-		Color = Color3.fromRGB(240, 230, 215),
-		RoofColor = Color3.fromRGB(120, 120, 130),
-		Roof = "Flat",
-		DoorWidth = 16,
-		Interior = "Shop",
-	})
-	-- Big sign over the entrance.
-	box(mall, cf * CFrame.new(0, 26, -36), Vector3.new(50, 6, 1), Color3.fromRGB(160, 55, 50))
-	for x = -45, 45, 18 do
-		box(mall, cf * CFrame.new(x, 8, -10), Vector3.new(2, 14, 2), C.Concrete, M.Concrete)
-	end
-
-	-- Parking lot.
-	local lot = at(place, 0, -60)
-	box(m, lot * CFrame.new(0, 0.15, 0), Vector3.new(150, 0.3, 90), ROAD, M.Asphalt)
-	for x = -66, 66, 12 do
-		for _, z in { -25, 20 } do
-			Kit.ghost(box(m, lot * CFrame.new(x, 0.32, z), Vector3.new(0.4, 0.05, 16), Color3.fromRGB(240, 240, 240)))
-			if rng:NextNumber() < 0.35 then
-				Kit.car(m, lot * CFrame.new(x + 6, 0, z) * CFrame.Angles(0, if rng:NextNumber() < 0.5 then 0 else math.pi, 0))
+-- Short asphalt links from a place's car park out to where the country roads stop.
+-- innerDistance(dir) says how far from the middle the link starts.
+local function linkRoads(parent: Instance, place: Place, innerDistance: (Vector3) -> number)
+	local centre = place.Position
+	for _, seg in IslandTerrain.roadSegments() do
+		local other: Vector3? = nil
+		if math.abs(seg.AX - centre.X) < 1 and math.abs(seg.AZ - centre.Z) < 1 then
+			other = Vector3.new(seg.BX, centre.Y, seg.BZ)
+		elseif math.abs(seg.BX - centre.X) < 1 and math.abs(seg.BZ - centre.Z) < 1 then
+			other = Vector3.new(seg.AX, centre.Y, seg.AZ)
+		end
+		if other then
+			local dir = (other - centre).Unit
+			local a = centre + dir * innerDistance(dir)
+			local b = centre + dir * (place.Radius * 0.6 + 4)
+			local len = (b - a).Magnitude
+			local cf = CFrame.lookAt(a, b) * CFrame.new(0, 0, -len / 2)
+			local width = IslandTerrain.RoadHalfWidth * 2
+			box(parent, cf * CFrame.new(0, 0.17, 0), Vector3.new(width, 0.8, len), ROAD, M.Asphalt)
+			for z = -len / 2 + 4, len / 2 - 8, 12 do
+				Kit.ghost(box(parent, cf * CFrame.new(0, 0.59, z), Vector3.new(0.4, 0.04, 6), LINE))
+			end
+			for _, sx in { -1, 1 } do
+				Kit.ghost(box(parent, cf * CFrame.new(sx * (width / 2 - 1), 0.59, -2), Vector3.new(0.4, 0.04, len - 4), Color3.fromRGB(225, 225, 220)))
 			end
 		end
 	end
-	for _, x in { -50, 0, 50 } do
-		Kit.lamp(m, lot * CFrame.new(x, 0, 0))
-	end
-	addSpot((lot * CFrame.new(-30, 1.5, 0)).Position, place.Tier)
-	addSpot((lot * CFrame.new(30, 1.5, 0)).Position, place.Tier)
+end
 
-	-- A strip of little shops.
+-- A shop with an awning and a painted sign over the door. Front faces -Z.
+local function shopFront(m: Instance, cf: CFrame, size: Vector3, name: string, tier: string, color: Color3)
+	Kit.building(m, cf, {
+		Size = size,
+		Loot = 2,
+		Tier = tier,
+		Roof = "Flat",
+		Interior = "Shop",
+		Color = color,
+		Material = Kit.pick({ M.Brick, M.Plaster }),
+		DoorWidth = 8,
+	})
+	local front = -size.Z / 2
+	local awning = Kit.pick({ Color3.fromRGB(130, 50, 45), Color3.fromRGB(50, 80, 110), Color3.fromRGB(70, 100, 70), Color3.fromRGB(150, 120, 60) })
+	box(m, cf * CFrame.new(0, 9.6, front - 1.6) * CFrame.Angles(math.rad(-14), 0, 0), Vector3.new(size.X - 4, 0.3, 3.4), awning, M.Fabric)
+	Kit.sign(m, cf * CFrame.new(0, 11.4, front - 0.15), Vector3.new(math.min(size.X - 4, 18), 2.2, 0.3), name, Color3.fromRGB(40, 42, 46))
+end
+
+local function buildMall(place: Place)
+	local m = model(place.Name)
+	local tier = place.Tier
+	local function addPad(cf: CFrame, size: Vector3, color: Color3, material: Enum.Material)
+		box(m, cf * CFrame.new(0, 0.2, 0), Vector3.new(size.X, 0.8, size.Z), color, material)
+		Kit.addFootprint(cf, Vector3.new(size.X, 0, size.Z))
+	end
+	local PAVE = Color3.fromRGB(150, 146, 140)
+
+	-- The car park in the middle: three rows of bays, a planted strip with lamps.
+	local LOT_X, LOT_Z = 80, 48
+	local lot = at(place, 0, 0)
+	addPad(lot, Vector3.new(LOT_X * 2, 0, LOT_Z * 2), ROAD, M.Asphalt)
+	local rows = { -40, -6, 14 }
+	for rowIndex, rz in rows do
+		for i = 0, 15 do
+			Kit.ghost(box(m, lot * CFrame.new(-75 + i * 10, 0.62, rz), Vector3.new(0.4, 0.04, 15), Color3.fromRGB(230, 230, 226)))
+		end
+		for i = 0, 14 do
+			local x = -70 + i * 10
+			local bay = lot * CFrame.new(x, 0, rz)
+			if (rowIndex == 1 and i == 3) or (rowIndex == 3 and i == 11) then
+				Kit.trolleyBay(m, bay * CFrame.new(0, 0.6, 0))
+			elseif rng:NextNumber() < 0.45 then
+				Kit.car(m, bay * CFrame.Angles(0, if rng:NextNumber() < 0.5 then 0 else math.pi, 0))
+				if rng:NextNumber() < 0.3 then
+					addSpot((bay * CFrame.new(5, 1.5, 0)).Position, tier)
+				end
+			end
+		end
+	end
+	-- Planted strip between the back-to-back rows, with double lamps.
+	for _, x in { -56, -18, 18, 56 } do
+		Kit.planter(m, lot * CFrame.new(x, 0.6, 4) * CFrame.Angles(0, math.rad(90), 0), 30, 3.6, true)
+	end
+	for _, x in { -37, 0, 37 } do
+		Kit.lamp(m, lot * CFrame.new(x, 0.6, 4), true)
+	end
+	-- A few trolleys left in the lanes.
+	for _ = 1, 5 do
+		Kit.trolley(m, lot * CFrame.new(rng:NextNumber(-70, 70), 0.6, Kit.pick({ -23, 31 })) * Kit.anyYaw())
+	end
+	-- Roads in from the country roads.
+	linkRoads(m, place, function(dir)
+		local tx = if math.abs(dir.X) > 1e-3 then LOT_X / math.abs(dir.X) else math.huge
+		local tz = if math.abs(dir.Z) > 1e-3 then LOT_Z / math.abs(dir.Z) else math.huge
+		return math.min(tx, tz) - 4
+	end)
+
+	-- The Megamart itself, facing the car park.
+	local storeCf = at(place, -10, -100, 180)
+	local store = Kit.building(m, storeCf, {
+		Size = Vector3.new(120, 14, 56),
+		Floors = 2,
+		Loot = 8,
+		Tier = tier,
+		Color = Color3.fromRGB(196, 188, 172),
+		RoofColor = Color3.fromRGB(110, 110, 116),
+		Roof = "Flat",
+		DoorWidth = 16,
+		Interior = "Shop",
+		Material = M.Brick,
+	})
+	Kit.sign(store, storeCf * CFrame.new(0, 12.4, -28.3), Vector3.new(40, 4, 0.6), "MEGAMART", Color3.fromRGB(140, 46, 42))
+	-- Entrance canopy.
+	for _, x in { -11, 11 } do
+		cylinder(store, storeCf * CFrame.new(x, 5.2, -36), 9.2, 0.9, C.Concrete, M.Concrete)
+	end
+	box(store, storeCf * CFrame.new(0, 10.1, -32), Vector3.new(26, 0.7, 9), Color3.fromRGB(70, 72, 78), M.Metal)
+	-- Plaza between the store and the car park.
+	addPad(at(place, -15, -60), Vector3.new(140, 0, 24), PAVE, M.Pavement)
+	for _, x in { -70, -45, 25, 48 } do
+		Kit.planter(m, at(place, x, -62, 90) * CFrame.new(0, 0.6, 0), 9, 3.4, x == -45 or x == 25)
+	end
+	Kit.bench(m, at(place, -58, -54, 180) * CFrame.new(0, 0.6, 0))
+	Kit.bench(m, at(place, 37, -54, 180) * CFrame.new(0, 0.6, 0))
+	Kit.trolleyBay(m, at(place, 10, -58, 90) * CFrame.new(0, 0.6, 0))
+	Kit.busStop(m, at(place, -80, -62, 90) * CFrame.new(0, 0.6, 0))
+	addSpot((at(place, -30, -58)).Position + Vector3.new(0, 2.1, 0), tier)
+	addSpot((at(place, 40, -66)).Position + Vector3.new(0, 2.1, 0), tier)
+
+	-- Loading yard behind the store: lorries backed up to the dock, containers, pallets, bins.
+	addPad(at(place, -10, -142), Vector3.new(132, 0, 26), C.Concrete, M.Concrete)
+	for _, x in { -48, -22 } do
+		Kit.truck(m, at(place, x, -143) * CFrame.new(0, 0.6, 0), tier)
+		-- Roller door on the store's back wall.
+		Kit.ghost(box(m, at(place, x, -128.25) * CFrame.new(0, 5.6, 0), Vector3.new(10, 9, 0.4), Color3.fromRGB(110, 112, 116), M.DiamondPlate))
+	end
+	Kit.container(m, at(place, 14, -143, 90) * CFrame.new(0, 0.6, 0), tier, Color3.fromRGB(150, 70, 50))
+	Kit.container(m, at(place, 14, -143, 90) * CFrame.new(0, 11.1, 0), "medium", Color3.fromRGB(60, 90, 120))
 	for i = 0, 3 do
-		Kit.building(m, at(place, -140, 40 + i * 34, 90), { Size = Vector3.new(28, 12, 24), Loot = 2, Tier = place.Tier, Roof = "Flat", Interior = "Shop" })
+		Kit.pallet(m, at(place, 32 + (i % 2) * 6, -134 - math.floor(i / 2) * 6) * CFrame.new(0, 0.6, 0) * Kit.randomYaw())
+	end
+	Kit.dumpster(m, at(place, 46, -150, 90) * CFrame.new(0, 0.6, 0))
+	Kit.dumpster(m, at(place, -70, -150, 90) * CFrame.new(0, 0.6, 0))
+
+	-- A row of shops along the south side, facing the car park, with a pavement in front.
+	addPad(at(place, -8, 52), Vector3.new(164, 0, 8), PAVE, M.Pavement)
+	local names = { "PHARMACY", "HARDWARE", "BAKERY", "SPORTS", "BOOKS" }
+	for i, name in names do
+		local x = -72 + (i - 1) * 32
+		shopFront(m, at(place, x, 67), Vector3.new(26, 12, 22), name, tier, Kit.pick(C.Walls))
+	end
+	for _, x in { -56, -24, 8, 40 } do
+		Kit.lamp(m, at(place, x, 54) * CFrame.new(0, 0.6, 0))
+	end
+
+	-- West: a roadside diner with tables outside.
+	local dinerCf = at(place, -122, 38, faceToward(-122, 38, 0, 0))
+	shopFront(m, dinerCf, Vector3.new(26, 12, 20), "DINER", tier, Color3.fromRGB(170, 150, 120))
+	addPad(dinerCf * CFrame.new(0, 0, -16), Vector3.new(26, 0, 10), PAVE, M.Pavement)
+	for _, x in { -8, 8 } do
+		local t = dinerCf * CFrame.new(x, 0.6, -16)
+		box(m, t * CFrame.new(0, 2.6, 0), Vector3.new(4, 0.3, 4), C.Wood, M.WoodPlanks)
+		cylinder(m, t * CFrame.new(0, 1.3, 0), 2.6, 0.5, C.Metal, M.Metal)
+		Kit.ghost(cylinder(m, t * CFrame.new(0, 6, 0), 6, 0.3, C.Metal, M.Metal))
+		Kit.ghost(cylinder(m, t * CFrame.new(0, 9, 0), 0.4, 7, Color3.fromRGB(150, 60, 50), M.Fabric))
+	end
+
+	-- North-west: an auto shop with cars waiting outside.
+	local garageCf = at(place, -122, -82, -90)
+	Kit.building(m, garageCf, {
+		Size = Vector3.new(32, 12, 26),
+		Loot = 3,
+		Tier = tier,
+		Roof = "Flat",
+		Interior = "Warehouse",
+		DoorWidth = 12,
+		Color = Color3.fromRGB(150, 155, 160),
+		Material = M.Concrete,
+	})
+	Kit.sign(m, garageCf * CFrame.new(0, 11.2, -13.15), Vector3.new(16, 2.2, 0.3), "AUTO REPAIR", Color3.fromRGB(45, 60, 85))
+	addPad(garageCf * CFrame.new(0, 0, -24), Vector3.new(32, 0, 20), C.Concrete, M.Concrete)
+	Kit.car(m, garageCf * CFrame.new(-8, 0.6, -24), nil, true)
+	Kit.car(m, garageCf * CFrame.new(8, 0.6, -24) * CFrame.Angles(0, math.rad(10), 0))
+	Kit.tyrePile(m, garageCf * CFrame.new(15, 0.6, -15))
+	Kit.tyrePile(m, garageCf * CFrame.new(17, 0.6, -19))
+
+	-- East: a garden centre with two glasshouses and a yard of pallets.
+	Kit.greenhouse(m, at(place, 122, -10, 90), 30, 18, tier)
+	Kit.greenhouse(m, at(place, 122, -48, 90), 22, 14, tier)
+	Kit.sign(m, at(place, 100, -28, 90) * CFrame.new(0, 7, 0), Vector3.new(14, 2.4, 0.3), "GARDEN CENTRE", Color3.fromRGB(50, 80, 55))
+	for _, z in { -24, -32 } do
+		cylinder(m, at(place, 100, z) * CFrame.new(0, 3, 0), 6, 0.5, C.Metal, M.Metal)
+	end
+	for i = 0, 3 do
+		Kit.pallet(m, at(place, 140, -30 + i * 6) * Kit.randomYaw())
+	end
+
+	-- South: a playground and a used-car lot.
+	Kit.playground(m, at(place, -48, 112))
+	local carLot = at(place, 42, 114)
+	addPad(carLot, Vector3.new(60, 0, 36), ROAD, M.Asphalt)
+	Kit.building(m, carLot * CFrame.new(-22, 0.6, 8), { Size = Vector3.new(14, 10, 12), Loot = 1, Tier = tier, Roof = "Flat", Interior = "Shop", Color = Color3.fromRGB(205, 200, 190) })
+	for i = 0, 3 do
+		Kit.car(m, carLot * CFrame.new(-4 + i * 9, 0.6, -6) * CFrame.Angles(0, math.pi, 0))
+	end
+	for i = 0, 1 do
+		Kit.car(m, carLot * CFrame.new(10 + i * 9, 0.6, 10))
+	end
+	-- Bunting over the lot.
+	for i = 0, 9 do
+		Kit.ghost(box(m, carLot * CFrame.new(-25 + i * 5.5, 8, -17), Vector3.new(1.2, 1.2, 0.1), Kit.pick({ Color3.fromRGB(170, 60, 50), Color3.fromRGB(200, 180, 80), Color3.fromRGB(60, 100, 150) })))
+	end
+	for _, x in { -27, 27 } do
+		cylinder(m, carLot * CFrame.new(x, 4, -17), 8, 0.4, C.Metal, M.Metal)
+	end
+
+	-- Trees and hedges around the edges, so the retail park sits in green, not a sea of grey.
+	local origin = place.Position
+	for _ = 1, 90 do
+		local a = rng:NextNumber(0, math.pi * 2)
+		local d = rng:NextNumber(60, place.Radius * 0.95)
+		local x, z = origin.X + math.cos(a) * d, origin.Z + math.sin(a) * d
+		if Kit.canPlant(x, z) and IslandTerrain.roadDistance(x, z) > IslandTerrain.RoadHalfWidth + 7 then
+			Kit.tree(m, Vector3.new(x, ground(x, z) - 0.5, z), Kit.pick({ "Oak", "Oak", "Birch" }))
+		end
+	end
+	for _ = 1, 40 do
+		local a = rng:NextNumber(0, math.pi * 2)
+		local d = rng:NextNumber(70, place.Radius)
+		local x, z = origin.X + math.cos(a) * d, origin.Z + math.sin(a) * d
+		if not Kit.isBlocked(x, z) and IslandTerrain.roadDistance(x, z) > IslandTerrain.RoadHalfWidth + 4 then
+			Kit.bush(m, Vector3.new(x, ground(x, z) - 0.4, z))
+		end
 	end
 end
 

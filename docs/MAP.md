@@ -12,7 +12,7 @@ rolling hills, a mountain, beaches, sea you can swim in, a lake, and roads joini
 | Place | What it is | Loot |
 | --- | --- | --- |
 | Old Town | Street grid, shops and houses (many two-floor), church, plaza, gas station | High |
-| Megamart | Two-floor shopping center, car park, row of shops | High |
+| Megamart | Retail park: two-floor store facing a big car park, five shops, loading yard with lorries, diner, auto repair, garden centre with glasshouses, playground, used-car lot | High |
 | Fort Rook | Walled base: watchtowers, barracks, hangar, command post, tank | High |
 | Harbor | Quay, piers, boats, cranes, container yard, warehouses | Medium |
 | Haybrook Farm | Barn with hay loft, silo, farmhouse, windmill, fields | Medium |
@@ -26,9 +26,22 @@ rolling hills, a mountain, beaches, sea you can swim in, a lake, and roads joini
 | Gull Point | Lighthouse (climb it), keeper's cottage | Low |
 | Mirror Lake | Lake with fishing cabins, jetty, rowboats | Low |
 
-Between places: about 1,300 trees (oak, pine, birch) in woods and clearings, 1,000 bushes
-you can hide in, boulders, fallen logs, ~35 cabins and sheds, campsites, crate and hay stacks,
-roadside stops, power lines and abandoned cars along the roads.
+Between places: about 1,700 trees (oak, pine, birch) in woods and clearings, 1,400 bushes
+you can hide in, boulders, fallen logs, ~60 cabins and sheds, 15 hamlets, farmsteads (house,
+barn, silo, tractor, paddock), scrapyards, plant nurseries with glasshouses, water towers you
+can climb, ruins, campsites, crate and hay stacks, roadside stops, power lines and abandoned
+cars along the roads. Places have hard ground only in their built-up middle; their edges are
+grass and trees, so they blend into the countryside.
+
+Cars and lorries are snapped onto the real ground after the map is built, so their wheels
+never sink.
+
+### Real tree models (optional)
+
+The trees are built from parts. To use real tree models instead: in the RUSH-Match place,
+make a Folder called `TreeModels` in ServerStorage and drop free tree models from the Creator
+Store into it (free ones only). Models with "pine", "oak" or "birch" in their name replace that
+kind of tree; any others are used for every kind. Scripts inside them are removed.
 
 ## Houses
 

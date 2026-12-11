@@ -134,8 +134,8 @@ Items.Defs = {
 		Kind = "Ammo",
 		DisplayName = "Light Ammo",
 		AmmoType = "Light",
-		Amount = 36,
-		Size = Vector3.new(1.2, 0.8, 0.8),
+		Amount = 60,
+		Size = Vector3.new(1.8, 1.2, 1.2),
 		Color = Color3.fromRGB(220, 200, 120),
 	},
 
@@ -143,8 +143,8 @@ Items.Defs = {
 		Kind = "Ammo",
 		DisplayName = "Medium Ammo",
 		AmmoType = "Medium",
-		Amount = 30,
-		Size = Vector3.new(1.2, 0.8, 0.8),
+		Amount = 60,
+		Size = Vector3.new(1.8, 1.2, 1.2),
 		Color = Color3.fromRGB(110, 140, 90),
 	},
 
@@ -152,8 +152,8 @@ Items.Defs = {
 		Kind = "Ammo",
 		DisplayName = "Shells",
 		AmmoType = "Shells",
-		Amount = 10,
-		Size = Vector3.new(1.2, 0.8, 0.8),
+		Amount = 16,
+		Size = Vector3.new(1.8, 1.2, 1.2),
 		Color = Color3.fromRGB(200, 80, 60),
 	},
 } :: { [string]: any }
@@ -167,10 +167,14 @@ Items.AmmoPickupFor = {
 
 -- The most ammo of each type you can carry.
 Items.AmmoMax = {
-	Light = 240,
-	Medium = 240,
-	Shells = 60,
+	Light = 360,
+	Medium = 360,
+	Shells = 80,
 } :: { [string]: number }
+
+-- A gun picked up off the floor for the first time also drops this many magazines'
+-- worth of spare ammo straight into your pockets.
+Items.SpareMagsWithGun = 2
 
 Items.AmmoTypes = { "Light", "Medium", "Shells" }
 
@@ -183,7 +187,7 @@ Items.MaxSlots = 8
 
 Items.LootCategories = {
 	{ Kind = "Weapon", Weight = 38 },
-	{ Kind = "Ammo", Weight = 28 },
+	{ Kind = "Ammo", Weight = 32 },
 	{ Kind = "Bandage", Weight = 16 },
 	{ Kind = "ShieldCell", Weight = 12 },
 	{ Kind = "Nothing", Weight = 6 },

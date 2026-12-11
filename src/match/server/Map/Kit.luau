@@ -147,12 +147,24 @@ end
 
 function Kit.addFootprint(cframe: CFrame, size: Vector3)
 	table.insert(Kit.footprints, { CFrame = cframe, Size = size })
-	-- Mark every grid cell the (rotated) footprint touches, with a little margin.
-	local r = math.sqrt(size.X * size.X + size.Z * size.Z) / 2 + 9
-	local p = cframe.Position
-	for cx = math.floor((p.X - r) / CELL), math.floor((p.X + r) / CELL) do
-		for cz = math.floor((p.Z - r) / CELL), math.floor((p.Z + r) / CELL) do
-			blockedCells[cellKey(cx, cz)] = true
+	-- Mark every grid cell the (rotated) footprint touches, with a margin so tree crowns
+	-- don't poke into walls. Long thin things (car parks) only block what they cover.
+	local margin = 14
+	local hx, hz = size.X / 2 + margin, size.Z / 2 + margin
+	local reach = CELL * 0.71 -- half a cell's diagonal
+	local minX, maxX, minZ, maxZ = math.huge, -math.huge, math.huge, -math.huge
+	for _, corner in { Vector3.new(-hx, 0, -hz), Vector3.new(hx, 0, -hz), Vector3.new(-hx, 0, hz), Vector3.new(hx, 0, hz) } do
+		local p = cframe:PointToWorldSpace(corner)
+		minX, maxX = math.min(minX, p.X), math.max(maxX, p.X)
+		minZ, maxZ = math.min(minZ, p.Z), math.max(maxZ, p.Z)
+	end
+	for cx = math.floor(minX / CELL), math.floor(maxX / CELL) do
+		for cz = math.floor(minZ / CELL), math.floor(maxZ / CELL) do
+			local centre = Vector3.new((cx + 0.5) * CELL, cframe.Position.Y, (cz + 0.5) * CELL)
+			local l = cframe:PointToObjectSpace(centre)
+			if math.abs(l.X) <= hx + reach and math.abs(l.Z) <= hz + reach then
+				blockedCells[cellKey(cx, cz)] = true
+			end
 		end
 	end
 end
@@ -615,79 +627,154 @@ local function leafColor(): Color3
 	return Color3.new(math.clamp(base.R + v, 0, 1), math.clamp(base.G + v, 0, 1), math.clamp(base.B + v, 0, 1))
 end
 
--- A round leafy tree: tapered trunk, a couple of branches and a puffy cloud of leaves.
+-- Leaf clumps are tilted blocks of leafy material, not smooth balls, so a crown has a
+-- ragged, natural outline. Lower clumps are a little darker, like shade under a real tree.
+local function leafClump(parent: Instance, position: Vector3, size: number, color: Color3, shade: number)
+	local c = color:Lerp(Color3.new(0.1, 0.14, 0.08), shade)
+	local cf = CFrame.new(position) * CFrame.Angles(rng:NextNumber(0, math.pi), rng:NextNumber(0, math.pi), rng:NextNumber(0, math.pi))
+	Kit.ghost(Kit.box(parent, cf, Vector3.new(size, size * rng:NextNumber(0.7, 0.95), size * rng:NextNumber(0.8, 1)), c, M.LeafyGrass)).CastShadow = true
+end
+
+local function barkColor(): Color3
+	local v = rng:NextInteger(-10, 10)
+	return Color3.fromRGB(92 + v, 70 + v, 52 + v)
+end
+
+-- A broadleaf tree: a trunk that bends a little as it tapers, branches reaching out, and a
+-- crown of overlapping leaf clumps at the ends of the branches.
 function Kit.oak(parent: Instance, position: Vector3, scale: number)
 	local m = Kit.model("Oak", parent)
 	local trunkH = 13 * scale
-	local trunkD = 2.6 * scale
-	local barkColor = Color3.fromRGB(110 + rng:NextInteger(-10, 10), 78, 52)
-	local yaw = Kit.anyYaw()
-	local base = CFrame.new(position) * yaw
-	Kit.cylinder(m, base * CFrame.new(0, trunkH * 0.3, 0), trunkH * 0.6, trunkD * 1.25, barkColor, M.Wood)
-	Kit.cylinder(m, base * CFrame.new(0, trunkH * 0.75, 0), trunkH * 0.6, trunkD, barkColor, M.Wood)
-	-- Roots.
-	for i = 0, 2 do
-		local root = base * CFrame.Angles(0, i * math.pi * 2 / 3, 0) * CFrame.new(trunkD * 0.55, 0.6 * scale, 0) * CFrame.Angles(0, 0, math.rad(-25))
-		Kit.box(m, root, Vector3.new(2.4 * scale, 1 * scale, 1 * scale), barkColor, M.Wood)
+	local bark = barkColor()
+	local cf = CFrame.new(position) * Kit.anyYaw()
+	-- Trunk in three tapering pieces, each leaning slightly.
+	local pieces = { { 0.45, 2.7 }, { 0.32, 2.1 }, { 0.28, 1.5 } }
+	for _, piece in pieces do
+		cf = cf * CFrame.Angles(rng:NextNumber(-0.1, 0.1), 0, rng:NextNumber(-0.1, 0.1))
+		local h = trunkH * piece[1]
+		Kit.cylinder(m, cf * CFrame.new(0, h / 2, 0), h + 0.6, piece[2] * scale, bark, M.Wood)
+		cf = cf * CFrame.new(0, h, 0)
 	end
-	-- Branches.
+	-- Root flares.
 	for i = 0, 1 do
-		local branch = base
-			* CFrame.new(0, trunkH * (0.7 + i * 0.12), 0)
-			* CFrame.Angles(0, i * math.pi + rng:NextNumber(-0.4, 0.4), 0)
-			* CFrame.Angles(0, 0, math.rad(40))
-			* CFrame.new(0, 3 * scale, 0)
-		Kit.box(m, branch, Vector3.new(0.9 * scale, 6 * scale, 0.9 * scale), barkColor, M.Wood)
+		local root = CFrame.new(position) * CFrame.Angles(0, i * math.pi + rng:NextNumber(-0.5, 0.5), 0) * CFrame.new(1.4 * scale, 0.5 * scale, 0) * CFrame.Angles(0, 0, math.rad(-30))
+		Kit.box(m, root, Vector3.new(2.6 * scale, 0.9 * scale, 1 * scale), bark, M.Wood)
 	end
-	-- Leaves: one big puff and several smaller ones around it.
-	local top = position + Vector3.new(0, trunkH + 3 * scale, 0)
-	Kit.ghost(Kit.ball(m, top, 15 * scale, leafColor(), M.Grass))
-	for i = 1, 5 do
-		local a = i / 5 * math.pi * 2 + rng:NextNumber(-0.3, 0.3)
-		local offset = Vector3.new(math.cos(a) * 6 * scale, rng:NextNumber(-2.5, 2.5) * scale, math.sin(a) * 6 * scale)
-		Kit.ghost(Kit.ball(m, top + offset, rng:NextNumber(8, 11) * scale, leafColor(), M.Grass))
+	-- Branches and the crown.
+	local color = leafColor()
+	local top = cf.Position
+	local branches = rng:NextInteger(3, 4)
+	for i = 1, branches do
+		local yaw = (i / branches) * math.pi * 2 + rng:NextNumber(-0.4, 0.4)
+		local height = trunkH * rng:NextNumber(0.62, 0.9)
+		local length = rng:NextNumber(6, 9) * scale
+		local pitch = math.rad(rng:NextNumber(45, 65))
+		local start = CFrame.new(position + Vector3.new(0, height, 0)) * CFrame.Angles(0, yaw, 0) * CFrame.Angles(0, 0, -pitch)
+		Kit.ghost(Kit.box(m, start * CFrame.new(0, length / 2, 0), Vector3.new(0.8 * scale, length, 0.8 * scale), bark, M.Wood))
+		local tip = (start * CFrame.new(0, length, 0)).Position
+		leafClump(m, tip + Vector3.new(0, 1.5 * scale, 0), rng:NextNumber(7.5, 10) * scale, color, 0.15)
+		leafClump(m, tip + Vector3.new(rng:NextNumber(-2, 2), -1, rng:NextNumber(-2, 2)) * scale, rng:NextNumber(5, 7) * scale, color, 0.35)
 	end
-	Kit.ghost(Kit.ball(m, top + Vector3.new(0, 5 * scale, 0), 9 * scale, leafColor(), M.Grass))
+	leafClump(m, top + Vector3.new(0, 3 * scale, 0), 10 * scale, color, 0)
+	leafClump(m, top + Vector3.new(rng:NextNumber(-2, 2), 6.5 * scale, rng:NextNumber(-2, 2)), 7 * scale, color, -0.1)
 end
 
--- A pine tree: tall trunk and stacked, shrinking layers of needles.
+-- A conifer: a straight trunk and tiers of drooping branches that get smaller toward the tip.
 function Kit.pine(parent: Instance, position: Vector3, scale: number)
 	local m = Kit.model("Pine", parent)
-	local trunkH = 22 * scale
-	Kit.cylinder(m, CFrame.new(position + Vector3.new(0, trunkH / 2, 0)), trunkH, 2 * scale, Color3.fromRGB(105, 72, 50), M.Wood)
-	local green = Color3.fromRGB(40 + rng:NextInteger(0, 20), 105 + rng:NextInteger(0, 25), 60 + rng:NextInteger(0, 15))
-	local layers = 5
-	local yaw = Kit.anyYaw()
-	for i = 0, layers - 1 do
-		local f = i / (layers - 1)
-		local size = (13 - f * 9) * scale
-		local y = position.Y + (5 + i * 4) * scale
-		local layer = CFrame.new(position.X, y, position.Z) * yaw * CFrame.Angles(0, math.rad(i * 25), 0)
-		-- Each layer is a wide, flat cylinder with a smaller one on top, so it looks like a cone.
-		Kit.ghost(Kit.cylinder(m, layer, 2.2 * scale, size, green, M.Grass))
-		Kit.ghost(Kit.cylinder(m, layer * CFrame.new(0, 1.6 * scale, 0), 1.4 * scale, size * 0.7, green, M.Grass))
+	local trunkH = 24 * scale
+	local bark = barkColor():Lerp(Color3.fromRGB(70, 50, 40), 0.3)
+	Kit.cylinder(m, CFrame.new(position + Vector3.new(0, trunkH * 0.3, 0)), trunkH * 0.6, 2 * scale, bark, M.Wood)
+	Kit.cylinder(m, CFrame.new(position + Vector3.new(0, trunkH * 0.75, 0)), trunkH * 0.5, 1.2 * scale, bark, M.Wood)
+	local green = Color3.fromRGB(38 + rng:NextInteger(0, 14), 72 + rng:NextInteger(0, 18), 48 + rng:NextInteger(0, 10))
+	local tiers = 5
+	for i = 0, tiers - 1 do
+		local f = i / (tiers - 1)
+		local reach = (7.5 - f * 5.2) * scale -- how far the branches stick out
+		local tierH = (5 - f * 1.6) * scale
+		local y = position.Y + (5 + i * 3.9) * scale
+		local arms = if i < 2 then 4 else 3
+		local tier = CFrame.new(position.X, y, position.Z) * Kit.anyYaw()
+		local shade = Color3.new(0, 0, 0)
+		local c = green:Lerp(shade, 0.12 * (1 - f))
+		for k = 0, arms - 1 do
+			local arm = tier * CFrame.Angles(0, k * math.pi * 2 / arms, 0) * CFrame.new(0, tierH / 2, -reach / 2)
+			-- Wedge: tall end at the trunk, sloping down and out.
+			Kit.ghost(Kit.wedge(m, arm, Vector3.new(reach * 1.25, tierH, reach), c, M.LeafyGrass))
+		end
 	end
-	Kit.ghost(Kit.ball(m, position + Vector3.new(0, (5 + layers * 4) * scale, 0), 2.5 * scale, green, M.Grass))
-	-- The trunk near the ground still blocks bullets and players.
+	Kit.ghost(Kit.wedge(m, CFrame.new(position + Vector3.new(0, (5 + tiers * 3.9 + 1) * scale, 0)) * Kit.anyYaw() * CFrame.new(0, 0, -0.6 * scale), Vector3.new(1.6 * scale, 4 * scale, 1.2 * scale), green, M.LeafyGrass))
 end
 
--- A thin white birch with small, light leaves.
+-- A thin white birch with a light, airy crown.
 function Kit.birch(parent: Instance, position: Vector3, scale: number)
 	local m = Kit.model("Birch", parent)
 	local trunkH = 18 * scale
-	local lean = CFrame.Angles(rng:NextNumber(-0.06, 0.06), 0, rng:NextNumber(-0.06, 0.06))
+	local lean = CFrame.Angles(rng:NextNumber(-0.07, 0.07), 0, rng:NextNumber(-0.07, 0.07))
 	local base = CFrame.new(position) * lean
-	Kit.cylinder(m, base * CFrame.new(0, trunkH / 2, 0), trunkH, 1.5 * scale, Color3.fromRGB(235, 232, 220), M.SmoothPlastic)
+	Kit.cylinder(m, base * CFrame.new(0, trunkH / 2, 0), trunkH, 1.4 * scale, Color3.fromRGB(222, 218, 205), M.SmoothPlastic)
 	for i = 1, 4 do
 		-- Dark bark marks.
-		Kit.ghost(Kit.cylinder(m, base * CFrame.new(0, trunkH * i / 5, 0), 0.4, 1.55 * scale, Color3.fromRGB(50, 50, 50)))
+		Kit.ghost(Kit.cylinder(m, base * CFrame.new(0, trunkH * (i / 5 + rng:NextNumber(-0.05, 0.05)), 0), 0.35, 1.45 * scale, Color3.fromRGB(45, 45, 45)))
 	end
-	local leaf = Color3.fromRGB(135 + rng:NextInteger(-15, 15), 160, 80)
-	local top = (base * CFrame.new(0, trunkH, 0)).Position
-	for i = 1, 4 do
-		local offset = Vector3.new(rng:NextNumber(-3, 3), rng:NextNumber(-4, 2), rng:NextNumber(-3, 3)) * scale
-		Kit.ghost(Kit.ball(m, top + offset, rng:NextNumber(6, 9) * scale, leaf, M.Grass))
+	local leaf = Color3.fromRGB(120 + rng:NextInteger(-12, 12), 140 + rng:NextInteger(-8, 8), 70)
+	for i = 1, 5 do
+		local a = i / 5 * math.pi * 2 + rng:NextNumber(-0.4, 0.4)
+		local h = trunkH * rng:NextNumber(0.6, 1)
+		local r = rng:NextNumber(1.5, 3.5) * scale
+		local p = (base * CFrame.new(math.cos(a) * r, h, math.sin(a) * r)).Position
+		leafClump(m, p, rng:NextNumber(4.5, 6.5) * scale, leaf, if h < trunkH * 0.75 then 0.25 else 0)
 	end
+end
+
+-- Real tree models, if you add some: put free tree models from the Creator Store in a
+-- folder called "TreeModels" in ServerStorage (in Studio, in the RUSH-Match place).
+-- Names containing "pine", "oak" or "birch" replace that kind; others are used for any tree.
+type TreeTemplate = { Model: Model, Offset: CFrame, Name: string }
+local treeTemplates: { TreeTemplate } = {}
+
+function Kit.loadTreeTemplates(folder: Instance?): number
+	table.clear(treeTemplates)
+	if not folder then
+		return 0
+	end
+	for _, child in folder:GetChildren() do
+		if child:IsA("Model") then
+			local copy = child:Clone()
+			for _, d in copy:GetDescendants() do
+				if d:IsA("LuaSourceContainer") then
+					d:Destroy() -- never run scripts that came with a model
+				elseif d:IsA("BasePart") then
+					d.Anchored = true
+				end
+			end
+			local box, size = copy:GetBoundingBox()
+			local bottom = CFrame.new(box.Position - Vector3.new(0, size.Y / 2, 0))
+			table.insert(treeTemplates, { Model = copy, Offset = bottom:ToObjectSpace(copy:GetPivot()), Name = string.lower(child.Name) })
+		end
+	end
+	return #treeTemplates
+end
+
+local function templateFor(kind: string): TreeTemplate?
+	if #treeTemplates == 0 then
+		return nil
+	end
+	local matching = {}
+	local generic = {}
+	for _, t in treeTemplates do
+		if string.find(t.Name, string.lower(kind), 1, true) then
+			table.insert(matching, t)
+		elseif not (string.find(t.Name, "pine", 1, true) or string.find(t.Name, "oak", 1, true) or string.find(t.Name, "birch", 1, true)) then
+			table.insert(generic, t)
+		end
+	end
+	if #matching > 0 then
+		return Kit.pick(matching)
+	elseif #generic > 0 then
+		return Kit.pick(generic)
+	end
+	return nil
 end
 
 -- Trees keep their distance from each other and from buildings.
@@ -729,7 +816,15 @@ function Kit.tree(parent: Instance, position: Vector3, kind: string?): boolean
 	end
 	table.insert(list, position)
 	local k = kind or Kit.pick({ "Oak", "Oak", "Pine", "Birch" })
-	if k == "Pine" then
+	local template = templateFor(k)
+	if template then
+		local tree = template.Model:Clone()
+		local s = rng:NextNumber(0.85, 1.25)
+		tree:ScaleTo(tree:GetScale() * s)
+		local offset = CFrame.new(template.Offset.Position * s) * template.Offset.Rotation
+		tree:PivotTo(CFrame.new(position + Vector3.new(0, 0.4, 0)) * Kit.anyYaw() * offset)
+		tree.Parent = parent
+	elseif k == "Pine" then
 		Kit.pine(parent, position, rng:NextNumber(0.9, 1.5))
 	elseif k == "Birch" then
 		Kit.birch(parent, position, rng:NextNumber(0.9, 1.3))
@@ -809,81 +904,119 @@ end
 
 -- A detailed car, good cover. Front faces -Z. cframe is on the ground under its middle.
 -- rusty = true for abandoned cars out in the wilds.
+-- The wheels sit in open arches so you can see them, and every car is snapped onto the real
+-- ground after the map is built (see Kit.settleAll), so none of them sink.
+local WHEEL_R = 1.3
+local WHEEL_X = 3.05
+local WHEEL_Z = 4.9
+Kit.CarWheels = {
+	Vector3.new(-WHEEL_X, 0, -WHEEL_Z),
+	Vector3.new(WHEEL_X, 0, -WHEEL_Z),
+	Vector3.new(-WHEEL_X, 0, WHEEL_Z),
+	Vector3.new(WHEEL_X, 0, WHEEL_Z),
+}
+
+-- Models to snap onto the ground once everything exists: { Model, feet points (local) }.
+Kit.toSettle = {} :: { { Model: Model, Ground: CFrame, Feet: { Vector3 } } }
+
 function Kit.car(parent: Instance, cframe: CFrame, color: Color3?, rusty: boolean?)
 	local m = Kit.model("Car", parent)
 	local paint = color or Kit.pick({
-		Color3.fromRGB(150, 40, 38),
-		Color3.fromRGB(40, 62, 96),
-		Color3.fromRGB(200, 200, 196),
+		Color3.fromRGB(128, 38, 36),
+		Color3.fromRGB(40, 58, 88),
+		Color3.fromRGB(196, 196, 192),
 		Color3.fromRGB(34, 36, 40),
-		Color3.fromRGB(90, 100, 84),
-		Color3.fromRGB(170, 150, 110),
-		Color3.fromRGB(110, 116, 124),
+		Color3.fromRGB(86, 96, 80),
+		Color3.fromRGB(160, 142, 108),
+		Color3.fromRGB(104, 110, 118),
+		Color3.fromRGB(70, 82, 74),
 	})
 	local bodyMat = if rusty then M.CorrodedMetal else M.Metal
 	local chrome = Color3.fromRGB(175, 178, 182)
-	local dark = Color3.fromRGB(28, 28, 30)
-	local glassColor = Color3.fromRGB(120, 150, 165)
-	local WHEEL_R = 1.35
+	local dark = Color3.fromRGB(26, 26, 28)
+	local trim = Color3.fromRGB(44, 44, 48)
+	local glassColor = Color3.fromRGB(70, 88, 98)
 
-	-- Lower body, hood and boot, cabin.
-	Kit.box(m, cframe * CFrame.new(0, 2.15, 0), Vector3.new(7, 1.9, 15), paint, bodyMat)
-	Kit.wedge(m, cframe * CFrame.new(0, 3.45, -5.2) * CFrame.Angles(0, math.pi, 0), Vector3.new(6.9, 0.7, 4.6), paint, bodyMat)
-	Kit.box(m, cframe * CFrame.new(0, 3.35, 5.6), Vector3.new(6.9, 0.5, 3.6), paint, bodyMat)
-	Kit.box(m, cframe * CFrame.new(0, 4.7, 0.9), Vector3.new(6.3, 2.2, 6.6), paint, bodyMat)
-	Kit.box(m, cframe * CFrame.new(0, 5.85, 0.9), Vector3.new(6.1, 0.2, 6.2), paint:Lerp(Color3.new(0, 0, 0), 0.15), bodyMat) -- roof
+	-- Lower body in pieces, so the wheel arches are open and the tyres show.
+	-- Middle (between the arches), front and back ends.
+	Kit.box(m, cframe * CFrame.new(0, 2.0, 0), Vector3.new(7, 1.6, 6.6), paint, bodyMat)
+	Kit.box(m, cframe * CFrame.new(0, 2.05, -7), Vector3.new(7, 1.5, 1.2), paint, bodyMat)
+	Kit.box(m, cframe * CFrame.new(0, 2.05, 7), Vector3.new(7, 1.5, 1.2), paint, bodyMat)
+	-- Dark wheel wells behind the tyres.
+	for _, z in { -WHEEL_Z, WHEEL_Z } do
+		Kit.box(m, cframe * CFrame.new(0, 2.0, z), Vector3.new(4.6, 1.6, 3.4), dark)
+	end
+	-- Shoulder line over the arches, full length.
+	Kit.box(m, cframe * CFrame.new(0, 3.1, 0), Vector3.new(7, 0.6, 15.2), paint, bodyMat)
+	-- Black sills under the doors.
+	for _, x in { -1, 1 } do
+		Kit.ghost(Kit.box(m, cframe * CFrame.new(x * 3.45, 1.35, 0), Vector3.new(0.2, 0.3, 6.4), trim))
+	end
+	-- Bonnet and boot.
+	Kit.box(m, cframe * CFrame.new(0, 3.55, -5.25) * CFrame.Angles(math.rad(-3), 0, 0), Vector3.new(6.8, 0.35, 4.7), paint, bodyMat)
+	Kit.box(m, cframe * CFrame.new(0, 3.55, 5.7), Vector3.new(6.8, 0.35, 3.6), paint, bodyMat)
+	-- Cabin and roof.
+	Kit.box(m, cframe * CFrame.new(0, 4.45, 0.7), Vector3.new(6.2, 1.9, 5.6), paint, bodyMat)
+	Kit.box(m, cframe * CFrame.new(0, 5.5, 0.7), Vector3.new(6.0, 0.25, 5.2), paint:Lerp(Color3.new(0, 0, 0), 0.15), bodyMat)
 	-- Windows: windscreen, rear and sides (glass sits just proud of the cabin).
-	local ws = Kit.box(m, cframe * CFrame.new(0, 4.75, -2.5) * CFrame.Angles(math.rad(-30), 0, 0), Vector3.new(5.9, 2.3, 0.2), glassColor, M.Glass)
-	ws.Transparency = 0.35
-	local rear = Kit.box(m, cframe * CFrame.new(0, 4.75, 4.3) * CFrame.Angles(math.rad(25), 0, 0), Vector3.new(5.9, 2.1, 0.2), glassColor, M.Glass)
-	rear.Transparency = 0.35
-	for _, x in { -3.18, 3.18 } do
-		for _, z in { -0.6, 2.6 } do
-			Kit.ghost(Kit.box(m, cframe * CFrame.new(x, 4.85, z), Vector3.new(0.1, 1.5, 2.6), glassColor, M.Glass)).Transparency = 0.3
+	local ws = Kit.box(m, cframe * CFrame.new(0, 4.5, -2.45) * CFrame.Angles(math.rad(-32), 0, 0), Vector3.new(5.9, 2.2, 0.2), glassColor, M.Glass)
+	ws.Transparency = 0.3
+	local rear = Kit.box(m, cframe * CFrame.new(0, 4.5, 3.85) * CFrame.Angles(math.rad(28), 0, 0), Vector3.new(5.9, 2.0, 0.2), glassColor, M.Glass)
+	rear.Transparency = 0.3
+	for _, x in { -3.12, 3.12 } do
+		for _, z in { -0.7, 2.1 } do
+			Kit.ghost(Kit.box(m, cframe * CFrame.new(x, 4.6, z), Vector3.new(0.1, 1.3, 2.4), glassColor, M.Glass)).Transparency = 0.25
 		end
+		-- Pillar between the side windows.
+		Kit.ghost(Kit.box(m, cframe * CFrame.new(x * 1.01, 4.6, 0.7), Vector3.new(0.1, 1.3, 0.35), trim))
 		-- Door lines and handles.
-		Kit.ghost(Kit.box(m, cframe * CFrame.new(x * 1.104, 2.6, 1), Vector3.new(0.06, 1.6, 0.08), dark))
-		Kit.ghost(Kit.box(m, cframe * CFrame.new(x * 1.104, 2.6, -2.2), Vector3.new(0.06, 1.6, 0.08), dark))
-		Kit.ghost(Kit.box(m, cframe * CFrame.new(x * 1.11, 2.9, -1.3), Vector3.new(0.12, 0.16, 0.6), chrome, M.Metal))
+		Kit.ghost(Kit.box(m, cframe * CFrame.new(x * 1.125, 2.6, 0.7), Vector3.new(0.06, 1.8, 0.08), dark))
+		Kit.ghost(Kit.box(m, cframe * CFrame.new(x * 1.125, 2.6, -3.1), Vector3.new(0.06, 1.8, 0.08), dark))
+		Kit.ghost(Kit.box(m, cframe * CFrame.new(x * 1.13, 3.0, -2.1), Vector3.new(0.12, 0.16, 0.6), chrome, M.Metal))
+		Kit.ghost(Kit.box(m, cframe * CFrame.new(x * 1.13, 3.0, 1.6), Vector3.new(0.12, 0.16, 0.6), chrome, M.Metal))
 		-- Mirror.
-		Kit.ghost(Kit.box(m, cframe * CFrame.new(x * 1.16, 4.1, -2.2), Vector3.new(0.5, 0.45, 0.3), paint, bodyMat))
+		Kit.ghost(Kit.box(m, cframe * CFrame.new(x * 1.17, 3.9, -2.3), Vector3.new(0.5, 0.45, 0.3), paint, bodyMat))
 	end
-	-- Bumpers, grille, plates and lights.
-	Kit.box(m, cframe * CFrame.new(0, 1.45, -7.65), Vector3.new(7.2, 0.8, 0.5), chrome, M.Metal)
-	Kit.box(m, cframe * CFrame.new(0, 1.45, 7.65), Vector3.new(7.2, 0.8, 0.5), chrome, M.Metal)
-	Kit.ghost(Kit.box(m, cframe * CFrame.new(0, 2.5, -7.56), Vector3.new(3.2, 0.9, 0.1), dark, M.DiamondPlate))
-	Kit.ghost(Kit.box(m, cframe * CFrame.new(0, 1.45, 7.95), Vector3.new(1.8, 0.5, 0.06), Color3.fromRGB(225, 220, 200)))
+	-- Bumpers, grille, number plates and lights.
+	Kit.box(m, cframe * CFrame.new(0, 1.6, -7.75), Vector3.new(7.2, 0.7, 0.5), if rusty then trim else chrome, M.Metal)
+	Kit.box(m, cframe * CFrame.new(0, 1.6, 7.75), Vector3.new(7.2, 0.7, 0.5), if rusty then trim else chrome, M.Metal)
+	Kit.ghost(Kit.box(m, cframe * CFrame.new(0, 2.55, -7.62), Vector3.new(3.2, 0.8, 0.1), dark, M.DiamondPlate))
+	Kit.ghost(Kit.box(m, cframe * CFrame.new(0, 1.6, -8.02), Vector3.new(1.8, 0.45, 0.06), Color3.fromRGB(225, 220, 200)))
+	Kit.ghost(Kit.box(m, cframe * CFrame.new(0, 1.6, 8.02), Vector3.new(1.8, 0.45, 0.06), Color3.fromRGB(225, 200, 60)))
 	for _, x in { -2.6, 2.6 } do
-		Kit.ghost(Kit.box(m, cframe * CFrame.new(x, 2.6, -7.56), Vector3.new(1.3, 0.6, 0.1), Color3.fromRGB(235, 232, 210), M.Glass))
-		Kit.ghost(Kit.box(m, cframe * CFrame.new(x, 2.6, 7.56), Vector3.new(1.3, 0.5, 0.1), Color3.fromRGB(150, 30, 30), M.Glass))
+		Kit.ghost(Kit.box(m, cframe * CFrame.new(x, 2.55, -7.62), Vector3.new(1.3, 0.6, 0.1), Color3.fromRGB(225, 222, 205), M.Glass))
+		Kit.ghost(Kit.box(m, cframe * CFrame.new(x, 2.55, 7.62), Vector3.new(1.3, 0.5, 0.1), Color3.fromRGB(140, 30, 30), M.Glass))
 	end
-	-- Wheels: tyre, rim and hub, sitting on the ground, with dark arches behind them.
-	for _, x in { -3.3, 3.3 } do
-		for _, z in { -4.8, 4.8 } do
-			local wheel = cframe * CFrame.new(x, WHEEL_R, z)
-			Kit.log(m, wheel, 1.2, WHEEL_R * 2, dark, M.Rubber)
-			Kit.ghost(Kit.log(m, wheel * CFrame.new(math.sign(x) * 0.08, 0, 0), 1.1, WHEEL_R * 1.15, chrome, M.Metal))
-			Kit.ghost(Kit.log(m, wheel * CFrame.new(math.sign(x) * 0.14, 0, 0), 1.1, 0.5, Color3.fromRGB(90, 90, 95), M.Metal))
-		end
+	-- Wheels: tyre, rim and hub, sitting on the ground in the open arches.
+	for _, w in Kit.CarWheels do
+		local wheel = cframe * CFrame.new(w.X, WHEEL_R, w.Z)
+		local s = math.sign(w.X)
+		Kit.log(m, wheel, 1.1, WHEEL_R * 2, dark, M.Rubber)
+		Kit.ghost(Kit.log(m, wheel * CFrame.new(s * 0.08, 0, 0), 1.05, WHEEL_R * 1.2, if rusty then Color3.fromRGB(110, 80, 60) else chrome, M.Metal))
+		Kit.ghost(Kit.log(m, wheel * CFrame.new(s * 0.14, 0, 0), 1.0, 0.5, Color3.fromRGB(80, 80, 84), M.Metal))
 	end
+	table.insert(Kit.toSettle, { Model = m, Ground = cframe, Feet = Kit.CarWheels })
 	return m
 end
 
 -- Ground height under a car's four wheels, so it never sinks into a slope.
 function Kit.carHeight(heightAt: (number, number) -> number, cframe: CFrame): number
 	local best = -math.huge
-	for _, corner in { Vector3.new(-3.3, 0, -4.8), Vector3.new(3.3, 0, -4.8), Vector3.new(-3.3, 0, 4.8), Vector3.new(3.3, 0, 4.8) } do
+	for _, corner in Kit.CarWheels do
 		local p = cframe:PointToWorldSpace(corner)
 		best = math.max(best, heightAt(p.X, p.Z))
 	end
 	return best
 end
 
--- A tall street lamp.
-function Kit.lamp(parent: Instance, cframe: CFrame)
-	Kit.cylinder(parent, cframe * CFrame.new(0, 7, 0), 14, 0.6, Color3.fromRGB(50, 55, 60), M.Metal)
-	Kit.ghost(Kit.box(parent, cframe * CFrame.new(0, 14, -1.2), Vector3.new(0.5, 0.5, 2.8), Color3.fromRGB(50, 55, 60), M.Metal))
-	Kit.ghost(Kit.box(parent, cframe * CFrame.new(0, 13.6, -2.4), Vector3.new(1.4, 0.5, 1.4), Color3.fromRGB(255, 240, 190), M.Neon))
+-- A tall street lamp. double = true gives it a second head facing the other way.
+function Kit.lamp(parent: Instance, cframe: CFrame, double: boolean?)
+	local pole = Color3.fromRGB(50, 55, 60)
+	Kit.cylinder(parent, cframe * CFrame.new(0, 7, 0), 14, 0.6, pole, M.Metal)
+	for _, side in (if double then { 1, -1 } else { 1 }) :: { number } do
+		Kit.ghost(Kit.box(parent, cframe * CFrame.new(0, 14, -1.2 * side), Vector3.new(0.5, 0.5, 2.8), pole, M.Metal))
+		Kit.ghost(Kit.box(parent, cframe * CFrame.new(0, 13.6, -2.4 * side), Vector3.new(1.4, 0.5, 1.4), Color3.fromRGB(255, 240, 190), M.Neon))
+	end
 end
 
 -- A wooden fence from a to b (on the ground at those points).
@@ -954,6 +1087,401 @@ function Kit.watchtower(parent: Instance, cframe: CFrame, height: number, tier: 
 	ladder.Parent = m
 	Kit.addSpot((cframe * CFrame.new(2, height + 1.5, 2)).Position, tier)
 	return m
+end
+
+---------------------------------------------------------------------------
+-- More props: signs, trucks, farm and shop bits, greenhouses, water towers
+---------------------------------------------------------------------------
+
+-- A flat board with big painted letters on its front (-Z) face.
+function Kit.sign(parent: Instance, cframe: CFrame, size: Vector3, text: string, background: Color3, textColor: Color3?): Part
+	local board = Kit.box(parent, cframe, size, background, M.SmoothPlastic)
+	local gui = Instance.new("SurfaceGui")
+	gui.Face = Enum.NormalId.Front
+	gui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
+	gui.PixelsPerStud = 24
+	gui.LightInfluence = 1
+	gui.MaxDistance = 400
+	gui.Parent = board
+	local label = Instance.new("TextLabel")
+	label.Size = UDim2.fromScale(1, 1)
+	label.BackgroundTransparency = 1
+	label.Font = Enum.Font.GothamBlack
+	label.TextScaled = true
+	label.Text = text
+	label.TextColor3 = textColor or Color3.fromRGB(240, 236, 225)
+	label.Parent = gui
+	return board
+end
+
+-- A box lorry: cab at the front (-Z), an open cargo box at the back you can walk into.
+local TRUCK_WHEELS = {
+	Vector3.new(-3.5, 0, -8),
+	Vector3.new(3.5, 0, -8),
+	Vector3.new(-3.5, 0, 5),
+	Vector3.new(3.5, 0, 5),
+	Vector3.new(-3.5, 0, 8.6),
+	Vector3.new(3.5, 0, 8.6),
+}
+function Kit.truck(parent: Instance, cframe: CFrame, tier: string?, color: Color3?)
+	local m = Kit.model("Truck", parent)
+	local cab = color or Kit.pick({ Color3.fromRGB(150, 50, 44), Color3.fromRGB(50, 70, 100), Color3.fromRGB(200, 200, 196), Color3.fromRGB(80, 95, 75) })
+	local dark = Color3.fromRGB(28, 28, 30)
+	local glassColor = Color3.fromRGB(70, 88, 98)
+	local boxColor = Color3.fromRGB(210, 208, 200)
+	-- Chassis and cab.
+	Kit.box(m, cframe * CFrame.new(0, 1.9, 0.5), Vector3.new(6, 0.8, 22), dark, M.Metal)
+	Kit.box(m, cframe * CFrame.new(0, 4.8, -8.2), Vector3.new(8, 5, 6), cab, M.Metal)
+	Kit.box(m, cframe * CFrame.new(0, 7.45, -8.2), Vector3.new(7.6, 0.3, 5.6), cab:Lerp(Color3.new(), 0.2), M.Metal)
+	Kit.ghost(Kit.box(m, cframe * CFrame.new(0, 5.9, -11.22), Vector3.new(7, 2.2, 0.1), glassColor, M.Glass)).Transparency = 0.25
+	for _, x in { -4.02, 4.02 } do
+		Kit.ghost(Kit.box(m, cframe * CFrame.new(x, 5.9, -8.6), Vector3.new(0.1, 1.8, 2.8), glassColor, M.Glass)).Transparency = 0.25
+		Kit.ghost(Kit.box(m, cframe * CFrame.new(x * 1.08, 5.6, -10.6), Vector3.new(0.3, 1.2, 0.3), dark, M.Metal)) -- mirror
+	end
+	Kit.box(m, cframe * CFrame.new(0, 2.6, -11.45), Vector3.new(8.2, 1, 0.6), Color3.fromRGB(60, 60, 64), M.Metal)
+	Kit.ghost(Kit.box(m, cframe * CFrame.new(0, 3.8, -11.25), Vector3.new(4, 1.2, 0.1), dark, M.DiamondPlate))
+	for _, x in { -3.1, 3.1 } do
+		Kit.ghost(Kit.box(m, cframe * CFrame.new(x, 3.6, -11.25), Vector3.new(1.2, 0.6, 0.1), Color3.fromRGB(225, 222, 205), M.Glass))
+	end
+	-- Cargo box, open at the back.
+	Kit.box(m, cframe * CFrame.new(0, 2.6, 3.5), Vector3.new(8.4, 0.5, 16), boxColor, M.Metal)
+	Kit.box(m, cframe * CFrame.new(0, 11.6, 3.5), Vector3.new(8.4, 0.4, 16), boxColor, M.Metal)
+	Kit.box(m, cframe * CFrame.new(-4, 7.1, 3.5), Vector3.new(0.4, 8.6, 16), boxColor, M.Metal)
+	Kit.box(m, cframe * CFrame.new(4, 7.1, 3.5), Vector3.new(0.4, 8.6, 16), boxColor, M.Metal)
+	Kit.box(m, cframe * CFrame.new(0, 7.1, -4.3), Vector3.new(8.4, 8.6, 0.4), boxColor, M.Metal)
+	Kit.ghost(Kit.box(m, cframe * CFrame.new(0, 2.2, 11.6), Vector3.new(8.4, 0.5, 0.4), Color3.fromRGB(180, 150, 40), M.Metal)) -- rear step
+	-- Wheels.
+	for _, w in TRUCK_WHEELS do
+		local wheel = cframe * CFrame.new(w.X, 1.6, w.Z)
+		Kit.log(m, wheel, 1.3, 3.2, dark, M.Rubber)
+		Kit.ghost(Kit.log(m, wheel * CFrame.new(math.sign(w.X) * 0.1, 0, 0), 1.2, 1.8, Color3.fromRGB(150, 150, 155), M.Metal))
+	end
+	if tier then
+		Kit.addSpot((cframe * CFrame.new(0, 4, 6)).Position, tier)
+	end
+	table.insert(Kit.toSettle, { Model = m, Ground = cframe, Feet = TRUCK_WHEELS })
+	return m
+end
+
+-- A big wheelie bin for shops and yards.
+function Kit.dumpster(parent: Instance, cframe: CFrame)
+	local color = Kit.pick({ Color3.fromRGB(50, 80, 60), Color3.fromRGB(60, 70, 90), Color3.fromRGB(90, 60, 50) })
+	Kit.box(parent, cframe * CFrame.new(0, 2.1, 0), Vector3.new(6, 3.4, 3.6), color, M.Metal)
+	Kit.box(parent, cframe * CFrame.new(0, 3.95, 0.1) * CFrame.Angles(math.rad(-6), 0, 0), Vector3.new(6.2, 0.3, 3.9), Color3.fromRGB(35, 35, 38), M.Plastic)
+	for _, x in { -2.4, 2.4 } do
+		Kit.ghost(Kit.log(parent, cframe * CFrame.new(x, 0.25, 1.2), 0.4, 0.5, Color3.fromRGB(20, 20, 20), M.Rubber))
+	end
+end
+
+-- A wooden pallet stacked with cardboard boxes.
+function Kit.pallet(parent: Instance, cframe: CFrame)
+	Kit.box(parent, cframe * CFrame.new(0, 0.3, 0), Vector3.new(4.4, 0.6, 4.4), Color3.fromRGB(150, 120, 85), M.WoodPlanks)
+	local layers = rng:NextInteger(1, 3)
+	for y = 0, layers - 1 do
+		for _, x in { -1.05, 1.05 } do
+			for _, z in { -1.05, 1.05 } do
+				if rng:NextNumber() < 0.85 then
+					Kit.box(parent, cframe * CFrame.new(x, 1.6 + y * 2, z), Vector3.new(2, 2, 2), Color3.fromRGB(170 + rng:NextInteger(-12, 12), 140, 98), M.Cardboard)
+				end
+			end
+		end
+	end
+end
+
+-- A shopping trolley (decoration: you walk through it).
+function Kit.trolley(parent: Instance, cframe: CFrame)
+	local metal = Color3.fromRGB(165, 168, 172)
+	local basket = Kit.ghost(Kit.box(parent, cframe * CFrame.new(0, 2.4, 0), Vector3.new(2, 1.6, 3), metal, M.Metal))
+	basket.Transparency = 0.35
+	Kit.ghost(Kit.box(parent, cframe * CFrame.new(0, 1, 0), Vector3.new(1.8, 0.15, 2.8), metal, M.Metal))
+	Kit.ghost(Kit.box(parent, cframe * CFrame.new(0, 3.4, 1.7), Vector3.new(2.2, 0.25, 0.25), Color3.fromRGB(170, 50, 45), M.Plastic))
+end
+
+-- A trolley bay in a car park, with a few trolleys in it.
+function Kit.trolleyBay(parent: Instance, cframe: CFrame)
+	local m = Kit.model("TrolleyBay", parent)
+	local metal = Color3.fromRGB(150, 155, 160)
+	for _, x in { -1.8, 1.8 } do
+		Kit.box(m, cframe * CFrame.new(x, 1.8, 0), Vector3.new(0.3, 0.3, 12), metal, M.Metal)
+		for _, z in { -6, 6 } do
+			Kit.box(m, cframe * CFrame.new(x, 0.9, z), Vector3.new(0.3, 1.8, 0.3), metal, M.Metal)
+		end
+	end
+	Kit.box(m, cframe * CFrame.new(0, 2.6, -6), Vector3.new(4, 1.2, 0.2), Color3.fromRGB(60, 100, 150), M.Plastic)
+	for i = 0, rng:NextInteger(1, 3) do
+		Kit.trolley(m, cframe * CFrame.new(0, 0, 4 - i * 2.4))
+	end
+end
+
+-- A raised planter with bushes, and sometimes a small tree.
+function Kit.planter(parent: Instance, cframe: CFrame, length: number, width: number, withTree: boolean?)
+	Kit.box(parent, cframe * CFrame.new(0, 0.8, 0), Vector3.new(width, 1.6, length), C.Concrete, M.Concrete)
+	Kit.box(parent, cframe * CFrame.new(0, 1.62, 0), Vector3.new(width - 0.8, 0.1, length - 0.8), Color3.fromRGB(80, 62, 46), M.Ground)
+	for z = -length / 2 + 3, length / 2 - 3, 5 do
+		Kit.bush(parent, (cframe * CFrame.new(rng:NextNumber(-0.5, 0.5), 1, z)).Position, rng:NextNumber(0.5, 0.75))
+	end
+	if withTree then
+		Kit.oak(parent, (cframe * CFrame.new(0, 1.2, 0)).Position, rng:NextNumber(0.6, 0.75))
+	end
+end
+
+-- A glass greenhouse. Every pane smashes when shot. Door on the -Z side.
+function Kit.greenhouse(parent: Instance, cframe: CFrame, w: number, d: number, tier: string)
+	local m = Kit.model("Greenhouse", parent)
+	Kit.addFootprint(cframe, Vector3.new(w, 0, d))
+	local frame = Color3.fromRGB(215, 218, 214)
+	local wallH = 8
+	local base = 0.8
+	local rise = math.min(d * 0.32, 6)
+	Kit.box(m, cframe * CFrame.new(0, base / 2, 0), Vector3.new(w + 0.6, base, d + 0.6), C.Concrete, M.Concrete)
+
+	local function side(cf: CFrame, length: number, door: boolean)
+		local n = math.max(1, math.round(length / 6))
+		local pw = length / n
+		for i = 0, n do
+			Kit.box(m, cf * CFrame.new(-length / 2 + i * pw, base + wallH / 2, 0), Vector3.new(0.4, wallH, 0.4), frame, M.Metal)
+		end
+		for i = 0, n - 1 do
+			if not (door and i == math.floor(n / 2)) then
+				Kit.glass(m, cf * CFrame.new(-length / 2 + (i + 0.5) * pw, base + wallH / 2, 0), Vector3.new(pw - 0.4, wallH - 0.2, 0.2))
+			end
+		end
+		Kit.box(m, cf * CFrame.new(0, base + wallH, 0), Vector3.new(length + 0.4, 0.4, 0.4), frame, M.Metal)
+	end
+	side(cframe * CFrame.new(0, 0, -d / 2), w, true)
+	side(cframe * CFrame.new(0, 0, d / 2), w, false)
+	side(cframe * CFrame.new(-w / 2, 0, 0) * CFrame.Angles(0, math.rad(90), 0), d, false)
+	side(cframe * CFrame.new(w / 2, 0, 0) * CFrame.Angles(0, math.rad(90), 0), d, false)
+
+	-- Glass roof: two slopes meeting at a ridge along X.
+	local top = base + wallH
+	local half = d / 2
+	local angle = math.atan2(rise, half)
+	local slope = math.sqrt(rise * rise + half * half)
+	local n = math.max(1, math.round(w / 6))
+	local pw = w / n
+	for _, s in { -1, 1 } do
+		local cf = cframe * CFrame.new(0, top + rise / 2, s * half / 2) * CFrame.Angles(s * angle, 0, 0)
+		for i = 0, n - 1 do
+			Kit.glass(m, cf * CFrame.new(-w / 2 + (i + 0.5) * pw, 0, 0), Vector3.new(pw - 0.3, 0.2, slope))
+		end
+		for i = 0, n do
+			Kit.ghost(Kit.box(m, cf * CFrame.new(-w / 2 + i * pw, 0.15, 0), Vector3.new(0.3, 0.3, slope), frame, M.Metal))
+		end
+	end
+	Kit.box(m, cframe * CFrame.new(0, top + rise, 0), Vector3.new(w + 0.4, 0.5, 0.5), frame, M.Metal)
+	for _, x in { -w / 2, w / 2 } do
+		for _, s in { -1, 1 } do
+			local g = Kit.wedge(m, cframe * CFrame.new(x, top + rise / 2, s * half / 2) * CFrame.Angles(0, if s < 0 then 0 else math.pi, 0), Vector3.new(0.2, rise, half), Color3.fromRGB(170, 195, 205), M.Glass)
+			g.Transparency = 0.55
+		end
+	end
+
+	-- Potting tables with plants; loot sits between the pots.
+	for _, x in { -w / 4, w / 4 } do
+		local t = cframe * CFrame.new(x, base, 0)
+		Kit.box(m, t * CFrame.new(0, 2.6, 0), Vector3.new(4, 0.4, d - 6), C.Wood, M.WoodPlanks)
+		for _, z in { -(d - 7) / 2, (d - 7) / 2 } do
+			Kit.box(m, t * CFrame.new(0, 1.2, z), Vector3.new(3.6, 2.4, 0.4), C.DarkWood, M.Wood)
+		end
+		for z = -(d - 8) / 2, (d - 8) / 2, 3 do
+			if rng:NextNumber() < 0.7 then
+				local pot = t * CFrame.new(rng:NextNumber(-1, 1), 3.3, z)
+				Kit.ghost(Kit.cylinder(m, pot, 1, 1.2, Color3.fromRGB(160, 90, 60), M.Slate))
+				Kit.ghost(Kit.ball(m, (pot * CFrame.new(0, 1, 0)).Position, rng:NextNumber(1.2, 2), leafColor(), M.LeafyGrass))
+			end
+		end
+		Kit.addSpot((t * CFrame.new(0, 3.4, 0)).Position, tier)
+	end
+	return m
+end
+
+-- A tall water tower with a ladder and a walkway around the tank. Great lookout.
+function Kit.waterTower(parent: Instance, cframe: CFrame, tier: string)
+	local m = Kit.model("WaterTower", parent)
+	Kit.addFootprint(cframe, Vector3.new(20, 0, 20))
+	local metal = Color3.fromRGB(120, 124, 128)
+	local tankColor = Kit.pick({ Color3.fromRGB(150, 160, 165), Color3.fromRGB(170, 150, 120), Color3.fromRGB(120, 140, 130) })
+	local legH = 28
+	for _, x in { -6, 6 } do
+		for _, z in { -6, 6 } do
+			Kit.box(m, cframe * CFrame.new(x, legH / 2, z), Vector3.new(1.2, legH, 1.2), metal, M.Metal)
+		end
+	end
+	-- Cross bracing on each side.
+	local brace = math.sqrt(12 * 12 + 14 * 14)
+	local tilt = math.atan2(14, 12)
+	for _, yaw in { 0, 90, 180, 270 } do
+		local side = cframe * CFrame.Angles(0, math.rad(yaw), 0) * CFrame.new(0, 0, -6)
+		for _, y in { 7, 21 } do
+			Kit.ghost(Kit.box(m, side * CFrame.new(0, y, 0) * CFrame.Angles(0, 0, tilt), Vector3.new(brace, 0.4, 0.4), metal, M.Metal))
+			Kit.ghost(Kit.box(m, side * CFrame.new(0, y, 0) * CFrame.Angles(0, 0, -tilt), Vector3.new(brace, 0.4, 0.4), metal, M.Metal))
+		end
+	end
+	-- Walkway with a railing, open where the ladder arrives.
+	Kit.box(m, cframe * CFrame.new(0, legH + 0.4, 0), Vector3.new(20, 0.8, 20), metal, M.DiamondPlate)
+	Kit.box(m, cframe * CFrame.new(0, legH + 2.3, 9.8), Vector3.new(20, 3, 0.4), metal, M.Metal)
+	for _, x in { -9.8, 9.8 } do
+		Kit.box(m, cframe * CFrame.new(x, legH + 2.3, 0), Vector3.new(0.4, 3, 20), metal, M.Metal)
+	end
+	for _, x in { -6.5, 6.5 } do
+		Kit.box(m, cframe * CFrame.new(x, legH + 2.3, -9.8), Vector3.new(7, 3, 0.4), metal, M.Metal)
+	end
+	-- The tank and its roof.
+	Kit.cylinder(m, cframe * CFrame.new(0, legH + 7.8, 0), 14, 13, tankColor, M.Metal)
+	Kit.cylinder(m, cframe * CFrame.new(0, legH + 15.3, 0), 1, 13.6, metal, M.Metal)
+	Kit.cylinder(m, cframe * CFrame.new(0, legH + 16.4, 0), 1.2, 9, metal, M.Metal)
+	Kit.cylinder(m, cframe * CFrame.new(0, legH + 17.5, 0), 1, 4, metal, M.Metal)
+	local ladder = Instance.new("TrussPart")
+	ladder.Anchored = true
+	ladder.Size = Vector3.new(2, legH + 2, 2)
+	ladder.CFrame = cframe * CFrame.new(0, (legH + 2) / 2, -11)
+	ladder.Color = metal
+	ladder.Parent = m
+	Kit.addSpot((cframe * CFrame.new(-8, legH + 1.8, 0)).Position, tier)
+	Kit.addSpot((cframe * CFrame.new(8, legH + 1.8, 0)).Position, tier)
+	return m
+end
+
+-- A grain silo.
+function Kit.silo(parent: Instance, cframe: CFrame, height: number?)
+	local h = height or 26
+	local color = Kit.pick({ Color3.fromRGB(170, 172, 168), Color3.fromRGB(150, 70, 55), Color3.fromRGB(190, 180, 160) })
+	Kit.cylinder(parent, cframe * CFrame.new(0, h / 2, 0), h, 12, color, M.Metal)
+	Kit.ball(parent, (cframe * CFrame.new(0, h, 0)).Position, 12, Color3.fromRGB(150, 152, 150), M.Metal)
+	for y = 4, h - 2, 5 do
+		Kit.ghost(Kit.cylinder(parent, cframe * CFrame.new(0, y, 0), 0.3, 12.2, Color3.fromRGB(100, 100, 104), M.Metal))
+	end
+end
+
+-- An old tractor. Front faces -Z.
+local TRACTOR_WHEELS = { Vector3.new(-3.2, 0, 2.4), Vector3.new(3.2, 0, 2.4), Vector3.new(-2.6, 0, -3.6), Vector3.new(2.6, 0, -3.6) }
+function Kit.tractor(parent: Instance, cframe: CFrame)
+	local m = Kit.model("Tractor", parent)
+	local paint = Kit.pick({ Color3.fromRGB(140, 45, 40), Color3.fromRGB(60, 95, 55), Color3.fromRGB(170, 140, 50) })
+	local dark = Color3.fromRGB(28, 28, 30)
+	Kit.box(m, cframe * CFrame.new(0, 3.4, -1.5), Vector3.new(3.4, 2.6, 8), paint, M.Metal)
+	Kit.box(m, cframe * CFrame.new(0, 4.4, 2.6), Vector3.new(4.4, 0.4, 3.4), dark, M.Metal)
+	Kit.ghost(Kit.box(m, cframe * CFrame.new(0, 5.4, 3.2), Vector3.new(1.6, 1.6, 0.4), dark, M.Leather)) -- seat
+	for _, x in { -2, 2 } do
+		for _, z in { 1.2, 4 } do
+			Kit.box(m, cframe * CFrame.new(x, 6.5, z), Vector3.new(0.3, 4, 0.3), dark, M.Metal)
+		end
+	end
+	Kit.box(m, cframe * CFrame.new(0, 8.6, 2.6), Vector3.new(4.6, 0.3, 3.6), paint, M.Metal)
+	Kit.ghost(Kit.cylinder(m, cframe * CFrame.new(0.9, 5.8, -3.6), 2.4, 0.5, dark, M.Metal)) -- exhaust
+	for _, w in TRACTOR_WHEELS do
+		local big = w.Z > 0
+		local r = if big then 2.6 else 1.4
+		Kit.log(m, cframe * CFrame.new(w.X, r, w.Z), if big then 1.6 else 1, r * 2, dark, M.Rubber)
+		Kit.ghost(Kit.log(m, cframe * CFrame.new(w.X + math.sign(w.X) * 0.1, r, w.Z), if big then 1.5 else 0.9, r * 1.1, Color3.fromRGB(190, 160, 50), M.Metal))
+	end
+	table.insert(Kit.toSettle, { Model = m, Ground = cframe, Feet = TRACTOR_WHEELS })
+	return m
+end
+
+-- A pile of old tyres.
+function Kit.tyrePile(parent: Instance, cframe: CFrame)
+	for i = 0, rng:NextInteger(2, 5) do
+		local cf = cframe * CFrame.new(rng:NextNumber(-0.4, 0.4), 0.5 + i * 1, rng:NextNumber(-0.4, 0.4))
+		Kit.cylinder(parent, cf, 1, 3.4, Color3.fromRGB(30, 30, 32), M.Rubber)
+	end
+end
+
+-- A bus shelter with a breakable glass back, a bench and a sign.
+function Kit.busStop(parent: Instance, cframe: CFrame)
+	local m = Kit.model("BusStop", parent)
+	local metal = Color3.fromRGB(70, 74, 80)
+	for _, x in { -4.5, 4.5 } do
+		Kit.box(m, cframe * CFrame.new(x, 4, 1.4), Vector3.new(0.4, 8, 0.4), metal, M.Metal)
+	end
+	Kit.box(m, cframe * CFrame.new(0, 8.1, 0.4), Vector3.new(10, 0.3, 3.6), metal, M.Metal)
+	Kit.glass(m, cframe * CFrame.new(0, 4.4, 1.4), Vector3.new(8.6, 6.8, 0.2))
+	Kit.box(m, cframe * CFrame.new(0, 1.6, 0.8), Vector3.new(7, 0.3, 1.2), C.Wood, M.WoodPlanks)
+	Kit.box(m, cframe * CFrame.new(5.6, 4.5, -0.6), Vector3.new(0.3, 9, 0.3), metal, M.Metal)
+	Kit.ghost(Kit.cylinder(m, cframe * CFrame.new(5.6, 8.6, -0.6) * CFrame.Angles(math.rad(90), 0, 0), 0.2, 2, Color3.fromRGB(200, 60, 50)))
+	return m
+end
+
+-- A small playground: swings, a slide and a climbing frame. Good low cover.
+function Kit.playground(parent: Instance, cframe: CFrame)
+	local m = Kit.model("Playground", parent)
+	Kit.addFootprint(cframe, Vector3.new(40, 0, 30))
+	Kit.box(m, cframe * CFrame.new(0, 0.1, 0), Vector3.new(40, 0.2, 30), Color3.fromRGB(150, 110, 80), M.Rubber)
+	local blue, red, yellow = Color3.fromRGB(60, 90, 130), Color3.fromRGB(150, 60, 50), Color3.fromRGB(190, 160, 70)
+	-- Swings.
+	local swing = cframe * CFrame.new(-10, 0, -6)
+	for _, x in { -6, 6 } do
+		for _, s in { -1, 1 } do
+			Kit.box(m, swing * CFrame.new(x, 4.5, s * 1.4) * CFrame.Angles(s * math.rad(18), 0, 0), Vector3.new(0.4, 9.4, 0.4), blue, M.Metal)
+		end
+	end
+	Kit.box(m, swing * CFrame.new(0, 9, 0), Vector3.new(13, 0.4, 0.4), blue, M.Metal)
+	for _, x in { -3, 3 } do
+		for _, rx in { -0.8, 0.8 } do
+			Kit.ghost(Kit.box(m, swing * CFrame.new(x + rx, 5.9, 0), Vector3.new(0.08, 6.2, 0.08), Color3.fromRGB(60, 60, 60), M.Metal))
+		end
+		Kit.ghost(Kit.box(m, swing * CFrame.new(x, 2.8, 0), Vector3.new(2, 0.3, 0.9), red, M.Rubber))
+	end
+	-- Slide with a platform and ladder.
+	local slide = cframe * CFrame.new(9, 0, -4)
+	for _, x in { -2, 2 } do
+		for _, z in { -2, 2 } do
+			Kit.box(m, slide * CFrame.new(x, 3, z), Vector3.new(0.4, 6, 0.4), yellow, M.Metal)
+		end
+	end
+	Kit.box(m, slide * CFrame.new(0, 6, 0), Vector3.new(4.4, 0.4, 4.4), C.Wood, M.WoodPlanks)
+	Kit.stairs(m, slide * CFrame.new(0, 0, -11.2), 2.2, 6, yellow)
+	local slideLen = math.sqrt(36 + 100)
+	Kit.box(m, slide * CFrame.new(0, 3, 7.2) * CFrame.Angles(math.atan2(6, 10), 0, 0), Vector3.new(2.4, 0.3, slideLen), red, M.Plastic)
+	-- Climbing frame.
+	local climb = cframe * CFrame.new(0, 0, 8)
+	for x = -4, 4, 4 do
+		for _, z in { -2, 2 } do
+			Kit.box(m, climb * CFrame.new(x, 2.5, z), Vector3.new(0.3, 5, 0.3), blue, M.Metal)
+		end
+	end
+	for _, y in { 2.5, 5 } do
+		Kit.box(m, climb * CFrame.new(0, y, 0), Vector3.new(8.6, 0.3, 4.3), yellow, M.Metal)
+	end
+	-- Benches around the edge.
+	Kit.bench(m, cframe * CFrame.new(-14, 0, 13) * CFrame.Angles(0, math.pi, 0))
+	Kit.bench(m, cframe * CFrame.new(14, 0, 13) * CFrame.Angles(0, math.pi, 0))
+	return m
+end
+
+-- Snaps cars (and anything else in Kit.toSettle) onto the real ground, once the whole map is
+-- in the workspace. Casts a ray down at each foot and lifts the model so no foot sinks.
+-- Uses the ground you can actually stand on, so it works on terrain, car parks and roads alike.
+function Kit.settleAll()
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Exclude
+	local moved = 0
+	for i, entry in Kit.toSettle do
+		local m = entry.Model
+		if m.Parent == nil then
+			continue
+		end
+		params.FilterDescendantsInstances = { m }
+		local lift = -math.huge
+		for _, foot in entry.Feet do
+			-- Feet are measured from where the model was placed on the ground.
+			local world = entry.Ground:PointToWorldSpace(foot)
+			local result = workspace:Raycast(world + Vector3.new(0, 6, 0), Vector3.new(0, -16, 0), params)
+			if result then
+				lift = math.max(lift, result.Position.Y - world.Y)
+			end
+		end
+		if lift > 0.05 or (lift < -0.3 and lift > -math.huge) then
+			m:PivotTo(m:GetPivot() + Vector3.new(0, math.clamp(lift, -3, 6), 0))
+			moved += 1
+		end
+		if i % 200 == 0 then
+			task.wait()
+		end
+	end
+	table.clear(Kit.toSettle)
+	return moved
 end
 
 return Kit
