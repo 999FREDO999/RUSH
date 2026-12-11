@@ -13,11 +13,14 @@ local Emotes = require(ReplicatedStorage.Shared.Emotes)
 local Cosmetics = {}
 
 -- A piece of gear built from parts and welded onto the character.
--- Kinds: Vest, Belt, Backpack, Helmet, Cap, Beanie, Visor, Scarf, KneePads, Gloves.
+-- Kinds: Vest, Belt, Backpack, Helmet, Cap, Beanie, Visor, Scarf, KneePads, Gloves, plus the detailed
+-- kinds for rarer outfits: TacHelmet, Headset, Headphones, Goggles, Mask, Brimmed, PlateCarrier,
+-- ChestRig, Bandolier, Hood, Coat, Holster, ShoulderPads, ElbowPads, Boots, GlowLines, Ghillie.
 export type Gear = {
 	Kind: string,
 	Color: Color3,
 	Material: Enum.Material?,
+	Accent: Color3?, -- optional detail colour (patches, lenses, stripes, shells)
 }
 
 export type Outfit = {
@@ -84,7 +87,7 @@ Cosmetics.Outfits = {
 			{ Kind = "Cap", Color = Color3.fromRGB(70, 76, 60), Material = FABRIC },
 			{ Kind = "Belt", Color = Color3.fromRGB(64, 48, 36), Material = PLASTIC },
 			{ Kind = "Gloves", Color = Color3.fromRGB(46, 46, 50), Material = FABRIC },
-		},
+		} :: { Gear },
 	},
 	{
 		Id = "Stormchaser",
@@ -100,7 +103,7 @@ Cosmetics.Outfits = {
 			{ Kind = "Scarf", Color = Color3.fromRGB(96, 78, 130), Material = FABRIC },
 			{ Kind = "Gloves", Color = Color3.fromRGB(30, 30, 36), Material = FABRIC },
 			{ Kind = "KneePads", Color = Color3.fromRGB(56, 54, 66), Material = PLASTIC },
-		},
+		} :: { Gear },
 	},
 	{
 		Id = "Harbor",
@@ -114,7 +117,7 @@ Cosmetics.Outfits = {
 			{ Kind = "Backpack", Color = Color3.fromRGB(150, 136, 104), Material = FABRIC },
 			{ Kind = "Belt", Color = Color3.fromRGB(40, 36, 32), Material = PLASTIC },
 			{ Kind = "Gloves", Color = Color3.fromRGB(170, 150, 90), Material = PLASTIC },
-		},
+		} :: { Gear },
 	},
 	{
 		Id = "Quarry",
@@ -129,7 +132,7 @@ Cosmetics.Outfits = {
 			{ Kind = "Belt", Color = Color3.fromRGB(56, 44, 34), Material = PLASTIC },
 			{ Kind = "KneePads", Color = Color3.fromRGB(46, 46, 50), Material = PLASTIC },
 			{ Kind = "Gloves", Color = Color3.fromRGB(150, 120, 80), Material = FABRIC },
-		},
+		} :: { Gear },
 	},
 	{
 		Id = "Pinewood",
@@ -143,7 +146,7 @@ Cosmetics.Outfits = {
 			{ Kind = "Scarf", Color = Color3.fromRGB(140, 120, 84), Material = FABRIC },
 			{ Kind = "Backpack", Color = Color3.fromRGB(70, 80, 58), Material = FABRIC },
 			{ Kind = "Belt", Color = Color3.fromRGB(64, 48, 36), Material = PLASTIC },
-		},
+		} :: { Gear },
 	},
 	{
 		Id = "Midnight",
@@ -158,25 +161,10 @@ Cosmetics.Outfits = {
 			{ Kind = "Vest", Color = Color3.fromRGB(38, 40, 44), Material = FABRIC },
 			{ Kind = "Gloves", Color = Color3.fromRGB(20, 20, 24), Material = FABRIC },
 			{ Kind = "KneePads", Color = Color3.fromRGB(44, 44, 50), Material = PLASTIC },
-		},
+		} :: { Gear },
 	},
 
 	-- Store outfits
-	{
-		Id = "Ashfall",
-		Name = "Ashfall",
-		Rarity = "Rare",
-		Head = SKIN,
-		Torso = Color3.fromRGB(92, 92, 94),
-		Arms = Color3.fromRGB(70, 70, 74),
-		Legs = Color3.fromRGB(52, 52, 56),
-		Gear = {
-			{ Kind = "Helmet", Color = Color3.fromRGB(60, 60, 64), Material = PLASTIC },
-			{ Kind = "Scarf", Color = Color3.fromRGB(140, 74, 50), Material = FABRIC },
-			{ Kind = "Vest", Color = Color3.fromRGB(48, 48, 52), Material = FABRIC },
-			{ Kind = "KneePads", Color = Color3.fromRGB(40, 40, 44), Material = PLASTIC },
-		},
-	},
 	{
 		Id = "RidgeRunner",
 		Name = "Ridge Runner",
@@ -190,38 +178,7 @@ Cosmetics.Outfits = {
 			{ Kind = "Scarf", Color = Color3.fromRGB(110, 60, 50), Material = FABRIC },
 			{ Kind = "Belt", Color = Color3.fromRGB(70, 52, 38), Material = PLASTIC },
 			{ Kind = "Gloves", Color = Color3.fromRGB(120, 96, 70), Material = FABRIC },
-		},
-	},
-	{
-		Id = "FieldMedic",
-		Name = "Field Medic",
-		Rarity = "Rare",
-		Head = SKIN,
-		Torso = Color3.fromRGB(196, 194, 186),
-		Arms = Color3.fromRGB(196, 194, 186),
-		Legs = Color3.fromRGB(70, 76, 84),
-		Gear = {
-			{ Kind = "Beanie", Color = Color3.fromRGB(150, 60, 56), Material = FABRIC },
-			{ Kind = "Vest", Color = Color3.fromRGB(150, 60, 56), Material = FABRIC },
-			{ Kind = "Belt", Color = Color3.fromRGB(56, 56, 60), Material = PLASTIC },
-			{ Kind = "Gloves", Color = Color3.fromRGB(110, 150, 170), Material = PLASTIC },
-		},
-	},
-	{
-		Id = "NightOps",
-		Name = "Night Ops",
-		Rarity = "Legendary",
-		Head = Color3.fromRGB(150, 116, 92),
-		Torso = Color3.fromRGB(30, 36, 38),
-		Arms = Color3.fromRGB(30, 36, 38),
-		Legs = Color3.fromRGB(24, 28, 30),
-		Gear = {
-			{ Kind = "Helmet", Color = Color3.fromRGB(34, 40, 42), Material = PLASTIC },
-			{ Kind = "Visor", Color = Color3.fromRGB(70, 140, 130), Material = Enum.Material.Glass },
-			{ Kind = "Vest", Color = Color3.fromRGB(26, 30, 32), Material = FABRIC },
-			{ Kind = "Gloves", Color = Color3.fromRGB(20, 22, 24), Material = FABRIC },
-			{ Kind = "KneePads", Color = Color3.fromRGB(36, 42, 44), Material = PLASTIC },
-		},
+		} :: { Gear },
 	},
 	{
 		Id = "Farmhand",
@@ -235,7 +192,7 @@ Cosmetics.Outfits = {
 			{ Kind = "Cap", Color = Color3.fromRGB(150, 126, 88), Material = FABRIC },
 			{ Kind = "Belt", Color = Color3.fromRGB(74, 54, 38), Material = PLASTIC },
 			{ Kind = "Gloves", Color = Color3.fromRGB(130, 104, 74), Material = FABRIC },
-		},
+		} :: { Gear },
 	},
 	{
 		Id = "Dockworker",
@@ -249,7 +206,43 @@ Cosmetics.Outfits = {
 			{ Kind = "Beanie", Color = Color3.fromRGB(170, 96, 52), Material = FABRIC },
 			{ Kind = "Vest", Color = Color3.fromRGB(176, 150, 62), Material = FABRIC },
 			{ Kind = "Gloves", Color = Color3.fromRGB(60, 60, 64), Material = FABRIC },
-		},
+		} :: { Gear },
+	},
+	-- Rare: a step up from the basics, mixed military and everyday looks.
+	{
+		Id = "Ashfall",
+		Name = "Ashfall",
+		Rarity = "Rare",
+		Head = SKIN,
+		Torso = Color3.fromRGB(92, 92, 94),
+		Arms = Color3.fromRGB(70, 70, 74),
+		Legs = Color3.fromRGB(52, 52, 56),
+		Gear = {
+			{ Kind = "TacHelmet", Color = Color3.fromRGB(64, 64, 68), Material = PLASTIC },
+			{ Kind = "Headset", Color = Color3.fromRGB(36, 36, 40), Material = PLASTIC },
+			{ Kind = "Mask", Color = Color3.fromRGB(140, 74, 50), Material = FABRIC },
+			{ Kind = "ChestRig", Color = Color3.fromRGB(48, 48, 52), Material = FABRIC },
+			{ Kind = "KneePads", Color = Color3.fromRGB(40, 40, 44), Material = PLASTIC },
+			{ Kind = "Gloves", Color = Color3.fromRGB(34, 34, 38), Material = FABRIC },
+			{ Kind = "Boots", Color = Color3.fromRGB(36, 34, 32), Material = PLASTIC },
+		} :: { Gear },
+	},
+	{
+		Id = "FieldMedic",
+		Name = "Field Medic",
+		Rarity = "Rare",
+		Head = SKIN,
+		Torso = Color3.fromRGB(196, 194, 186),
+		Arms = Color3.fromRGB(196, 194, 186),
+		Legs = Color3.fromRGB(70, 76, 84),
+		Gear = {
+			{ Kind = "Cap", Color = Color3.fromRGB(150, 60, 56), Material = FABRIC },
+			{ Kind = "ChestRig", Color = Color3.fromRGB(84, 88, 94), Material = FABRIC, Accent = Color3.fromRGB(170, 50, 46) },
+			{ Kind = "Holster", Color = Color3.fromRGB(56, 56, 60), Material = FABRIC },
+			{ Kind = "ElbowPads", Color = Color3.fromRGB(56, 60, 66), Material = PLASTIC },
+			{ Kind = "Gloves", Color = Color3.fromRGB(110, 150, 170), Material = PLASTIC },
+			{ Kind = "Boots", Color = Color3.fromRGB(40, 40, 44), Material = PLASTIC },
+		} :: { Gear },
 	},
 	{
 		Id = "Tracker",
@@ -260,11 +253,13 @@ Cosmetics.Outfits = {
 		Arms = Color3.fromRGB(104, 96, 72),
 		Legs = Color3.fromRGB(74, 66, 52),
 		Gear = {
-			{ Kind = "Cap", Color = Color3.fromRGB(82, 74, 56), Material = FABRIC },
+			{ Kind = "Brimmed", Color = Color3.fromRGB(96, 80, 58), Material = FABRIC, Accent = Color3.fromRGB(60, 46, 34) },
 			{ Kind = "Scarf", Color = Color3.fromRGB(120, 110, 84), Material = FABRIC },
-			{ Kind = "Vest", Color = Color3.fromRGB(88, 80, 60), Material = FABRIC },
-			{ Kind = "KneePads", Color = Color3.fromRGB(64, 58, 46), Material = PLASTIC },
-		},
+			{ Kind = "Bandolier", Color = Color3.fromRGB(70, 52, 38), Material = FABRIC, Accent = Color3.fromRGB(176, 140, 70) },
+			{ Kind = "Holster", Color = Color3.fromRGB(80, 60, 42), Material = FABRIC },
+			{ Kind = "Gloves", Color = Color3.fromRGB(120, 96, 70), Material = FABRIC },
+			{ Kind = "Boots", Color = Color3.fromRGB(70, 52, 38), Material = PLASTIC },
+		} :: { Gear },
 	},
 	{
 		Id = "QuarryForeman",
@@ -276,11 +271,31 @@ Cosmetics.Outfits = {
 		Legs = Color3.fromRGB(74, 70, 66),
 		Gear = {
 			{ Kind = "Helmet", Color = Color3.fromRGB(196, 164, 70), Material = PLASTIC },
-			{ Kind = "Vest", Color = Color3.fromRGB(160, 120, 60), Material = FABRIC },
-			{ Kind = "Gloves", Color = Color3.fromRGB(96, 84, 70), Material = FABRIC },
+			{ Kind = "Headset", Color = Color3.fromRGB(190, 100, 44), Material = PLASTIC },
+			{ Kind = "Vest", Color = Color3.fromRGB(176, 130, 56), Material = FABRIC, Accent = Color3.fromRGB(200, 200, 190) },
 			{ Kind = "Belt", Color = Color3.fromRGB(58, 52, 46), Material = PLASTIC },
-		},
+			{ Kind = "Gloves", Color = Color3.fromRGB(96, 84, 70), Material = FABRIC },
+			{ Kind = "Boots", Color = Color3.fromRGB(80, 60, 40), Material = PLASTIC },
+		} :: { Gear },
 	},
+	{
+		Id = "Streetline",
+		Name = "Streetline",
+		Rarity = "Rare",
+		Head = SKIN,
+		Torso = Color3.fromRGB(44, 46, 50),
+		Arms = Color3.fromRGB(44, 46, 50),
+		Legs = Color3.fromRGB(70, 72, 76),
+		Gear = {
+			{ Kind = "Hood", Color = Color3.fromRGB(44, 46, 50), Material = FABRIC, Accent = Color3.fromRGB(200, 196, 186) },
+			{ Kind = "Headphones", Color = Color3.fromRGB(28, 28, 30), Material = PLASTIC, Accent = Color3.fromRGB(176, 70, 56) },
+			{ Kind = "Mask", Color = Color3.fromRGB(24, 24, 26), Material = FABRIC },
+			{ Kind = "SlingPack", Color = Color3.fromRGB(110, 104, 92), Material = FABRIC },
+			{ Kind = "Boots", Color = Color3.fromRGB(210, 206, 196), Material = PLASTIC },
+		} :: { Gear },
+	},
+
+	-- Epic: layered kit, plates and extra detail.
 	{
 		Id = "StormWarden",
 		Name = "Storm Warden",
@@ -290,13 +305,17 @@ Cosmetics.Outfits = {
 		Arms = Color3.fromRGB(64, 74, 92),
 		Legs = Color3.fromRGB(44, 50, 62),
 		Gear = {
-			{ Kind = "Helmet", Color = Color3.fromRGB(56, 64, 80), Material = PLASTIC },
+			{ Kind = "TacHelmet", Color = Color3.fromRGB(56, 64, 80), Material = PLASTIC },
 			{ Kind = "Visor", Color = Color3.fromRGB(110, 130, 170), Material = Enum.Material.Glass },
-			{ Kind = "Scarf", Color = Color3.fromRGB(96, 84, 130), Material = FABRIC },
-			{ Kind = "Vest", Color = Color3.fromRGB(46, 52, 66), Material = FABRIC },
+			{ Kind = "Headset", Color = Color3.fromRGB(32, 34, 42), Material = PLASTIC },
+			{ Kind = "PlateCarrier", Color = Color3.fromRGB(46, 52, 66), Material = FABRIC, Accent = Color3.fromRGB(120, 100, 170) },
+			{ Kind = "ShoulderPads", Color = Color3.fromRGB(56, 64, 80), Material = PLASTIC },
 			{ Kind = "Gloves", Color = Color3.fromRGB(34, 38, 48), Material = FABRIC },
+			{ Kind = "ElbowPads", Color = Color3.fromRGB(50, 56, 72), Material = PLASTIC },
 			{ Kind = "KneePads", Color = Color3.fromRGB(50, 56, 72), Material = PLASTIC },
-		},
+			{ Kind = "Holster", Color = Color3.fromRGB(40, 44, 56), Material = FABRIC },
+			{ Kind = "Boots", Color = Color3.fromRGB(30, 32, 38), Material = PLASTIC },
+		} :: { Gear },
 	},
 	{
 		Id = "Whiteout",
@@ -307,12 +326,55 @@ Cosmetics.Outfits = {
 		Arms = Color3.fromRGB(196, 198, 200),
 		Legs = Color3.fromRGB(150, 154, 160),
 		Gear = {
-			{ Kind = "Beanie", Color = Color3.fromRGB(210, 210, 212), Material = FABRIC },
-			{ Kind = "Scarf", Color = Color3.fromRGB(120, 126, 134), Material = FABRIC },
-			{ Kind = "Vest", Color = Color3.fromRGB(170, 174, 180), Material = FABRIC },
+			{ Kind = "Hood", Color = Color3.fromRGB(210, 210, 212), Material = FABRIC, Accent = Color3.fromRGB(120, 126, 134) },
+			{ Kind = "Goggles", Color = Color3.fromRGB(60, 62, 66), Material = PLASTIC, Accent = Color3.fromRGB(200, 130, 60) },
+			{ Kind = "Mask", Color = Color3.fromRGB(220, 220, 222), Material = FABRIC },
+			{ Kind = "ChestRig", Color = Color3.fromRGB(170, 174, 180), Material = FABRIC },
 			{ Kind = "Gloves", Color = Color3.fromRGB(90, 94, 100), Material = FABRIC },
 			{ Kind = "KneePads", Color = Color3.fromRGB(130, 134, 140), Material = PLASTIC },
-		},
+			{ Kind = "Boots", Color = Color3.fromRGB(110, 114, 120), Material = PLASTIC },
+		} :: { Gear },
+	},
+	{
+		Id = "Drifter",
+		Name = "Drifter",
+		Rarity = "Epic",
+		Head = SKIN,
+		Torso = Color3.fromRGB(110, 84, 60),
+		Arms = Color3.fromRGB(110, 84, 60),
+		Legs = Color3.fromRGB(58, 56, 54),
+		Gear = {
+			{ Kind = "Brimmed", Color = Color3.fromRGB(50, 44, 40), Material = FABRIC, Accent = Color3.fromRGB(140, 110, 70) },
+			{ Kind = "Coat", Color = Color3.fromRGB(110, 84, 60), Material = FABRIC, Accent = Color3.fromRGB(80, 60, 42) },
+			{ Kind = "Mask", Color = Color3.fromRGB(130, 60, 48), Material = FABRIC },
+			{ Kind = "Bandolier", Color = Color3.fromRGB(56, 42, 32), Material = FABRIC, Accent = Color3.fromRGB(180, 150, 80) },
+			{ Kind = "Holster", Color = Color3.fromRGB(64, 48, 36), Material = FABRIC },
+			{ Kind = "Gloves", Color = Color3.fromRGB(60, 46, 36), Material = FABRIC },
+			{ Kind = "Boots", Color = Color3.fromRGB(56, 42, 32), Material = PLASTIC },
+		} :: { Gear },
+	},
+
+	-- Legendary: full kit with a signature detail (night vision, glow lines, ghillie).
+	{
+		Id = "NightOps",
+		Name = "Night Ops",
+		Rarity = "Legendary",
+		Head = Color3.fromRGB(150, 116, 92),
+		Torso = Color3.fromRGB(30, 36, 38),
+		Arms = Color3.fromRGB(30, 36, 38),
+		Legs = Color3.fromRGB(24, 28, 30),
+		Gear = {
+			{ Kind = "TacHelmet", Color = Color3.fromRGB(34, 40, 42), Material = PLASTIC, Accent = Color3.fromRGB(70, 160, 140) },
+			{ Kind = "Headset", Color = Color3.fromRGB(22, 24, 26), Material = PLASTIC },
+			{ Kind = "Mask", Color = Color3.fromRGB(20, 22, 24), Material = FABRIC },
+			{ Kind = "PlateCarrier", Color = Color3.fromRGB(26, 30, 32), Material = FABRIC, Accent = Color3.fromRGB(70, 160, 140) },
+			{ Kind = "GlowLines", Color = Color3.fromRGB(70, 160, 140), Material = Enum.Material.Neon },
+			{ Kind = "Gloves", Color = Color3.fromRGB(20, 22, 24), Material = FABRIC },
+			{ Kind = "ElbowPads", Color = Color3.fromRGB(36, 42, 44), Material = PLASTIC },
+			{ Kind = "KneePads", Color = Color3.fromRGB(36, 42, 44), Material = PLASTIC },
+			{ Kind = "Holster", Color = Color3.fromRGB(26, 30, 32), Material = FABRIC },
+			{ Kind = "Boots", Color = Color3.fromRGB(20, 22, 24), Material = PLASTIC },
+		} :: { Gear },
 	},
 	{
 		Id = "IronWolf",
@@ -323,12 +385,35 @@ Cosmetics.Outfits = {
 		Arms = Color3.fromRGB(48, 50, 54),
 		Legs = Color3.fromRGB(36, 38, 42),
 		Gear = {
-			{ Kind = "Helmet", Color = Color3.fromRGB(70, 72, 78), Material = METAL },
+			{ Kind = "TacHelmet", Color = Color3.fromRGB(70, 72, 78), Material = METAL },
 			{ Kind = "Visor", Color = Color3.fromRGB(150, 60, 50), Material = Enum.Material.Glass },
-			{ Kind = "Vest", Color = Color3.fromRGB(56, 58, 62), Material = METAL },
+			{ Kind = "Headset", Color = Color3.fromRGB(30, 30, 34), Material = PLASTIC },
+			{ Kind = "PlateCarrier", Color = Color3.fromRGB(62, 64, 70), Material = METAL, Accent = Color3.fromRGB(150, 60, 50) },
+			{ Kind = "ShoulderPads", Color = Color3.fromRGB(70, 72, 78), Material = METAL },
+			{ Kind = "GlowLines", Color = Color3.fromRGB(170, 66, 52), Material = Enum.Material.Neon },
 			{ Kind = "Gloves", Color = Color3.fromRGB(30, 30, 34), Material = FABRIC },
+			{ Kind = "ElbowPads", Color = Color3.fromRGB(70, 72, 78), Material = METAL },
 			{ Kind = "KneePads", Color = Color3.fromRGB(70, 72, 78), Material = METAL },
-		},
+			{ Kind = "Boots", Color = Color3.fromRGB(30, 30, 34), Material = PLASTIC },
+		} :: { Gear },
+	},
+	{
+		Id = "Bramble",
+		Name = "Bramble",
+		Rarity = "Legendary",
+		Head = Color3.fromRGB(150, 116, 92),
+		Torso = Color3.fromRGB(70, 74, 52),
+		Arms = Color3.fromRGB(70, 74, 52),
+		Legs = Color3.fromRGB(62, 64, 46),
+		Gear = {
+			{ Kind = "Ghillie", Color = Color3.fromRGB(86, 92, 58), Material = Enum.Material.Grass, Accent = Color3.fromRGB(110, 96, 64) },
+			{ Kind = "Mask", Color = Color3.fromRGB(70, 74, 52), Material = FABRIC },
+			{ Kind = "ChestRig", Color = Color3.fromRGB(80, 76, 56), Material = FABRIC },
+			{ Kind = "Holster", Color = Color3.fromRGB(70, 66, 48), Material = FABRIC },
+			{ Kind = "Gloves", Color = Color3.fromRGB(56, 54, 42), Material = FABRIC },
+			{ Kind = "KneePads", Color = Color3.fromRGB(66, 64, 48), Material = PLASTIC },
+			{ Kind = "Boots", Color = Color3.fromRGB(56, 46, 36), Material = PLASTIC },
+		} :: { Gear },
 	},
 } :: { Outfit }
 
@@ -575,6 +660,8 @@ local function bodyPart(character: Model, ...: string): BasePart?
 	return nil
 end
 
+local buildDetailedGear: (Model, Model, Gear, boolean, BasePart?, BasePart?, Gear) -> ()
+
 local function addPart(folder: Model, attachTo: BasePart, size: Vector3, offset: CFrame, gear: Gear, round: boolean?): Part
 	local part = Instance.new("Part")
 	part.Name = gear.Kind
@@ -600,6 +687,248 @@ local function addPart(folder: Model, attachTo: BasePart, size: Vector3, offset:
 	weld.Parent = part
 	part.Parent = folder
 	return part
+end
+
+local DARK = Color3.fromRGB(26, 26, 28)
+local BRASS = Color3.fromRGB(176, 140, 70)
+
+-- Small helper: a cylinder part (its length runs along the part's own X).
+local function addCylinder(folder: Model, attachTo: BasePart, length: number, width: number, offset: CFrame, gear: Gear): Part
+	local part = addPart(folder, attachTo, Vector3.new(length, width, width), offset, gear)
+	part.Shape = Enum.PartType.Cylinder
+	return part
+end
+
+-- The detailed gear used by Rare, Epic and Legendary outfits: layered kit (plates, pouches, comms,
+-- night vision, holsters) and a few everyday pieces (hoods, coats, wide hats, headphones).
+-- In a body part's own space, -Z is the front.
+buildDetailedGear = function(character: Model, folder: Model, gear: Gear, isR15: boolean, torso: BasePart?, head: BasePart?, trim: Gear)
+	local kind = gear.Kind
+	local function tone(color: Color3, material: Enum.Material?): Gear
+		return { Kind = kind, Color = color, Material = material or gear.Material }
+	end
+	local accent = tone(gear.Accent or gear.Color:Lerp(Color3.new(1, 1, 1), 0.3))
+	local dark = tone(DARK, PLASTIC)
+
+	if head and kind == "TacHelmet" then
+		-- High-cut helmet: shell, side rails, front shroud, rear battery pouch. Night vision if Accent.
+		local s = math.max(head.Size.Y, 1.15)
+		addPart(folder, head, Vector3.new(s * 1.16, s * 0.74, s * 1.2), CFrame.new(0, s * 0.33, 0.03), gear, true)
+		for _, side in { -1, 1 } do
+			addPart(folder, head, Vector3.new(0.08, s * 0.14, s * 0.62), CFrame.new(side * s * 0.57, s * 0.2, 0.02), trim)
+		end
+		addPart(folder, head, Vector3.new(s * 0.3, s * 0.2, 0.1), CFrame.new(0, s * 0.42, -s * 0.6) * CFrame.Angles(math.rad(-18), 0, 0), trim)
+		addPart(folder, head, Vector3.new(s * 0.36, s * 0.22, 0.16), CFrame.new(0, s * 0.38, s * 0.62) * CFrame.Angles(math.rad(14), 0, 0), trim)
+		if gear.Accent then
+			local lens = tone(gear.Accent, Enum.Material.Glass)
+			for _, side in { -1, 1 } do
+				-- Tubes flipped up, lenses glinting.
+				local at = CFrame.new(side * s * 0.11, s * 0.62, -s * 0.66) * CFrame.Angles(math.rad(70), 0, 0) * CFrame.Angles(0, math.rad(90), 0)
+				addCylinder(folder, head, 0.36, 0.17, at, dark)
+				addCylinder(folder, head, 0.04, 0.15, at * CFrame.new(0.19, 0, 0), lens)
+			end
+			addPart(folder, head, Vector3.new(s * 0.4, 0.1, 0.12), CFrame.new(0, s * 0.53, -s * 0.66), dark)
+		end
+	elseif head and (kind == "Headset" or kind == "Headphones") then
+		local s = math.max(head.Size.Y, 1.15)
+		local cups = if kind == "Headphones" and gear.Accent then accent else gear
+		for _, side in { -1, 1 } do
+			addCylinder(folder, head, 0.18, s * 0.42, CFrame.new(side * s * 0.56, -s * 0.02, 0.02), cups)
+		end
+		-- Band over the top (hidden under helmets).
+		addPart(folder, head, Vector3.new(s * 1.12, 0.09, 0.16), CFrame.new(0, s * 0.54, 0.02), gear)
+		if kind == "Headset" then
+			-- Boom mic from the left cup to the mouth.
+			addPart(folder, head, Vector3.new(0.05, 0.05, s * 0.48), CFrame.new(-s * 0.5, -s * 0.2, -s * 0.24) * CFrame.Angles(0, math.rad(-28), 0), dark)
+			addPart(folder, head, Vector3.new(0.12, 0.12, 0.12), CFrame.new(-s * 0.36, -s * 0.22, -s * 0.48), dark, true)
+		end
+	elseif head and kind == "Goggles" then
+		local s = math.max(head.Size.Y, 1.15)
+		addPart(folder, head, Vector3.new(s * 1.1, s * 0.12, s * 1.12), CFrame.new(0, s * 0.1, 0.02), trim, true)
+		addPart(folder, head, Vector3.new(s * 0.78, s * 0.28, 0.1), CFrame.new(0, s * 0.1, -s * 0.53), gear)
+		local lens = tone(gear.Accent or Color3.fromRGB(70, 80, 90), Enum.Material.Glass)
+		for _, side in { -1, 1 } do
+			addPart(folder, head, Vector3.new(s * 0.3, s * 0.2, 0.06), CFrame.new(side * s * 0.18, s * 0.1, -s * 0.585), lens)
+		end
+	elseif head and kind == "Mask" then
+		-- Neck gaiter pulled up to the nose.
+		local s = math.max(head.Size.Y, 1.15)
+		addPart(folder, head, Vector3.new(s * 1.06, s * 0.62, s * 1.1), CFrame.new(0, -s * 0.2, 0.01), gear, true)
+	elseif head and kind == "Brimmed" then
+		-- Wide-brim hat with a band.
+		local s = math.max(head.Size.Y, 1.15)
+		local flat = CFrame.Angles(0, 0, math.rad(90))
+		addCylinder(folder, head, 0.08, s * 1.75, CFrame.new(0, s * 0.3, 0.02) * flat, gear)
+		addCylinder(folder, head, s * 0.46, s * 1.02, CFrame.new(0, s * 0.54, 0.02) * flat, gear)
+		addCylinder(folder, head, s * 0.12, s * 1.04, CFrame.new(0, s * 0.37, 0.02) * flat, accent)
+	elseif torso and (kind == "PlateCarrier" or kind == "ChestRig") then
+		local t = torso.Size
+		local front, back = -(t.Z * 0.5 + 0.1), t.Z * 0.5 + 0.1
+		local h = if isR15 then t.Y * 0.84 else t.Y * 0.66
+		local y = if isR15 then -t.Y * 0.04 else t.Y * 0.1
+		local top = t.Y * 0.5
+		if kind == "PlateCarrier" then
+			addPart(folder, torso, Vector3.new(t.X * 0.86, h, 0.22), CFrame.new(0, y, front), gear)
+			addPart(folder, torso, Vector3.new(t.X * 0.86, h, 0.22), CFrame.new(0, y, back), gear)
+			for _, side in { -1, 1 } do
+				-- Cummerbund wrapping the sides.
+				addPart(folder, torso, Vector3.new(t.X * 0.16, h * 0.6, t.Z * 1.28), CFrame.new(side * t.X * 0.46, y - h * 0.16, 0), trim)
+			end
+		else
+			-- Lighter chest rig: a pouch panel low on the chest, crossed straps on the back.
+			addPart(folder, torso, Vector3.new(t.X * 0.84, h * 0.42, 0.2), CFrame.new(0, y - h * 0.18, front), gear)
+			for _, tilt in { -32, 32 } do
+				addPart(folder, torso, Vector3.new(t.X * 0.13, t.Y * 0.98, 0.08), CFrame.new(0, 0, t.Z * 0.5 + 0.05) * CFrame.Angles(0, 0, math.rad(tilt)), trim)
+			end
+		end
+		-- Shoulder straps over the top.
+		local plateTop = if kind == "PlateCarrier" then y + h * 0.5 else y - h * 0.18 + h * 0.21
+		for _, side in { -1, 1 } do
+			local x = side * t.X * 0.27
+			local riseFront = top - plateTop
+			addPart(folder, torso, Vector3.new(t.X * 0.17, riseFront + 0.06, 0.14), CFrame.new(x, plateTop + riseFront * 0.5, front + 0.02), trim)
+			addPart(folder, torso, Vector3.new(t.X * 0.17, 0.12, t.Z * 1.26), CFrame.new(x, top + 0.02, 0), trim)
+			if kind == "PlateCarrier" then
+				addPart(folder, torso, Vector3.new(t.X * 0.17, riseFront + 0.06, 0.14), CFrame.new(x, plateTop + riseFront * 0.5, back - 0.02), trim)
+			end
+		end
+		-- Magazine pouches with flaps and the mags' tips showing.
+		local pouchY = if kind == "PlateCarrier" then y - h * 0.22 else y - h * 0.18
+		local count = if kind == "PlateCarrier" then 3 else 4
+		local spacing = t.X * (if count == 3 then 0.25 else 0.2)
+		for i = 1, count do
+			local x = (i - (count + 1) / 2) * spacing
+			addPart(folder, torso, Vector3.new(spacing * 0.84, h * 0.32, 0.2), CFrame.new(x, pouchY, front - 0.2), gear)
+			addPart(folder, torso, Vector3.new(spacing * 0.88, h * 0.08, 0.23), CFrame.new(x, pouchY + h * 0.15, front - 0.2), trim)
+			addPart(folder, torso, Vector3.new(spacing * 0.5, h * 0.05, 0.12), CFrame.new(x, pouchY + h * 0.21, front - 0.19), dark)
+		end
+		if kind == "PlateCarrier" then
+			-- Admin panel and a patch up top, radio on the left side.
+			addPart(folder, torso, Vector3.new(t.X * 0.34, h * 0.2, 0.08), CFrame.new(-t.X * 0.14, y + h * 0.26, front - 0.14), trim)
+			addPart(folder, torso, Vector3.new(t.X * 0.22, h * 0.15, 0.05), CFrame.new(t.X * 0.22, y + h * 0.27, front - 0.13), accent)
+			addPart(folder, torso, Vector3.new(t.X * 0.15, h * 0.36, t.Z * 0.46), CFrame.new(-t.X * 0.58, y - h * 0.05, t.Z * 0.12), trim)
+			addPart(folder, torso, Vector3.new(0.05, t.Y * 0.7, 0.05), CFrame.new(-t.X * 0.58, y + h * 0.42, t.Z * 0.26), dark)
+		elseif gear.Accent then
+			-- A patch on the rig (a cross for the medic look).
+			addPart(folder, torso, Vector3.new(t.X * 0.24, h * 0.07, 0.05), CFrame.new(0, y + h * 0.18, front + 0.07), accent)
+			addPart(folder, torso, Vector3.new(t.X * 0.08, h * 0.22, 0.05), CFrame.new(0, y + h * 0.18, front + 0.07), accent)
+		end
+	elseif torso and kind == "Bandolier" then
+		local t = torso.Size
+		local strap = CFrame.Angles(0, 0, math.rad(-38))
+		addPart(folder, torso, Vector3.new(t.X * 0.15, t.Y * 1.3, t.Z * 1.14), strap, gear)
+		local shell = tone(gear.Accent or BRASS, METAL)
+		for i = -3, 3 do
+			addCylinder(folder, torso, 0.2, 0.1, strap * CFrame.new(0, i * t.Y * 0.13, -(t.Z * 0.57 + 0.05)), shell)
+		end
+	elseif torso and kind == "Hood" then
+		-- Hood down behind the neck, drawstrings and a front pocket.
+		local t = torso.Size
+		addPart(folder, torso, Vector3.new(t.X * 0.64, t.Y * 0.34, t.Z * 0.95), CFrame.new(0, t.Y * 0.44, t.Z * 0.4), gear, true)
+		addPart(folder, torso, Vector3.new(t.X * 0.7, t.Y * 0.14, t.Z * 1.2), CFrame.new(0, t.Y * 0.47, 0.02), trim, true)
+		for _, side in { -1, 1 } do
+			addPart(folder, torso, Vector3.new(0.05, t.Y * 0.3, 0.05), CFrame.new(side * t.X * 0.1, t.Y * 0.27, -(t.Z * 0.5 + 0.04)), accent)
+		end
+		addPart(folder, torso, Vector3.new(t.X * 0.56, t.Y * 0.22, 0.06), CFrame.new(0, -t.Y * 0.26, -(t.Z * 0.5 + 0.03)), trim)
+	elseif torso and kind == "Coat" then
+		-- Long open coat: collar and lapels on the chest, tails on each upper leg.
+		local t = torso.Size
+		addPart(folder, torso, Vector3.new(t.X * 0.62, t.Y * 0.18, 0.12), CFrame.new(0, t.Y * 0.54, t.Z * 0.42), gear)
+		for _, side in { -1, 1 } do
+			addPart(folder, torso, Vector3.new(0.12, t.Y * 0.18, t.Z * 0.6), CFrame.new(side * t.X * 0.3, t.Y * 0.54, t.Z * 0.1) * CFrame.Angles(0, side * math.rad(-12), 0), gear)
+			addPart(folder, torso, Vector3.new(t.X * 0.12, t.Y * 0.62, 0.05), CFrame.new(side * t.X * 0.2, t.Y * 0.12, -(t.Z * 0.5 + 0.03)) * CFrame.Angles(0, 0, side * math.rad(-14)), accent)
+			local leg = bodyPart(character, if side < 0 then "LeftUpperLeg" else "RightUpperLeg", if side < 0 then "Left Leg" else "Right Leg")
+			if leg then
+				local g = leg.Size
+				local len = if isR15 then g.Y * 1.1 else g.Y * 0.6
+				local y = if isR15 then g.Y * 0.5 - len * 0.5 else g.Y * 0.5 - len * 0.5
+				addPart(folder, leg, Vector3.new(g.X * 1.12, len, 0.1), CFrame.new(0, y, g.Z * 0.56), gear)
+				addPart(folder, leg, Vector3.new(0.1, len, g.Z * 1.12), CFrame.new(side * g.X * 0.56, y, 0), gear)
+			end
+		end
+	elseif kind == "Holster" then
+		local leg = bodyPart(character, "RightUpperLeg", "Right Leg")
+		if leg then
+			local g = leg.Size
+			local y = if isR15 then 0 else g.Y * 0.22
+			local span = if isR15 then g.Y * 0.6 else g.Y * 0.3
+			addPart(folder, leg, Vector3.new(0.1, span, g.Z * 0.62), CFrame.new(g.X * 0.55, y, 0), gear)
+			addPart(folder, leg, Vector3.new(0.24, span * 0.8, g.Z * 0.42), CFrame.new(g.X * 0.64, y - span * 0.08, -g.Z * 0.04), trim)
+			addPart(folder, leg, Vector3.new(0.2, 0.36, 0.18), CFrame.new(g.X * 0.64, y + span * 0.46, g.Z * 0.06) * CFrame.Angles(math.rad(-15), 0, 0), dark)
+			for _, dy in { span * 0.3, -span * 0.3 } do
+				addPart(folder, leg, Vector3.new(g.X * 1.08, 0.1, g.Z * 1.08), CFrame.new(0, y + dy, 0), trim)
+			end
+		end
+	elseif kind == "ShoulderPads" or kind == "ElbowPads" or kind == "GlowLines" then
+		for _, side in { "Left", "Right" } do
+			local sign = if side == "Left" then -1 else 1
+			local upper = bodyPart(character, `{side}UpperArm`, `{side} Arm`)
+			if upper and kind == "ShoulderPads" then
+				local a = upper.Size
+				local y = if isR15 then a.Y * 0.24 else a.Y * 0.32
+				addPart(folder, upper, Vector3.new(a.X * 1.3, a.Y * (if isR15 then 0.55 else 0.3), a.Z * 1.3), CFrame.new(sign * a.X * 0.1, y, 0), gear, true)
+				addPart(folder, upper, Vector3.new(a.X * 1.12, 0.08, a.Z * 1.12), CFrame.new(sign * a.X * 0.04, y - a.Y * 0.14, 0), trim)
+			elseif kind == "ElbowPads" then
+				local lower = bodyPart(character, `{side}LowerArm`, `{side} Arm`)
+				if lower then
+					local a = lower.Size
+					local y = if isR15 then a.Y * 0.38 else 0
+					addPart(folder, lower, Vector3.new(a.X * 0.86, math.min(a.Y * 0.3, 0.5), 0.2), CFrame.new(0, y, a.Z * 0.55), gear)
+				end
+			elseif upper and kind == "GlowLines" then
+				-- Thin lit lines down the outside of the arms and legs.
+				local a = upper.Size
+				addPart(folder, upper, Vector3.new(0.05, a.Y * 0.7, 0.05), CFrame.new(sign * (a.X * 0.5 + 0.02), 0, 0), gear)
+				local leg = bodyPart(character, `{side}UpperLeg`, `{side} Leg`)
+				if leg then
+					local g = leg.Size
+					addPart(folder, leg, Vector3.new(0.05, g.Y * 0.7, 0.05), CFrame.new(sign * (g.X * 0.5 + 0.02), 0, 0), gear)
+				end
+			end
+		end
+	elseif kind == "Boots" then
+		for _, side in { "Left", "Right" } do
+			local foot = bodyPart(character, `{side}Foot`)
+			if foot then
+				foot.Color = gear.Color
+				foot.Material = gear.Material or PLASTIC
+			else
+				local leg = bodyPart(character, `{side} Leg`)
+				if leg then
+					local g = leg.Size
+					addPart(folder, leg, Vector3.new(g.X * 1.06, g.Y * 0.2, g.Z * 1.06), CFrame.new(0, -g.Y * 0.4, 0), gear)
+				end
+			end
+		end
+	elseif kind == "Ghillie" then
+		-- Ragged strips over the head, shoulders and back. Same layout every time.
+		local rng = Random.new(7)
+		local spots: { { part: BasePart?, size: Vector3, min: Vector3, max: Vector3 } } = {}
+		if head then
+			local s = math.max(head.Size.Y, 1.15)
+			table.insert(spots, { part = head, size = Vector3.new(s, s, s), min = Vector3.new(-0.5, 0.25, -0.2), max = Vector3.new(0.5, 0.55, 0.55) })
+		end
+		if torso then
+			table.insert(spots, { part = torso, size = torso.Size, min = Vector3.new(-0.5, 0.35, -0.3), max = Vector3.new(0.5, 0.55, 0.55) })
+			table.insert(spots, { part = torso, size = torso.Size, min = Vector3.new(-0.45, -0.45, 0.52), max = Vector3.new(0.45, 0.45, 0.6) })
+		end
+		for _, side in { "Left", "Right" } do
+			local arm = bodyPart(character, `{side}UpperArm`, `{side} Arm`)
+			if arm then
+				table.insert(spots, { part = arm, size = arm.Size, min = Vector3.new(-0.5, 0.1, -0.5), max = Vector3.new(0.5, 0.5, 0.5) })
+			end
+		end
+		for _, spot in spots do
+			local count = if spot.part == head then 14 else 10
+			for _ = 1, count do
+				local u = Vector3.new(rng:NextNumber(spot.min.X, spot.max.X), rng:NextNumber(spot.min.Y, spot.max.Y), rng:NextNumber(spot.min.Z, spot.max.Z))
+				local color = gear.Color:Lerp(gear.Accent or trim.Color, rng:NextNumber())
+				local strip = tone(color)
+				local at = CFrame.new(u * spot.size) * CFrame.Angles(rng:NextNumber(-0.6, 0.6), rng:NextNumber(0, math.pi * 2), rng:NextNumber(-0.6, 0.6))
+				addPart(folder, spot.part :: BasePart, Vector3.new(rng:NextNumber(0.35, 0.7), 0.1, rng:NextNumber(0.25, 0.55)), at, strip)
+			end
+		end
+	end
 end
 
 -- In a body part's own space, -Z is the front.
@@ -633,6 +962,13 @@ local function buildGear(character: Model, folder: Model, gear: Gear)
 		for _, side in { -1, 1 } do
 			addPart(folder, torso, Vector3.new(t.X * 0.22, height * 0.26, t.Z * 0.22), CFrame.new(side * t.X * 0.24, y - height * 0.16, -t.Z * 0.7), trim)
 			addPart(folder, torso, Vector3.new(t.X * 0.14, height * 0.98, t.Z * 1.26), CFrame.new(side * t.X * 0.36, y, 0), trim)
+		end
+		if gear.Accent then
+			-- Reflective stripes, front and back.
+			local stripe: Gear = { Kind = kind, Color = gear.Accent, Material = Enum.Material.SmoothPlastic }
+			for _, dy in { height * 0.12, -height * 0.22 } do
+				addPart(folder, torso, Vector3.new(t.X * 1.08, height * 0.07, t.Z * 1.26), CFrame.new(0, y + dy, 0), stripe)
+			end
 		end
 	elseif torso and kind == "Backpack" then
 		local t = torso.Size
@@ -701,6 +1037,8 @@ local function buildGear(character: Model, folder: Model, gear: Gear)
 				end
 			end
 		end
+	else
+		buildDetailedGear(character, folder, gear, isR15, torso, head, trim)
 	end
 end
 
@@ -730,7 +1068,17 @@ end
 
 local function hasHeadwear(outfit: Outfit): boolean
 	for _, gear in (outfit.Gear or {}) :: { Gear } do
-		if gear.Kind == "Helmet" or gear.Kind == "Cap" or gear.Kind == "Beanie" then
+		local k = gear.Kind
+		if k == "Helmet" or k == "Cap" or k == "Beanie" or k == "TacHelmet" or k == "Brimmed" or k == "Ghillie" then
+			return true
+		end
+	end
+	return false
+end
+
+local function hasFaceGear(outfit: Outfit): boolean
+	for _, gear in (outfit.Gear or {}) :: { Gear } do
+		if gear.Kind == "Mask" or gear.Kind == "Goggles" then
 			return true
 		end
 	end
@@ -765,6 +1113,10 @@ function Cosmetics.applyOutfit(player: Player, humanoid: Humanoid, outfitId: str
 			if hasHeadwear(outfit) then
 				-- Hats would poke through helmets and caps; hair stays.
 				description.HatAccessory = ""
+			end
+			if hasFaceGear(outfit) then
+				-- Glasses and face accessories would clip through masks and goggles.
+				description.FaceAccessory = ""
 			end
 		end
 		humanoid:ApplyDescription(description)
