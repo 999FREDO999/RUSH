@@ -54,6 +54,7 @@ function Combat.damage(humanoid: Humanoid, amount: number, attacker: Player?, we
 		end
 
 		if attacker then
+			victim:SetAttribute("LastBot", nil)
 			victim:SetAttribute("LastAttackerId", attacker.UserId)
 			victim:SetAttribute("LastAttackTime", os.clock())
 			victim:SetAttribute("LastWeapon", weaponName or "")
@@ -61,6 +62,32 @@ function Combat.damage(humanoid: Humanoid, amount: number, attacker: Player?, we
 
 		local before = humanoid.Health
 		humanoid.Health = math.max(before - remaining, 0)
+		result.Dealt = amount
+		result.Eliminated = humanoid.Health <= 0
+		return result
+	end
+
+	-- A bot (see Bots.luau): has a shield like a player, and remembers who hit it.
+	if character and character:GetAttribute("Bot") then
+		if not damageCounts() then
+			return result
+		end
+		local remaining = amount
+		if not ignoreShield then
+			local shield = (character:GetAttribute("Shield") :: number?) or 0
+			local absorbed = math.min(shield, remaining)
+			if absorbed > 0 then
+				character:SetAttribute("Shield", shield - absorbed)
+				remaining -= absorbed
+			end
+		end
+		if attacker then
+			character:SetAttribute("LastAttackerId", attacker.UserId)
+			character:SetAttribute("LastBotAttacker", nil)
+			character:SetAttribute("LastAttackTime", os.clock())
+			character:SetAttribute("LastWeapon", weaponName or "")
+		end
+		humanoid.Health = math.max(humanoid.Health - remaining, 0)
 		result.Dealt = amount
 		result.Eliminated = humanoid.Health <= 0
 		return result
@@ -74,6 +101,37 @@ function Combat.damage(humanoid: Humanoid, amount: number, attacker: Player?, we
 		result.Eliminated = humanoid.Health <= 0
 	end
 	return result
+end
+
+-- Damage dealt by a bot. Remembers the bot's name so the kill feed can credit it.
+function Combat.botDamage(humanoid: Humanoid, amount: number, botName: string, weaponName: string): DamageResult
+	local character = humanoid.Parent
+	if character and character:GetAttribute("Bot") then
+		character:SetAttribute("LastAttackerId", nil)
+		character:SetAttribute("LastBotAttacker", botName)
+		character:SetAttribute("LastAttackTime", os.clock())
+		character:SetAttribute("LastWeapon", weaponName)
+		return Combat.damage(humanoid, amount, nil, weaponName)
+	end
+	local victim = character and Players:GetPlayerFromCharacter(character)
+	if victim and victim:GetAttribute("Alive") == true and damageCounts() then
+		victim:SetAttribute("LastAttackerId", nil)
+		victim:SetAttribute("LastBot", botName)
+		victim:SetAttribute("LastAttackTime", os.clock())
+		victim:SetAttribute("LastWeapon", weaponName)
+		return Combat.damage(humanoid, amount, nil, weaponName)
+	end
+	return { Dealt = 0, Eliminated = false }
+end
+
+-- The bot that last hit a player, if recent enough (nil otherwise).
+function Combat.getBotKiller(victim: Player): (string?, string?)
+	local bot = victim:GetAttribute("LastBot") :: string?
+	local attackTime = victim:GetAttribute("LastAttackTime") :: number?
+	if not bot or not attackTime or os.clock() - attackTime > MatchConfig.KillCreditSeconds then
+		return nil, nil
+	end
+	return bot, victim:GetAttribute("LastWeapon") :: string?
 end
 
 -- Who gets credit when a player is eliminated: the last player who hit them,
@@ -98,6 +156,7 @@ function Combat.clearAttacker(player: Player)
 	player:SetAttribute("LastAttackerId", nil)
 	player:SetAttribute("LastAttackTime", nil)
 	player:SetAttribute("LastWeapon", nil)
+	player:SetAttribute("LastBot", nil)
 end
 
 return Combat
