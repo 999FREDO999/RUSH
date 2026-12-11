@@ -400,20 +400,179 @@ end
 -- Your picks are saved and go with you into every match.
 lockerScroll:Destroy()
 lockerScroll = scrollPage(lockerPage)
+lockerScroll.Position = UDim2.fromOffset(0, 46)
+lockerScroll.Size = UDim2.new(1, 0, 1, -46)
 
-local function rebuildLocker()
+-- Locker section buttons (like the Store's) and a sort button.
+local LOCKER_JUMPS = {
+	{ "OUTFITS", "Outfit" },
+	{ "BACKPACKS", "Backpack" },
+	{ "MELEE", "Breaker" },
+	{ "GUNS", "GunSkin" },
+}
+local LOCKER_ORDER = { "Outfit", "Backpack", "Breaker", "GunSkin" }
+local lockerAnchors: { [string]: GuiObject } = {}
+local lockerJumpButtons: { [string]: TextButton } = {}
+local lockerLit = ""
+local lockerForced: string? = nil
+local lockerForcedAt = 0
+local SORTS = { "EQUIPPED FIRST", "A TO Z", "STORE ITEMS FIRST" }
+local sortIndex = 1
+local rebuildLocker: () -> ()
+
+local lockerJumpBar = create("Frame", {
+	Position = UDim2.fromOffset(0, -38),
+	Size = UDim2.new(1, 0, 0, 38),
+	BackgroundTransparency = 1,
+	Parent = lockerPage,
+}, {
+	create("UIGridLayout", {
+		CellSize = UDim2.new(1 / 4, -5, 0, 38),
+		CellPadding = UDim2.fromOffset(6, 4),
+		SortOrder = Enum.SortOrder.LayoutOrder,
+	}),
+})
+
+local function lockerSetLit(current: string)
+	if current == lockerLit then
+		return
+	end
+	lockerLit = current
+	for key, button in lockerJumpButtons do
+		local on = key == current
+		button.BackgroundColor3 = if on then WHITE else PANEL
+		button.BackgroundTransparency = if on then 0 else 0.25
+		button.TextColor3 = if on then DARK_TEXT else WHITE
+	end
+end
+
+local function lockerHighlight()
+	if lockerForced and math.abs(lockerScroll.CanvasPosition.Y - lockerForcedAt) <= 4 then
+		lockerSetLit(lockerForced)
+		return
+	end
+	lockerForced = nil
+	local line = lockerScroll.AbsolutePosition.Y + 60
+	local current = LOCKER_JUMPS[1][2]
+	for _, jump in LOCKER_JUMPS do
+		local anchor = lockerAnchors[jump[2]]
+		if anchor and anchor.Parent and anchor.AbsolutePosition.Y <= line then
+			current = jump[2]
+		end
+	end
+	local maxScroll = math.max(0, lockerScroll.AbsoluteCanvasSize.Y - lockerScroll.AbsoluteWindowSize.Y)
+	if maxScroll > 0 and lockerScroll.CanvasPosition.Y >= maxScroll - 2 then
+		current = LOCKER_JUMPS[#LOCKER_JUMPS][2]
+	end
+	lockerSetLit(current)
+end
+lockerScroll:GetPropertyChangedSignal("CanvasPosition"):Connect(lockerHighlight)
+
+for order, jump in LOCKER_JUMPS do
+	local button = create("TextButton", {
+		BackgroundColor3 = PANEL,
+		BackgroundTransparency = 0.25,
+		AutoButtonColor = false,
+		Font = FONT_HEAVY,
+		Text = jump[1],
+		TextScaled = true,
+		TextColor3 = WHITE,
+		LayoutOrder = order,
+		Parent = lockerJumpBar,
+	}, {
+		create("UICorner", { CornerRadius = UDim.new(0.5, 0) }),
+		create("UIStroke", { Color = WHITE, Transparency = 0.85, Thickness = 1, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }),
+		create("UITextSizeConstraint", { MaxTextSize = 20 }),
+		create("UIPadding", { PaddingTop = UDim.new(0, 6), PaddingBottom = UDim.new(0, 6), PaddingLeft = UDim.new(0, 4), PaddingRight = UDim.new(0, 4) }),
+	})
+	lockerJumpButtons[jump[2]] = button
+	button.Activated:Connect(function()
+		local anchor = lockerAnchors[jump[2]]
+		if anchor then
+			local y = anchor.AbsolutePosition.Y - lockerScroll.AbsolutePosition.Y + lockerScroll.CanvasPosition.Y - 6
+			local maxScroll = math.max(0, lockerScroll.AbsoluteCanvasSize.Y - lockerScroll.AbsoluteWindowSize.Y)
+			y = math.clamp(y, 0, maxScroll)
+			lockerForced = jump[2]
+			lockerForcedAt = y
+			lockerScroll.CanvasPosition = Vector2.new(0, y)
+			lockerHighlight()
+		end
+	end)
+end
+
+local sortButton = create("TextButton", {
+	Position = UDim2.fromOffset(0, 6),
+	Size = UDim2.new(1, 0, 0, 32),
+	BackgroundColor3 = PANEL,
+	BackgroundTransparency = 0.25,
+	Font = FONT_HEAVY,
+	Text = "",
+	TextScaled = true,
+	TextColor3 = WHITE,
+	Parent = lockerPage,
+}, {
+	create("UICorner", { CornerRadius = UDim.new(0.5, 0) }),
+	create("UIStroke", { Color = WHITE, Transparency = 0.85, Thickness = 1, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }),
+	create("UITextSizeConstraint", { MaxTextSize = 18 }),
+	create("UIPadding", { PaddingTop = UDim.new(0, 6), PaddingBottom = UDim.new(0, 6) }),
+})
+local function refreshSortButton()
+	sortButton.Text = `SORT: {SORTS[sortIndex]}`
+end
+refreshSortButton()
+sortButton.Activated:Connect(function()
+	sortIndex = sortIndex % #SORTS + 1
+	refreshSortButton()
+	rebuildLocker()
+end)
+
+-- Puts a slot's owned items in the chosen order.
+local function sortedItems(category: string, items: { any }): { any }
+	local equipped = player:GetAttribute(`Equipped{category}`)
+	local listOrder: { [string]: number } = {}
+	for index, item in Cosmetics.list(category) do
+		listOrder[item.Id] = index
+	end
+	local isStoreItem = function(item: any): boolean
+		return item.Price ~= nil or item.PricePoints ~= nil
+	end
+	local result = table.clone(items)
+	table.sort(result, function(a, b)
+		local mode = SORTS[sortIndex]
+		if mode == "EQUIPPED FIRST" and (a.Id == equipped) ~= (b.Id == equipped) then
+			return a.Id == equipped
+		end
+		if mode == "STORE ITEMS FIRST" and isStoreItem(a) ~= isStoreItem(b) then
+			return isStoreItem(a)
+		end
+		if mode == "A TO Z" or mode == "STORE ITEMS FIRST" then
+			return a.Name < b.Name
+		end
+		return listOrder[a.Id] < listOrder[b.Id]
+	end)
+	return result
+end
+
+rebuildLocker = function()
 	for _, child in lockerScroll:GetChildren() do
 		if not child:IsA("UIComponent") and not child:IsA("UIListLayout") then
 			child:Destroy()
 		end
 	end
 	local owned = ownedSet()
-	for index, category in Cosmetics.Categories do
-		heading(lockerScroll, Cosmetics.CategoryNames[category], index * 2)
+	table.clear(lockerAnchors)
+	for index, category in LOCKER_ORDER do
+		lockerAnchors[category] = heading(lockerScroll, Cosmetics.StoreSectionNames[category], index * 2)
 		local cards = grid(lockerScroll, index * 2 + 1, Vector2.new(110, 110))
 		local equipped = player:GetAttribute(`Equipped{category}`)
-		for order, item in Cosmetics.list(category) do
+		local mine = {}
+		for _, item in Cosmetics.list(category) do
 			if Cosmetics.owns(owned, category, item.Id) then
+				table.insert(mine, item)
+			end
+		end
+		for order, item in sortedItems(category, mine) do
+			do
 				local isOn = item.Id == equipped
 				local button = create("TextButton", {
 					BackgroundColor3 = Color3.fromRGB(34, 36, 48),
@@ -449,6 +608,15 @@ local function rebuildLocker()
 		LayoutOrder = 100,
 		Parent = lockerScroll,
 	})
+	-- Room at the end so the last sections can scroll up to the top too.
+	create("Frame", {
+		Size = UDim2.new(1, 0, 0, math.max(0, lockerScroll.AbsoluteWindowSize.Y - 220)),
+		BackgroundTransparency = 1,
+		LayoutOrder = 9999,
+		Parent = lockerScroll,
+	})
+	lockerLit = ""
+	task.defer(lockerHighlight)
 end
 
 ---------------------------------------------------------------------------

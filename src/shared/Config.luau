@@ -47,14 +47,20 @@ local Config = {
 		-- after publishing (see docs/STORE.md); paste its ID in ProductId.
 		-- The Robux price is set on the dashboard; the one here is only shown on the button.
 		PointPacks = {
+			{ Points = 100, Robux = 25, ProductId = 0 },
 			{ Points = 250, Robux = 49, ProductId = 0 },
 			{ Points = 600, Robux = 99, ProductId = 0 },
 			{ Points = 1300, Robux = 199, ProductId = 0 },
+			{ Points = 2800, Robux = 399, ProductId = 0 },
+			{ Points = 6000, Robux = 799, ProductId = 0 },
 		},
 		CoinPacks = {
+			{ Coins = 400, Robux = 25, ProductId = 0 },
 			{ Coins = 1000, Robux = 49, ProductId = 0 },
 			{ Coins = 2500, Robux = 99, ProductId = 0 },
 			{ Coins = 5500, Robux = 199, ProductId = 0 },
+			{ Coins = 12000, Robux = 399, ProductId = 0 },
+			{ Coins = 25000, Robux = 799, ProductId = 0 },
 		},
 
 		-- Lockpicks open locked houses in matches. Bought one at a time with coins OR Rush
