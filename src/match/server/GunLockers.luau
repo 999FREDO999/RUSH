@@ -20,6 +20,7 @@ local MapLayout = require(ReplicatedStorage.Shared.MapLayout)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
 local Loot = require(script.Parent.Loot)
 local Kit = require(script.Parent.Map.Kit)
+local CarTrunks = require(script.Parent.CarTrunks)
 
 local GunLockers = {}
 
@@ -234,6 +235,8 @@ function GunLockers.reset()
 		rearmAll(map)
 	end
 	placeField()
+	-- Car boots with loot are rolled at the same time (CarTrunks.luau).
+	CarTrunks.reset()
 end
 
 function GunLockers.init()
@@ -242,6 +245,7 @@ function GunLockers.init()
 	end
 	started = true
 	ProximityPromptService.PromptTriggered:Connect(onTriggered)
+	ProximityPromptService.PromptTriggered:Connect(CarTrunks.onTriggered)
 end
 
 return GunLockers

@@ -179,6 +179,8 @@ local minimap = make("Frame", {
 }, {
 	make("UIStroke", { Color = WHITE, Thickness = 2, Transparency = 0.35 }),
 })
+-- Smaller on phones (HudScale), keeping the top-right corner in place.
+require(script.Parent.HudScale).apply(minimap)
 local miniCanvas = make("Frame", {
 	BackgroundTransparency = 1,
 	Size = UDim2.fromOffset(MINIMAP_SIZE * HALF / MINIMAP_VIEW, MINIMAP_SIZE * HALF / MINIMAP_VIEW),
@@ -313,6 +315,73 @@ mapData.Changed:Connect(drawPictures)
 
 local fullOpen = false
 
+-- Opened gun lockers: a small grey locker mark on both maps once someone has opened one,
+-- so you know it's already been taken.
+local lockerMarks: { [Instance]: { Frame } } = {}
+local function lockerMark(canvas: Frame, position: Vector3, size: number): Frame
+	local p = toMap(position)
+	local mark = make("Frame", {
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(p.X, p.Y),
+		Size = UDim2.fromOffset(size, size + 3),
+		BackgroundColor3 = Color3.fromRGB(150, 150, 146),
+		BorderSizePixel = 0,
+		ZIndex = 7,
+		Parent = canvas,
+	}, {
+		make("UIStroke", { Color = Color3.fromRGB(25, 25, 25), Thickness = 1 }),
+		make("UICorner", { CornerRadius = UDim.new(0, 2) }),
+	})
+	make("TextLabel", {
+		Size = UDim2.fromScale(1, 1),
+		BackgroundTransparency = 1,
+		Text = "x",
+		Font = FONT,
+		TextScaled = true,
+		TextColor3 = Color3.fromRGB(40, 40, 40),
+		ZIndex = 7,
+		Parent = mark,
+	})
+	return mark
+end
+local function updateLocker(locker: Instance)
+	local opened = locker:GetAttribute("Opened") == true and locker.Parent ~= nil
+	local marks = lockerMarks[locker]
+	if opened and not marks and locker:IsA("Model") then
+		local position = locker:GetPivot().Position
+		lockerMarks[locker] = { lockerMark(miniCanvas, position, 7), lockerMark(fullCanvas, position, 10) }
+	elseif not opened and marks then
+		for _, f in marks do
+			f:Destroy()
+		end
+		lockerMarks[locker] = nil
+	end
+end
+local function watchLocker(d: Instance)
+	if d:IsA("Model") and d:GetAttribute("GunLocker") ~= nil then
+		updateLocker(d)
+		d:GetAttributeChangedSignal("Opened"):Connect(function()
+			updateLocker(d)
+		end)
+		d.AncestryChanged:Connect(function()
+			updateLocker(d)
+		end)
+	end
+end
+task.spawn(function()
+	for _, d in workspace:GetDescendants() do
+		watchLocker(d)
+	end
+	workspace.DescendantAdded:Connect(watchLocker)
+end)
+
+-- The MAP button shows your map key.
+local function updateMapButton()
+	mapButton.Text = `MAP ({Settings.key("Map").Name})`
+end
+updateMapButton()
+Settings.Changed:Connect(updateMapButton)
+
 local function mapAllowed(): boolean
 	local state = matchState:GetAttribute("State")
 	return player:GetAttribute("InMatch") == true and (state == "Drop" or state == "Live")
@@ -370,7 +439,7 @@ RunService.RenderStepped:Connect(function()
 	local heading = math.deg(math.atan2(look.X, -look.Z))
 
 	local p = toMap(focus)
-	local size = miniCanvas.AbsoluteSize.X
+	local size = miniCanvas.Size.X.Offset -- unscaled (the minimap may have a UIScale)
 	miniCanvas.Position = UDim2.fromOffset(MINIMAP_SIZE / 2 - p.X * size, MINIMAP_SIZE / 2 - p.Y * size)
 	miniYou.Rotation = heading
 	fullYou.Position = UDim2.fromScale(p.X, p.Y)

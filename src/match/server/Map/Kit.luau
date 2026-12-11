@@ -695,9 +695,22 @@ local function zoneBlocked(zone: Rect): boolean
 	return false
 end
 
+-- How much bigger homes are than the sizes in the map code.
+Kit.HomeScale = 1.12
+
 function Kit.building(parent: Instance, cframe: CFrame, opts: BuildingOptions): Model
 	local m = Kit.model("Building", parent)
 	local w, h, d = opts.Size.X, opts.Size.Y, opts.Size.Z
+	-- Homes are built a bit bigger than asked (FREDO: roomier insides), keeping the front
+	-- wall on the same line. Skipped if the bigger home would bump into a building already there.
+	if opts.Interior == nil and opts.Furniture ~= false and not (w > 36 or d > 36) then
+		local nw, nd = w * Kit.HomeScale, d * Kit.HomeScale
+		local shifted = cframe * CFrame.new(0, 0, (nd - d) / 2)
+		local bigger: Rect = { CFrame = shifted, Size = Vector2.new(nw - 0.5, nd - 0.5) }
+		if not zoneBlocked(bigger) then
+			w, d, cframe = nw, nd, shifted
+		end
+	end
 	do
 		local dw = opts.DoorWidth or 6
 		-- Front door would open straight into another building: turn this one round so the
@@ -738,7 +751,7 @@ function Kit.building(parent: Instance, cframe: CFrame, opts: BuildingOptions): 
 	if opts.Furniture == false then
 		interior = "None"
 	end
-	Kit.addFootprint(cframe, opts.Size)
+	Kit.addFootprint(cframe, Vector3.new(w, h, d))
 	-- Clear any terrain out of the inside (from just under the floor slab to the roof), so
 	-- hills never poke up through floors. Done after the whole map is built (MapBuilder).
 	local insideHeight = floors * h + 2
@@ -1262,7 +1275,22 @@ function Kit.car(parent: Instance, cframe: CFrame, color: Color3?, rusty: boolea
 	end
 	-- Bonnet and boot.
 	Kit.box(m, cframe * CFrame.new(0, 3.55, -5.25) * CFrame.Angles(math.rad(-3), 0, 0), Vector3.new(6.8, 0.35, 4.7), paint, bodyMat)
-	Kit.box(m, cframe * CFrame.new(0, 3.55, 5.7), Vector3.new(6.8, 0.35, 3.6), paint, bodyMat)
+	local lid = Kit.box(m, cframe * CFrame.new(0, 3.55, 5.7), Vector3.new(6.8, 0.35, 3.6), paint, bodyMat)
+	-- The boot can hold loot (about 2 cars in 10 each game; server/CarTrunks.luau).
+	lid.Name = "BootLid"
+	-- Opens upward on a hinge at its front edge (next to the rear window). Stored relative to
+	-- the closed lid, because cars are moved onto the ground after the map is built.
+	local openLid = cframe * CFrame.new(0, 3.55, 3.9) * CFrame.Angles(math.rad(70), 0, 0) * CFrame.new(0, 0, 1.8)
+	lid:SetAttribute("OpenOffset", lid.CFrame:ToObjectSpace(openLid))
+	local bootPrompt = Instance.new("ProximityPrompt")
+	bootPrompt.Name = "TrunkPrompt"
+	bootPrompt.ActionText = "Search boot"
+	bootPrompt.ObjectText = "Car"
+	bootPrompt.HoldDuration = 1.5
+	bootPrompt.MaxActivationDistance = 8
+	bootPrompt.RequiresLineOfSight = false
+	bootPrompt.Enabled = false
+	bootPrompt.Parent = lid
 	-- Cabin and roof.
 	Kit.box(m, cframe * CFrame.new(0, 4.45, 0.7), Vector3.new(6.2, 1.9, 5.6), paint, bodyMat)
 	Kit.box(m, cframe * CFrame.new(0, 5.5, 0.7), Vector3.new(6.0, 0.25, 5.2), paint:Lerp(Color3.new(0, 0, 0), 0.15), bodyMat)
@@ -1777,15 +1805,45 @@ function Kit.settleAll()
 		end
 		params.FilterDescendantsInstances = { m }
 		local lift = -math.huge
+		local samples: { Vector3 } = {} -- (foot x, ground height, foot z) in the model's ground frame
 		for _, foot in entry.Feet do
 			-- Feet are measured from where the model was placed on the ground.
 			local world = entry.Ground:PointToWorldSpace(foot)
 			local result = workspace:Raycast(world + Vector3.new(0, 6, 0), Vector3.new(0, -16, 0), params)
 			if result then
-				lift = math.max(lift, result.Position.Y - world.Y)
+				local h = result.Position.Y - world.Y
+				lift = math.max(lift, h)
+				table.insert(samples, Vector3.new(foot.X, h, foot.Z))
 			end
 		end
-		if lift > 0.05 or (lift < -0.3 and lift > -math.huge) then
+		if #samples >= 3 and #samples == #entry.Feet then
+			-- Tilt to sit on the slope with every wheel down (a flat car on a slope floats
+			-- on its downhill wheels). Fit a plane h = c + sx*x + sz*z through the wheels.
+			local n = #samples
+			local mx, mz, mh = 0, 0, 0
+			for _, v in samples do
+				mx += v.X / n
+				mz += v.Z / n
+				mh += v.Y / n
+			end
+			local sxx, szz, sxh, szh = 0, 0, 0, 0
+			for _, v in samples do
+				sxx += (v.X - mx) ^ 2
+				szz += (v.Z - mz) ^ 2
+				sxh += (v.X - mx) * (v.Y - mh)
+				szh += (v.Z - mz) * (v.Y - mh)
+			end
+			local sx = if sxx > 0 then sxh / sxx else 0
+			local sz = if szz > 0 then szh / szz else 0
+			local maxTilt = math.rad(14)
+			local roll = math.clamp(math.atan(sx), -maxTilt, maxTilt)
+			local pitch = math.clamp(-math.atan(sz), -maxTilt, maxTilt)
+			local centreHeight = mh - sx * mx - sz * mz
+			local relative = entry.Ground:ToObjectSpace(m:GetPivot())
+			local ground = entry.Ground * CFrame.new(0, centreHeight, 0) * CFrame.Angles(pitch, 0, roll)
+			m:PivotTo(ground * relative)
+			moved += 1
+		elseif lift > 0.05 or (lift < -0.3 and lift > -math.huge) then
 			m:PivotTo(m:GetPivot() + Vector3.new(0, math.clamp(lift, -3, 6), 0))
 			moved += 1
 		end

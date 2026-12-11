@@ -104,10 +104,13 @@ for i = 1, MAX_ROWS do
 end
 
 -- Right side, under the minimap (230 tall, 6 from the corner) and the storm panel (62 tall).
+-- (Smaller on phones: HudScale.)
+local HudScale = require(script.Parent.HudScale)
 local function placePanel()
 	panel.AnchorPoint = Vector2.new(1, 0)
-	panel.Position = UDim2.new(1, -6, 0, 6 + 230 + 6 + 62 + 6)
+	panel.Position = UDim2.new(1, -6, 0, HudScale.leaderboardTop())
 end
+HudScale.apply(panel, placePanel)
 
 local function xpFor(p: Player, alive: number, state: string): number?
 	if not Progression then

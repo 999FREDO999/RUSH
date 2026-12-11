@@ -96,3 +96,12 @@ tables, beds and shelves rather than on the floor.
 - Materials from the landform outside places: limestone/earth on scarps over 30 degrees, worn earth on banks over 20, lush grass and mud in valley bottoms, short grass on the high open tops.
 - Woods follow the landform: denser in valleys and on scarps, sparse on the high downs (Wilds.forestDensity).
 - To swap the landscape, regenerate the DATA string (two base64 chars per sample, (studs + 2) * 50).
+
+## Camera, aiming, settings and sounds (2026-12-11)
+
+- **Gun camera** (client/ShoulderCam.client.luau): with a gun out the camera sits over your shoulder on every device, you face where you look and a crosshair marks the middle of the screen. Shots go to the crosshair, so phone taps and controller aim work.
+- **Aim down sights**: right mouse (hold or toggle), L2, or the AIM button on phones. Zooms in, slows look speed, and the server cuts spread to 40% (character attribute `Aiming`, remote `RushAim`).
+- **SETTINGS button** (top left, client/SettingsPanel.client.luau + Settings.luau): shoulder side, camera distance, field of view, look and aim sensitivity, hold/toggle aim, and key bindings (peek Z/X, crouch C, swap shoulder V, reload R, map M). Saved per player in DataStore `RushSettings_v1` (server/PlayerSettings.luau). Roblox doesn't let games add options to its own Esc menu.
+- **Sounds** (shared/Sounds.luau): gunshots heard by everyone (fade with distance), reload click, and footsteps by ground material for every character (client/Footsteps.client.luau). All free public Creator Store sounds; a Sound named Sparrow/Ranger/Thumper/Reload in ReplicatedStorage.GunSounds overrides one.
+- **Car boots** (server/CarTrunks.luau): about 2 in 10 cars each game have a boot to search (hold E 1.5 s), dropping 1-2 items.
+- Opened gun lockers show as grey marks on both maps. Homes are 12% bigger (Kit.HomeScale), cars tilt to sit on slopes, floor-loot labels are sized in studs, kill feed is red, the top-right HUD shrinks on small screens (client/HudScale.luau).

@@ -156,6 +156,11 @@ local function buildScreen()
 		BackgroundTransparency = 0.35,
 		Parent = topGui,
 	}, { corner() })
+	-- Smaller on phones, sitting right under the (also smaller) minimap.
+	local HudScale = require(script.Parent.HudScale)
+	HudScale.apply(top, function()
+		top.Position = UDim2.new(1, -6, 0, HudScale.stormTop())
+	end)
 	topText = label({ Position = UDim2.fromOffset(10, 4), Size = UDim2.new(1, -20, 0, 26), Text = "", Parent = top })
 	aliveText = label({
 		Position = UDim2.new(0, 10, 0, 34),
@@ -390,6 +395,7 @@ local function addFeedLine(text: string)
 	local line = label({
 		Size = UDim2.fromOffset(320, 22),
 		Text = text,
+		TextColor3 = Color3.fromRGB(235, 92, 84), -- eliminations in red (FREDO)
 		TextXAlignment = Enum.TextXAlignment.Right,
 		LayoutOrder = feedOrder,
 		Parent = feedList,

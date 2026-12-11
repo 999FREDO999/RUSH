@@ -1,5 +1,6 @@
 --!strict
--- Sound effects used in matches. All free sounds made by Roblox (Creator Store).
+-- Sound effects used in matches. All free, public Creator Store sounds (mostly the
+-- ProSoundEffects library licensed to Roblox, and Roblox's own footsteps).
 -- An id of 0 means "no sound yet" and is skipped quietly.
 --
 -- You can also use your own: put a Sound named after the weapon (Sparrow, Ranger, Thumper)
@@ -9,24 +10,29 @@ local Sounds = {}
 
 -- Gunshots, heard by everyone nearby (louder close up, fading with distance).
 Sounds.Guns = {
-	Sparrow = { Id = 0, Volume = 0.8, Pitch = 1.0 },
-	Ranger = { Id = 0, Volume = 0.75, Pitch = 1.0 },
-	Thumper = { Id = 0, Volume = 0.95, Pitch = 1.0 },
+	Sparrow = { Id = 9117396996, Volume = 0.8, Pitch = 1.0 }, -- Pistol Single Shots 1
+	Ranger = { Id = 9113180934, Volume = 0.7, Pitch = 1.0 }, -- Assault Rifle 13
+	Thumper = { Id = 9112911146, Volume = 0.95, Pitch = 1.0 }, -- 12 Gauge Shotgun 7
 } :: { [string]: { Id: number, Volume: number, Pitch: number } }
 
-Sounds.Reload = { Id = 0, Volume = 0.6, Pitch = 1.0 }
+Sounds.Reload = { Id = 9113104176, Volume = 0.6, Pitch = 1.0 } -- Ammo Magazine 1
 
--- Footsteps by what you're walking on. Materials not listed use "Default".
+-- Footsteps by what you're walking on (one picked at random each step).
+-- Materials not listed use "Default". An empty list falls back to "Default".
+local DIRT = { -- Roblox's own PlayerStep_Dirt set
+	108235777827778, 79623150381806, 129087653644939, 79021138650416, 133165108109516,
+	114668109461378, 88686787814061, 111137416468667, 123482534263519, 131036728500739,
+}
 Sounds.Steps = {
-	Default = { Id = 0, Volume = 0.35, Pitch = 1.0 },
-	Grass = { Id = 0, Volume = 0.35, Pitch = 1.0 },
-	Stone = { Id = 0, Volume = 0.4, Pitch = 1.0 },
-	Wood = { Id = 0, Volume = 0.4, Pitch = 1.0 },
-	Metal = { Id = 0, Volume = 0.4, Pitch = 1.0 },
-	Gravel = { Id = 0, Volume = 0.4, Pitch = 1.0 },
-	Sand = { Id = 0, Volume = 0.35, Pitch = 1.0 },
-	Water = { Id = 0, Volume = 0.45, Pitch = 1.0 },
-} :: { [string]: { Id: number, Volume: number, Pitch: number } }
+	Default = { Ids = DIRT, Volume = 0.35, Pitch = 1.0 },
+	Grass = { Ids = { 137761308530922, 85788728301404 }, Volume = 0.35, Pitch = 1.0 },
+	Stone = { Ids = { 77458802348961 }, Volume = 0.4, Pitch = 1.0 },
+	Wood = { Ids = { 92705710431057 }, Volume = 0.45, Pitch = 1.0 },
+	Metal = { Ids = { 77055406789652, 122798701932752 }, Volume = 0.4, Pitch = 1.0 },
+	Gravel = { Ids = DIRT, Volume = 0.4, Pitch = 0.95 },
+	Sand = { Ids = { 83979720599000, 133266114465637 }, Volume = 0.35, Pitch = 1.0 },
+	Water = { Ids = { 9125701959 }, Volume = 0.4, Pitch = 1.0 },
+} :: { [string]: { Ids: { number }, Volume: number, Pitch: number } }
 
 -- Which footstep set each ground material uses.
 Sounds.StepMaterial = {

@@ -207,9 +207,12 @@ function Loot.spawnItem(itemId: string, position: Vector3, data: ItemData): Base
 	local label = itemLabel(itemId, data)
 
 	local gui = Instance.new("BillboardGui")
-	gui.Size = UDim2.fromOffset(160, 24)
-	gui.StudsOffsetWorldSpace = Vector3.new(0, 2.2, 0)
-	gui.MaxDistance = 45
+	-- Sized in studs (not pixels), so the label stays small and never pokes through
+	-- walls from inside a house; only shown when you're fairly close.
+	gui.Size = UDim2.fromScale(2.6, 0.42)
+	gui.StudsOffsetWorldSpace = Vector3.new(0, 1.3, 0)
+	gui.MaxDistance = 30
+	gui.AlwaysOnTop = false
 	gui.LightInfluence = 0
 	gui.Parent = part
 	local text = Instance.new("TextLabel")
