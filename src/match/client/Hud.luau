@@ -12,7 +12,6 @@ local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
 
 local Items = require(ReplicatedStorage.Shared.Items)
-local MapLayout = require(ReplicatedStorage.Shared.MapLayout)
 local MatchConfig = require(ReplicatedStorage.Shared.MatchConfig)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
 local StormMath = require(ReplicatedStorage.Shared.StormMath)
@@ -104,88 +103,7 @@ local spectateText: TextLabel
 local hitGui: ScreenGui
 local hitText: TextLabel
 
--- Minimap pieces
-local mapFrame: Frame
-local mapView = MapLayout.Radius * 1.2 -- half the width of the area the minimap shows
-local currentCircle: Frame
-local nextCircle: Frame
-local playerDot: Frame
-
-local function toMap(position: Vector3): UDim2
-	return UDim2.fromScale(
-		0.5 + (position.X - MapLayout.Center.X) / (2 * mapView),
-		0.5 + (position.Z - MapLayout.Center.Z) / (2 * mapView)
-	)
-end
-
-local function mapCircle(color: Color3, thickness: number): Frame
-	return create("Frame", {
-		AnchorPoint = Vector2.new(0.5, 0.5),
-		BackgroundTransparency = 1,
-		Parent = mapFrame,
-	}, {
-		corner(UDim.new(1, 0)),
-		create("UIStroke", { Color = color, Thickness = thickness }),
-	})
-end
-
-local function setMapCircle(frame: Frame, center: Vector3, radius: number)
-	frame.Position = toMap(center)
-	frame.Size = UDim2.fromScale(radius / mapView, radius / mapView)
-	frame.Visible = radius > 0.5
-end
-
-local function buildMinimap()
-	mapFrame = create("Frame", {
-		Name = "Minimap",
-		AnchorPoint = Vector2.new(1, 0),
-		Position = UDim2.new(1, -12, 0, 12),
-		Size = UDim2.fromOffset(190, 190),
-		BackgroundColor3 = Color3.fromRGB(40, 90, 150),
-		ClipsDescendants = true,
-		Parent = gui,
-	}, {
-		corner(UDim.new(0, 10)),
-		create("UIStroke", { Color = WHITE, Thickness = 2, Transparency = 0.4 }),
-	})
-
-	local island = create("Frame", {
-		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = toMap(MapLayout.Center),
-		Size = UDim2.fromScale(MapLayout.Radius / mapView, MapLayout.Radius / mapView),
-		BackgroundColor3 = Color3.fromRGB(110, 170, 90),
-		Parent = mapFrame,
-	}, { corner(UDim.new(1, 0)) })
-	island.ZIndex = 1
-
-	for _, place in MapLayout.Places do
-		local placeLabel = label({
-			AnchorPoint = Vector2.new(0.5, 0.5),
-			Position = toMap(place.Position),
-			Size = UDim2.fromOffset(70, 12),
-			Text = place.Name,
-			TextStrokeTransparency = 0.2,
-			Parent = mapFrame,
-		})
-		placeLabel.ZIndex = 2
-	end
-
-	currentCircle = mapCircle(WHITE, 2)
-	nextCircle = mapCircle(Color3.fromRGB(80, 220, 255), 1.5)
-	currentCircle.ZIndex = 3
-	nextCircle.ZIndex = 3
-
-	playerDot = create("Frame", {
-		AnchorPoint = Vector2.new(0.5, 0.5),
-		Size = UDim2.fromOffset(8, 8),
-		BackgroundColor3 = Color3.fromRGB(255, 70, 70),
-		Parent = mapFrame,
-	}, {
-		corner(UDim.new(1, 0)),
-		create("UIStroke", { Color = WHITE, Thickness = 1.5 }),
-	})
-	playerDot.ZIndex = 5
-end
+-- The minimap and full map live in MapView.client.luau.
 
 local function bar(position: UDim2, color: Color3): (Frame, TextLabel)
 	local back = create("Frame", {
@@ -407,7 +325,6 @@ local function buildScreen()
 	}, { corner() })
 	spectateText = label({ Position = UDim2.fromOffset(52, 6), Size = UDim2.new(1, -104, 1, -12), Text = "", Parent = spectateBar })
 
-	buildMinimap()
 
 	-- Hit markers follow the mouse, so they live in their own full-screen layer.
 	hitGui = create("ScreenGui", {
@@ -717,38 +634,16 @@ local function updateUse(now: number)
 	end
 end
 
-local function updateMinimap(storm: StormMath.StormState, now: number)
+local function updateStormWarning(storm: StormMath.StormState, now: number)
 	if storm.Active then
 		local center, radius = StormMath.current(storm, now)
-		setMapCircle(currentCircle, center, radius)
-		if storm.Phase == "Waiting" then
-			setMapCircle(nextCircle, storm.ToCenter, storm.ToRadius)
-			nextCircle.Visible = true
-		else
-			nextCircle.Visible = false
-		end
 		stormWarning.Visible = player:GetAttribute("Alive") == true
 			and (function()
 				local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
 				return root ~= nil and StormMath.isOutside(root.Position, center, radius)
 			end)()
 	else
-		currentCircle.Visible = false
-		nextCircle.Visible = false
 		stormWarning.Visible = false
-	end
-
-	local camera = workspace.CurrentCamera
-	local subject = camera.CameraSubject
-	local focus: Vector3? = nil
-	if subject and subject:IsA("Humanoid") and subject.RootPart then
-		focus = subject.RootPart.Position
-	end
-	if focus then
-		playerDot.Visible = true
-		playerDot.Position = toMap(focus)
-	else
-		playerDot.Visible = false
 	end
 end
 
@@ -810,7 +705,7 @@ function Hud.start()
 		updateBars()
 		updateWeapon(now)
 		updateUse(now)
-		updateMinimap(storm, now)
+		updateStormWarning(storm, now)
 		jumpButton.Visible = player:GetAttribute("OnCarrier") == true
 
 		-- Start spectating once you're out of the match; follow someone else if they go down.

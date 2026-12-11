@@ -1,0 +1,178 @@
+--!strict
+-- The match leaderboard: right side, under the minimap. Replaces Roblox's player list.
+-- Shows everyone in the match with their eliminations and the XP they've earned so far.
+-- XP comes from Shared.Progression (the same sum the server pays out at the end).
+
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local StarterGui = game:GetService("StarterGui")
+
+local player = Players.LocalPlayer
+local matchState = ReplicatedStorage:WaitForChild("MatchState")
+
+-- Progression arrives with the lobby/levels work; without it the XP column shows "-".
+local Progression: any = nil
+do
+	local module = ReplicatedStorage:WaitForChild("Shared"):FindFirstChild("Progression")
+	if module and module:IsA("ModuleScript") then
+		local ok, result = pcall(require, module)
+		if ok then
+			Progression = result
+		end
+	end
+end
+
+-- Hide Roblox's own player list (it sits top right, where the minimap goes now).
+task.spawn(function()
+	for _ = 1, 10 do
+		local ok = pcall(function()
+			StarterGui:SetCoreGuiEnabled(Enum.CoreGuiType.PlayerList, false)
+		end)
+		if ok then
+			return
+		end
+		task.wait(0.5)
+	end
+end)
+
+local WHITE = Color3.new(1, 1, 1)
+local MUTED = Color3.fromRGB(190, 190, 185)
+local FONT = Enum.Font.GothamBold
+local ROW = 20
+local MAX_ROWS = 10
+local WIDTH = 230
+
+local gui = Instance.new("ScreenGui")
+gui.Name = "RushLeaderboard"
+gui.ResetOnSpawn = false
+gui.DisplayOrder = 3
+gui.IgnoreGuiInset = true
+gui.Parent = player:WaitForChild("PlayerGui")
+
+local panel = Instance.new("Frame")
+panel.Name = "Leaderboard"
+panel.Position = UDim2.fromOffset(8, 300)
+panel.Size = UDim2.fromOffset(WIDTH, ROW * 2)
+panel.BackgroundColor3 = Color3.fromRGB(20, 22, 26)
+panel.BackgroundTransparency = 0.4
+panel.Visible = false
+panel.Parent = gui
+local corner = Instance.new("UICorner")
+corner.CornerRadius = UDim.new(0, 6)
+corner.Parent = panel
+
+local function label(parent: Instance, x: number, width: number, align: Enum.TextXAlignment, color: Color3): TextLabel
+	local t = Instance.new("TextLabel")
+	t.BackgroundTransparency = 1
+	t.Position = UDim2.fromOffset(x, 0)
+	t.Size = UDim2.new(0, width, 1, 0)
+	t.Font = FONT
+	t.TextSize = 13
+	t.TextColor3 = color
+	t.TextXAlignment = align
+	t.TextTruncate = Enum.TextTruncate.AtEnd
+	t.Parent = parent
+	return t
+end
+
+local function makeRow(index: number): Frame
+	local row = Instance.new("Frame")
+	row.BackgroundTransparency = 1
+	row.Position = UDim2.fromOffset(0, (index - 1) * ROW + 2)
+	row.Size = UDim2.new(1, 0, 0, ROW)
+	row.Parent = panel
+	local name = label(row, 8, 130, Enum.TextXAlignment.Left, WHITE)
+	name.Name = "Name"
+	local kills = label(row, 140, 40, Enum.TextXAlignment.Right, WHITE)
+	kills.Name = "Kills"
+	local xp = label(row, 182, 40, Enum.TextXAlignment.Right, WHITE)
+	xp.Name = "XP"
+	return row
+end
+
+local header = makeRow(1)
+for _, child in header:GetChildren() do
+	(child :: TextLabel).TextColor3 = MUTED
+end
+(header:FindFirstChild("Name") :: TextLabel).Text = "PLAYER"
+(header:FindFirstChild("Kills") :: TextLabel).Text = "ELIMS"
+(header:FindFirstChild("XP") :: TextLabel).Text = "XP"
+
+local rows: { Frame } = {}
+for i = 1, MAX_ROWS do
+	rows[i] = makeRow(i + 1)
+end
+
+-- Right side, just under the minimap (which is 190 tall, 6 from the top corner).
+local function placePanel()
+	panel.AnchorPoint = Vector2.new(1, 0)
+	panel.Position = UDim2.new(1, -6, 0, 6 + 190 + 8)
+end
+
+local function xpFor(p: Player, alive: number, state: string): number?
+	if not Progression then
+		return nil
+	end
+	local kills = (p:GetAttribute("Kills") :: number?) or 0
+	local won = state == "Ended" and matchState:GetAttribute("WinnerName") == p.DisplayName
+	local placement = (p:GetAttribute("Placement") :: number?) or math.max(alive, 1)
+	local ok, xp = pcall(Progression.matchXP, placement, kills, won)
+	return if ok then xp else nil
+end
+
+local function refresh()
+	local state = (matchState:GetAttribute("State") :: string?) or "Waiting"
+	local inMatch = state == "Drop" or state == "Live" or state == "Ended"
+	panel.Visible = inMatch
+	if not inMatch then
+		return
+	end
+	placePanel()
+	local alive = (matchState:GetAttribute("AliveCount") :: number?) or 0
+	local list = {}
+	for _, p in Players:GetPlayers() do
+		if p:GetAttribute("InMatch") == true then
+			table.insert(list, p)
+		end
+	end
+	table.sort(list, function(a, b)
+		local ka = (a:GetAttribute("Kills") :: number?) or 0
+		local kb = (b:GetAttribute("Kills") :: number?) or 0
+		if ka ~= kb then
+			return ka > kb
+		end
+		return a.DisplayName < b.DisplayName
+	end)
+	-- Always show yourself, even if you're not in the top rows.
+	local shown = {}
+	for i = 1, math.min(#list, MAX_ROWS) do
+		shown[i] = list[i]
+	end
+	if #list > MAX_ROWS and not table.find(shown, player) and table.find(list, player) then
+		shown[MAX_ROWS] = player
+	end
+	for i, row in rows do
+		local p = shown[i]
+		row.Visible = p ~= nil
+		if p then
+			local isAlive = p:GetAttribute("Alive") == true
+			local color = if p == player then Color3.fromRGB(255, 215, 120) elseif isAlive then WHITE else MUTED
+			local name = row:FindFirstChild("Name") :: TextLabel
+			name.Text = if isAlive or state == "Ended" then p.DisplayName else `{p.DisplayName} (out)`
+			name.TextColor3 = color
+			local kills = row:FindFirstChild("Kills") :: TextLabel
+			kills.Text = tostring((p:GetAttribute("Kills") :: number?) or 0)
+			kills.TextColor3 = color
+			local xp = xpFor(p, alive, state)
+			local xpLabel = row:FindFirstChild("XP") :: TextLabel
+			xpLabel.Text = if xp then `+{xp}` else "-"
+			xpLabel.TextColor3 = color
+		end
+	end
+	panel.Size = UDim2.fromOffset(WIDTH, (#shown + 1) * ROW + 6)
+end
+
+while true do
+	refresh()
+	task.wait(0.5)
+end

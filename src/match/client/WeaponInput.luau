@@ -3,7 +3,8 @@
 -- and draws bullet lines (tracers).
 --
 -- Controls:
---   PC:     click to fire (hold for the Ranger Rifle), R to reload, 1-6 to switch items.
+--   PC:     click to fire (hold for the Ranger Rifle), R to reload, 1-8 to switch items.
+--           Nothing selected (press the selected number again): click to punch.
 --   Phone:  tap the screen to fire, the Reload button to reload, tap the hotbar to switch.
 --   Pad:    right trigger to fire, X to reload.
 
@@ -55,9 +56,105 @@ local function aimPoint(): Vector3
 	return if result then result.Position else ray.Origin + ray.Direction * 2000
 end
 
+-- Swings the right arm of any character: a jab for fists, a big overhead chop for the Breaker.
+-- Your own swing plays the moment you click; other players' swings play when the server
+-- says they swung (see watchSwings).
+local function swingArm(character: Model, kind: string)
+	-- R15 avatars have RightUpperArm.RightShoulder; R6 (blocky) avatars have Torso["Right Shoulder"].
+	local arm = character:FindFirstChild("RightUpperArm")
+	local shoulder = arm and arm:FindFirstChild("RightShoulder")
+	local isR6 = false
+	if not (shoulder and shoulder:IsA("Motor6D")) then
+		local torso = character:FindFirstChild("Torso")
+		shoulder = torso and torso:FindFirstChild("Right Shoulder")
+		isR6 = true
+	end
+	if not (shoulder and shoulder:IsA("Motor6D")) then
+		return
+	end
+	local rest = shoulder:GetAttribute("RestC0") :: CFrame?
+	if not rest then
+		rest = shoulder.C0
+		shoulder:SetAttribute("RestC0", rest)
+	end
+	local restC0 = rest :: CFrame
+	type Step = { C0: CFrame, Time: number }
+	-- "Raise the arm forward by up degrees, and across the body by side degrees."
+	-- R15 shoulders turn about X; R6 shoulders turn about their own Z.
+	local function pose(up: number, side: number): CFrame
+		if isR6 then
+			return restC0 * CFrame.Angles(math.rad(side), 0, math.rad(up))
+		end
+		return restC0 * CFrame.Angles(math.rad(up), 0, math.rad(side))
+	end
+	local steps: { Step }
+	if kind == "Fists" then
+		steps = {
+			{ C0 = pose(95, -10), Time = 0.07 },
+			{ C0 = restC0, Time = 0.18 },
+		}
+	else
+		steps = {
+			-- The Breaker is already held out in front, so: lift it back over the shoulder,
+			-- then chop down hard past the start.
+			{ C0 = pose(70, 15), Time = 0.12 },
+			{ C0 = pose(-60, -20), Time = 0.08 },
+			{ C0 = restC0, Time = 0.22 },
+		}
+	end
+	local function play(i: number)
+		local step = steps[i]
+		if not step then
+			return
+		end
+		local tween = TweenService:Create(shoulder, TweenInfo.new(step.Time, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { C0 = step.C0 })
+		tween.Completed:Once(function()
+			play(i + 1)
+		end)
+		tween:Play()
+	end
+	play(1)
+end
+
+-- Plays other players' melee swings when the server bumps their "Swing" counter.
+local function watchSwings(character: Model)
+	if character == player.Character then
+		return -- your own swing already played when you clicked
+	end
+	character:GetAttributeChangedSignal("Swing"):Connect(function()
+		swingArm(character, (character:GetAttribute("SwingKind") :: string?) or "Fists")
+	end)
+end
+
+local function punchAnimation()
+	if player.Character then
+		swingArm(player.Character, "Fists")
+	end
+end
+
+local function canPunch(): boolean
+	return player:GetAttribute("Alive") == true and player:GetAttribute("OnCarrier") ~= true
+end
+
+local function tryPunch()
+	if equippedTool or not canPunch() then
+		return
+	end
+	local now = os.clock()
+	if now - lastShot < Items.Defs.Fists.FireDelay then
+		return
+	end
+	lastShot = now
+	punchAnimation()
+	fireRemote:FireServer(aimPoint())
+end
+
 local function tryFire(firstPress: boolean)
 	local tool = equippedTool
 	if not tool or tool.Parent ~= player.Character then
+		if firstPress then
+			tryPunch()
+		end
 		return
 	end
 	local def = Items.Defs[tool:GetAttribute("ItemId") :: string]
@@ -78,6 +175,11 @@ local function tryFire(firstPress: boolean)
 	local now = os.clock()
 	if now - lastShot < def.FireDelay then
 		return
+	end
+	if def.Kind == "Melee" then
+		if player.Character then
+			swingArm(player.Character, def.DisplayName)
+		end
 	end
 
 	if def.Kind == "Gun" then
@@ -187,17 +289,90 @@ local function drawTracer(from: Vector3, to: Vector3)
 	Debris:AddItem(spark, 0.25)
 end
 
+-- A small reminder above the hotbar of what clicking does right now.
+local function startHints()
+	local gui = Instance.new("ScreenGui")
+	gui.Name = "RushHints"
+	gui.ResetOnSpawn = false
+	gui.IgnoreGuiInset = true
+	gui.Parent = player:WaitForChild("PlayerGui")
+	local label = Instance.new("TextLabel")
+	label.AnchorPoint = Vector2.new(0.5, 1)
+	label.Position = UDim2.new(0.5, 0, 1, -92)
+	label.Size = UDim2.fromOffset(420, 20)
+	label.BackgroundTransparency = 1
+	label.Font = Enum.Font.GothamMedium
+	label.TextSize = 14
+	label.TextColor3 = Color3.fromRGB(235, 232, 225)
+	label.TextStrokeTransparency = 0.5
+	label.TextTransparency = 0.15
+	label.Text = ""
+	label.Parent = gui
+	local touch = UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled
+	task.spawn(function()
+		while true do
+			local text = ""
+			if canPunch() then
+				local crouch = if touch then "" else "   ·   C to crouch"
+				local tool = equippedTool
+				local kind = tool and tool:GetAttribute("Kind")
+				if not tool then
+					text = (if touch then "Tap Punch to hit" else "Click to punch") .. crouch
+				elseif kind == "Melee" then
+					text = (if touch then "Tap to swing" else "Click to swing") .. crouch
+				elseif kind == "Gun" and not touch then
+					text = "C to crouch: steadier aim"
+				end
+			end
+			label.Text = text
+			task.wait(0.3)
+		end
+	end)
+end
+
 function WeaponInput.start()
 	if player.Character then
 		onCharacter(player.Character)
 	end
 	player.CharacterAdded:Connect(onCharacter)
+	-- Other players' melee swings.
+	for _, other in Players:GetPlayers() do
+		if other.Character then
+			watchSwings(other.Character)
+		end
+		other.CharacterAdded:Connect(watchSwings)
+	end
+	Players.PlayerAdded:Connect(function(other)
+		other.CharacterAdded:Connect(watchSwings)
+	end)
+	-- (The "Click to punch / C to crouch" hint was removed at FREDO's request; startHints is unused.)
+	local _ = startHints
 
 	RunService.RenderStepped:Connect(function()
 		if holding then
 			tryFire(false)
 		end
 	end)
+
+	-- Punching with nothing selected: same button as shooting (left click / R2 / tap the Punch button).
+	UserInputService.InputBegan:Connect(function(input, processed)
+		if processed or equippedTool then
+			return
+		end
+		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.KeyCode == Enum.KeyCode.ButtonR2 then
+			tryPunch()
+		end
+	end)
+	if UserInputService.TouchEnabled then
+		ContextActionService:BindAction("RushPunch", function(_name, state, _input)
+			if state == Enum.UserInputState.Begin then
+				tryPunch()
+			end
+			return Enum.ContextActionResult.Sink
+		end, true)
+		ContextActionService:SetTitle("RushPunch", "Punch")
+		ContextActionService:SetPosition("RushPunch", UDim2.new(1, -95, 1, -150))
+	end
 
 	tracerRemote.OnClientEvent:Connect(function(from: Vector3, hits: { Vector3 })
 		for _, hit in hits do

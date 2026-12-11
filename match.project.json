@@ -27,6 +27,12 @@
         }
       }
     },
+    "ServerStorage": {
+      "TreeModels": {
+        "$className": "Folder",
+        "$ignoreUnknownInstances": true
+      }
+    },
     "Workspace": {
       "$attributes": {
         "RushPlace": "Match"
