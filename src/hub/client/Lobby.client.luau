@@ -1828,11 +1828,11 @@ local benchShown = false
 local meleeBlend = 0
 -- Both hands forward, holding the Breaker level across the chest.
 local MELEE_POSE = {
-	RightShoulder = Vector3.new(68, 0, -12),
-	LeftShoulder = Vector3.new(68, 0, 12),
-	RightElbow = Vector3.new(30, 0, 0),
-	LeftElbow = Vector3.new(30, 0, 0),
-	Neck = Vector3.new(-6, 0, 0),
+	RightShoulder = Vector3.new(28, 0, -14),
+	LeftShoulder = Vector3.new(28, 0, 14),
+	RightElbow = Vector3.new(62, 0, 0),
+	LeftElbow = Vector3.new(62, 0, 0),
+	Neck = Vector3.new(-12, 0, 0),
 }
 local wasShowingMelee = false
 -- While showing off, the Breaker leaves the hand's weld and is held up level in front of
@@ -1878,8 +1878,15 @@ local function placeMelee(character: Model, blend: number)
 	local leftHand = character:FindFirstChild("LeftHand") or character:FindFirstChild("Left Arm")
 	local display: CFrame
 	if leftHand and leftHand:IsA("BasePart") then
-		local rightAt = (hand.CFrame * CFrame.new(0, -hand.Size.Y * 0.35, 0)).Position
-		local leftAt = (leftHand.CFrame * CFrame.new(0, -leftHand.Size.Y * 0.35, 0)).Position
+		-- Through the middle of each fist (R6 arms: their lower end).
+		local function fist(part: BasePart): Vector3
+			if part.Name == "RightHand" or part.Name == "LeftHand" then
+				return part.Position
+			end
+			return (part.CFrame * CFrame.new(0, -part.Size.Y * 0.4, 0)).Position
+		end
+		local rightAt = fist(hand)
+		local leftAt = fist(leftHand)
 		local along = leftAt - rightAt
 		if along.Magnitude < 0.2 then
 			along = -root.CFrame.RightVector
