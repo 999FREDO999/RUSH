@@ -98,6 +98,7 @@ local resultsPanel: Frame
 local resultsTitle: TextLabel
 local resultsBody: TextLabel
 local resultsButton: TextButton
+local hubButton: TextButton
 local spectateBar: Frame
 local spectateText: TextLabel
 local hitGui: ScreenGui
@@ -379,6 +380,18 @@ local function buildScreen()
 		TextColor3 = WHITE,
 		Parent = resultsPanel,
 	}, { corner() })
+	hubButton = create("TextButton", {
+		AnchorPoint = Vector2.new(0.5, 1),
+		Position = UDim2.new(0.5, 105, 1, -16),
+		Size = UDim2.fromOffset(200, 44),
+		BackgroundColor3 = Color3.fromRGB(255, 190, 40),
+		Font = FONT,
+		Text = "Back to hub",
+		TextScaled = true,
+		TextColor3 = Color3.fromRGB(30, 30, 30),
+		Visible = false,
+		Parent = resultsPanel,
+	}, { corner() })
 
 	-- Spectate controls.
 	spectateBar = create("Frame", {
@@ -597,6 +610,11 @@ local function showResults(result: { [string]: any })
 	table.insert(lines, `Eliminations: {result.Kills}`)
 	table.insert(lines, `Coins earned: {result.Coins} (saving coins comes in a later update)`)
 	resultsBody.Text = table.concat(lines, "\n")
+
+	-- In a real (queued) match you can leave early for the hub; the winner goes back with everyone.
+	local canLeave = matchState:GetAttribute("HubAvailable") == true and not result.Won
+	hubButton.Visible = canLeave
+	resultsButton.Position = UDim2.new(0.5, if canLeave then -105 else 0, 1, -16)
 end
 
 ---------------------------------------------------------------------------
@@ -624,7 +642,10 @@ local function updateTop(state: string, storm: StormMath.StormState, now: number
 		end
 	elseif state == "Ended" then
 		local winner = (matchState:GetAttribute("WinnerName") :: string?) or "Nobody"
-		topText.Text = `{winner} wins! Next round in {formatTime(endsAt - now)}`
+		local next = if matchState:GetAttribute("HubAvailable") then "Back to the hub" else "Next round"
+		topText.Text = `{winner} wins! {next} in {formatTime(endsAt - now)}`
+	elseif state == "Returning" then
+		topText.Text = "Heading back to the hub..."
 	end
 
 	local alive = (matchState:GetAttribute("AliveCount") :: number?) or 0
@@ -758,6 +779,10 @@ function Hud.start()
 
 	resultsButton.Activated:Connect(function()
 		resultsPanel.Visible = false
+	end)
+	hubButton.Activated:Connect(function()
+		hubButton.Text = "Going..."
+		Remotes.get("ReturnToHub"):FireServer()
 	end)
 
 	player.CharacterAdded:Connect(function()

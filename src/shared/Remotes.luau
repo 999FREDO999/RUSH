@@ -10,6 +10,13 @@ local NAMES = {
 	"Fire", -- (targetPosition: Vector3) the equipped weapon fires toward this point
 	"Reload", -- () reload the equipped gun
 	"DropJump", -- () jump out of the flyover
+	"ReturnToHub", -- () leave the match early and go back to the hub
+	"QueueJoin", -- () join the matchmaking queue (hub)
+	"QueueLeave", -- () leave the matchmaking queue (hub)
+	"Equip", -- (category: "Outfit" | "Backpack" | "GunSkin" | "Breaker", id: string) pick a look in the Locker
+	"Buy", -- (category: string, id: string) buy a Store item
+	"BuyCoins", -- (pack: number) swap Rush Points for coins (Config.Economy.CoinPacks)
+	"BuyPoints", -- (pack: number) buy Rush Points with Robux (Config.Economy.PointPacks)
 
 	-- Server -> client
 	"Tracer", -- (from: Vector3, hits: {Vector3}) draw bullet lines

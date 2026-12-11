@@ -4,13 +4,58 @@
 
 local Config = {
 	GameName = "RUSH",
-	Version = "0.1.0",
+	Version = "0.3.0",
 
-	-- Place IDs get filled in once both places exist in your Roblox experience.
-	-- (See docs/SETUP.md, "Two places".) 0 means "not set yet".
+	-- Place IDs of the two places in your Roblox experience.
+	-- Leave them at 0: the game finds the other place by itself when the experience has
+	-- exactly two places. Only fill them in if you ever add more places.
 	PlaceIds = {
 		Hub = 0,
 		Match = 0,
+	},
+
+	-- Matchmaking queue (in the hub).
+	Queue = {
+		MaxPlayers = 50,
+
+		-- TESTING VALUE: 1 lets you queue into a match alone.
+		-- The design doc says 12 at launch.
+		MinPlayers = 1,
+
+		-- If the queue isn't full, the match starts this many seconds after the first
+		-- player joined it (as long as MinPlayers are queued).
+		-- TESTING VALUE: the design doc says 60.
+		FillSeconds = 20,
+	},
+
+	-- Money. Coins are earned in matches. Rush Points are bought with Robux, and can be
+	-- swapped for coins. Both only buy looks, never an advantage.
+	Economy = {
+		-- Coins for one match: everyone who plays gets PlayCoins, plus EliminationCoins per
+		-- elimination, plus WinCoins for the winner.
+		PlayCoins = 20,
+		EliminationCoins = 20,
+		WinCoins = 150,
+
+		-- TESTING VALUE: new players in Studio start with this many coins and Rush Points so
+		-- the Store can be tried. Real players start with 0.
+		StudioStarterCoins = 2000,
+		StudioStarterPoints = 500,
+
+		-- Rush Point packs sold for Robux. Each needs a Developer Product made on the
+		-- Creator Dashboard after publishing (see docs/STORE.md); paste its ID in ProductId.
+		-- The Robux price is set on the dashboard; the one here is only a reminder.
+		PointPacks = {
+			{ Points = 250, Robux = 49, ProductId = 0 },
+			{ Points = 600, Robux = 99, ProductId = 0 },
+			{ Points = 1300, Robux = 199, ProductId = 0 },
+		},
+
+		-- Swapping Rush Points for coins, in the Store.
+		CoinPacks = {
+			{ Points = 100, Coins = 1000 },
+			{ Points = 250, Coins = 2750 },
+		},
 	},
 }
 

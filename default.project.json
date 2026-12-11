@@ -8,15 +8,25 @@
       }
     },
     "ServerScriptService": {
+      "$ignoreUnknownInstances": false,
       "Hub": {
         "$path": "src/hub/server"
       }
     },
     "StarterPlayer": {
       "StarterPlayerScripts": {
+        "$ignoreUnknownInstances": false,
         "Hub": {
           "$path": "src/hub/client"
         }
+      },
+      "StarterCharacterScripts": {
+        "$ignoreUnknownInstances": false
+      }
+    },
+    "Workspace": {
+      "$attributes": {
+        "RushPlace": "Hub"
       }
     }
   }

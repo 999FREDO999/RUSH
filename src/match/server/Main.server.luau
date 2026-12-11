@@ -1,6 +1,14 @@
 --!strict
 -- Starts the match server: builds the island, turns on weapons, then runs rounds forever.
 
+-- Rojo marks each Studio place with the project it was last connected to. Rojo never
+-- deletes scripts from an earlier connection, so if this place is now the Hub,
+-- these leftover Match scripts switch themselves off.
+if workspace:GetAttribute("RushPlace") == "Hub" then
+	warn("[RUSH] Leftover Match scripts found in the Hub place. They are switched off. (Safe to delete ServerScriptService > Match.)")
+	return
+end
+
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 

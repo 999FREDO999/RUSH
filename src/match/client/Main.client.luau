@@ -1,6 +1,11 @@
 --!strict
 -- Starts everything on the player's device: the HUD, weapon controls and the storm wall.
 
+-- Leftover Match scripts in the Hub place switch themselves off (see the server Main script).
+if workspace:GetAttribute("RushPlace") == "Hub" then
+	return
+end
+
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Players = game:GetService("Players")
 local Config = require(ReplicatedStorage.Shared.Config)

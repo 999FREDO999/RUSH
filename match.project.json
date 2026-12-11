@@ -8,20 +8,28 @@
       }
     },
     "ServerScriptService": {
+      "$ignoreUnknownInstances": false,
       "Match": {
         "$path": "src/match/server"
       }
     },
     "StarterPlayer": {
       "StarterPlayerScripts": {
+        "$ignoreUnknownInstances": false,
         "Match": {
           "$path": "src/match/client"
         }
       },
       "StarterCharacterScripts": {
+        "$ignoreUnknownInstances": false,
         "Health": {
           "$path": "src/match/character/Health.server.luau"
         }
+      }
+    },
+    "Workspace": {
+      "$attributes": {
+        "RushPlace": "Match"
       }
     }
   }
