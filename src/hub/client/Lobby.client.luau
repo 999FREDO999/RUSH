@@ -449,6 +449,10 @@ end)
 -- Camera and queue panel, every frame
 ---------------------------------------------------------------------------
 
+local FIELD_OF_VIEW = 50
+local PODIUM_SPAN = 27 -- studs from the outside of the left podium to the right one, plus a little room
+local MENU_WIDTH = 440 -- the menu column on the right, with padding
+
 local startsIn = -1
 local startsInSetAt = os.clock()
 player:GetAttributeChangedSignal("QueueStartsIn"):Connect(function()
@@ -465,11 +469,20 @@ RunService.RenderStepped:Connect(function()
 	if stage then
 		local t = os.clock()
 		camera.CameraType = Enum.CameraType.Scriptable
-		-- Frames all four podiums on the left of the screen; the menu sits on the right.
-		local target = stage + Vector3.new(-7.5, 4.6, 0)
-		local eye = stage + Vector3.new(-7.5 + math.sin(t * 0.25) * 0.8, 5.4 + math.sin(t * 0.4) * 0.25, -22)
+		-- Fits all four podiums into the space left of the menu, as close as the screen allows.
+		-- The camera looks along +Z, so moving it toward -X slides the podiums left on screen.
+		local viewport = camera.ViewportSize
+		local aspect = viewport.X / math.max(viewport.Y, 1)
+		local tanHalf = math.tan(math.rad(FIELD_OF_VIEW / 2))
+		local left = 0.03
+		local right = math.clamp((viewport.X - MENU_WIDTH) / math.max(viewport.X, 1), 0.4, 0.9)
+		local distance = math.clamp(PODIUM_SPAN / ((right - left) * 2 * tanHalf * aspect), 13, 27)
+		local visibleWidth = 2 * distance * tanHalf * aspect
+		local shift = (0.5 - (left + right) / 2) * visibleWidth
+		local target = stage + Vector3.new(-shift, 4.4, 0)
+		local eye = stage + Vector3.new(-shift + math.sin(t * 0.25) * 0.6, 5.2 + math.sin(t * 0.4) * 0.2, -distance)
 		camera.CFrame = CFrame.lookAt(eye, target)
-		camera.FieldOfView = 50
+		camera.FieldOfView = FIELD_OF_VIEW
 	end
 
 	local state = player:GetAttribute("QueueState") or "Idle"

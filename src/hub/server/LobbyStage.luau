@@ -19,6 +19,7 @@ local FLOOR = Color3.fromRGB(34, 36, 42)
 local PANEL = Color3.fromRGB(44, 47, 56)
 local STEEL = Color3.fromRGB(70, 74, 84)
 local GLOW = Color3.fromRGB(235, 238, 245) -- white glowing trims
+local GLOW_TRANSPARENCY = 0.45 -- dims the neon a little without changing its colour
 
 local folder: Folder
 local stages: { [number]: Vector3 } = {}
@@ -47,10 +48,10 @@ end
 -- second one; the others are for teammates once Duos, Trios and Squads arrive.
 -- (The camera looks along +Z, so +X is the left of the screen.)
 local PODIUMS = {
-	Vector3.new(8, 0, 1.5),
-	Vector3.new(2.7, 0, 0),
-	Vector3.new(-2.7, 0, 0),
-	Vector3.new(-8, 0, 1.5),
+	Vector3.new(9.75, 0, 1.2),
+	Vector3.new(3.25, 0, 0),
+	Vector3.new(-3.25, 0, 0),
+	Vector3.new(-9.75, 0, 1.2),
 }
 local OWN_PODIUM = 2
 
@@ -72,13 +73,19 @@ local function buildStage(slot: number): Vector3
 	-- Small podiums in two soft steps, each with a glowing trim.
 	for _, offset in PODIUMS do
 		local at = origin + offset
-		cylinder(stage, at + Vector3.new(0, 0.4, 0), 0.8, 6, PANEL, Enum.Material.SmoothPlastic)
-		cylinder(stage, at + Vector3.new(0, 1.1, 0), 0.8, 5, STEEL, Enum.Material.SmoothPlastic)
-		cylinder(stage, at + Vector3.new(0, 0.82, 0), 0.06, 6.1, GLOW, Enum.Material.Neon)
+		cylinder(stage, at + Vector3.new(0, 0.4, 0), 0.8, 6.2, PANEL, Enum.Material.SmoothPlastic)
+		cylinder(stage, at + Vector3.new(0, 1.1, 0), 0.8, 5.3, STEEL, Enum.Material.SmoothPlastic)
+		local trim = cylinder(stage, at + Vector3.new(0, 0.82, 0), 0.06, 6.3, GLOW, Enum.Material.Neon)
+		trim.Transparency = GLOW_TRANSPARENCY
 	end
 
-	-- The wall: 120 thin panels make a smooth circle. Every tenth has a white glowing strip,
-	-- and a glowing ring runs along the bottom and top.
+	-- Glowing ring where the floor meets the wall: one smooth neon disc with the floor
+	-- laid over it, so only a thin unbroken edge shows.
+	local ring = cylinder(stage, origin + Vector3.new(0, 0.1, 0), 0.2, radius * 2 - 0.4, GLOW, Enum.Material.Neon)
+	ring.Transparency = GLOW_TRANSPARENCY
+	cylinder(stage, origin + Vector3.new(0, 0.12, 0), 0.22, radius * 2 - 1.4, FLOOR, Enum.Material.SmoothPlastic)
+
+	-- The wall: 120 thin panels make a smooth circle. Every tenth has a softly glowing strip.
 	local count = 120
 	local panelWidth = 2 * radius * math.sin(math.pi / count) + 0.15
 	for i = 0, count - 1 do
@@ -87,10 +94,11 @@ local function buildStage(slot: number): Vector3
 		local facing = CFrame.lookAt(base, Vector3.new(origin.X, base.Y, origin.Z))
 		local panel = box(stage, facing * CFrame.new(0, wallHeight / 2, 0), Vector3.new(panelWidth, wallHeight, 0.6), PANEL, Enum.Material.SmoothPlastic)
 		panel.CastShadow = false
-		box(stage, facing * CFrame.new(0, 0.6, -0.4), Vector3.new(panelWidth, 0.15, 0.1), GLOW, Enum.Material.Neon)
-		box(stage, facing * CFrame.new(0, wallHeight - 0.6, -0.4), Vector3.new(panelWidth, 0.15, 0.1), GLOW, Enum.Material.Neon)
 		if i % 10 == 0 then
-			box(stage, facing * CFrame.new(0, wallHeight / 2, -0.4), Vector3.new(0.18, wallHeight - 1.2, 0.1), GLOW, Enum.Material.Neon)
+			-- Wide enough not to flicker into dashes at a distance.
+			local strip = box(stage, facing * CFrame.new(0, wallHeight / 2, -0.45), Vector3.new(0.35, wallHeight, 0.1), GLOW, Enum.Material.Neon)
+			strip.Transparency = GLOW_TRANSPARENCY
+			strip.CastShadow = false
 		end
 	end
 
