@@ -160,18 +160,47 @@ local JOINTS: { [string]: { string } } = {
 }
 -- On R6 the arm and leg joints sit sideways, so their turns are worked out in torso space.
 
-local function findMotor(character: Model, joint: string): Motor6D?
+-- A joint is a Motor6D (classic rigs) or an AnimationConstraint (Roblox's newer avatar
+-- joints). Both have an "offset from the first part" we can turn: Motor6D.C0, or the
+-- constraint's Attachment0.CFrame.
+type Joint = Instance
+local function getOffset(joint: Joint): CFrame
+	if joint:IsA("Motor6D") then
+		return joint.C0
+	end
+	local attachment = (joint :: any).Attachment0 :: Attachment?
+	return if attachment then attachment.CFrame else CFrame.identity
+end
+local function setOffset(joint: Joint, value: CFrame)
+	if joint:IsA("Motor6D") then
+		joint.C0 = value
+	else
+		local attachment = (joint :: any).Attachment0 :: Attachment?
+		if attachment then
+			attachment.CFrame = value
+		end
+	end
+end
+
+local function findMotor(character: Model, joint: string): Joint?
 	local spec = JOINTS[joint]
 	if not spec then
 		return nil
 	end
-	local function look(partName: string?, motorName: string?): Motor6D?
+	local function look(partName: string?, motorName: string?): Joint?
 		if not partName or not motorName then
 			return nil
 		end
 		local holder = character:FindFirstChild(partName)
-		local motor = holder and holder:FindFirstChild(motorName)
-		return if motor and motor:IsA("Motor6D") then motor else nil
+		if not holder then
+			return nil
+		end
+		for _, child in holder:GetChildren() do
+			if child.Name == motorName and (child:IsA("Motor6D") or child:IsA("AnimationConstraint")) then
+				return child
+			end
+		end
+		return nil
 	end
 	return look(spec[1], spec[2]) or look(spec[3], spec[4])
 end
@@ -197,17 +226,22 @@ function Emotes.play(character: Model, id: string, onDone: (() -> ())?): () -> (
 		return function() end
 	end
 	Emotes.hold(character, {}, 0)
-	local motors: { [string]: { Motor: Motor6D, Base: CFrame } } = {}
+	local motors: { [string]: { Motor: Joint, Base: CFrame } } = {}
 	for joint in JOINTS do
 		local motor = findMotor(character, joint)
 		if motor then
-			motors[joint] = { Motor = motor, Base = motor.C0 }
+			motors[joint] = { Motor = motor, Base = getOffset(motor) }
 		end
 	end
-	local root = character:FindFirstChild("HumanoidRootPart") :: BasePart?
-	local rootJoint = root and (root:FindFirstChild("RootJoint") or (character:FindFirstChild("LowerTorso") and (character :: any).LowerTorso:FindFirstChild("Root")))
-	local rootMotor = if rootJoint and rootJoint:IsA("Motor6D") then rootJoint else nil
-	local rootBase = if rootMotor then rootMotor.C0 else CFrame.identity
+	local root = character:FindFirstChild("HumanoidRootPart")
+	local lower = character:FindFirstChild("LowerTorso")
+	local rootMotor: Joint? = nil
+	for _, candidate in { root and root:FindFirstChild("RootJoint"), lower and lower:FindFirstChild("Root") } :: { Instance? } do
+		if candidate and (candidate:IsA("Motor6D") or candidate:IsA("AnimationConstraint")) then
+			rootMotor = candidate
+		end
+	end
+	local rootBase = if rootMotor then getOffset(rootMotor) else CFrame.identity
 
 	local poses = emote.Poses
 	local total = emote.Beat * #poses * emote.Loops
@@ -223,10 +257,10 @@ function Emotes.play(character: Model, id: string, onDone: (() -> ())?): () -> (
 			connection:Disconnect()
 		end
 		for _, entry in motors do
-			entry.Motor.C0 = entry.Base
+			setOffset(entry.Motor, entry.Base)
 		end
 		if rootMotor then
-			rootMotor.C0 = rootBase
+			setOffset(rootMotor, rootBase)
 		end
 		if playing[character] == stop then
 			playing[character] = nil
@@ -254,12 +288,12 @@ function Emotes.play(character: Model, id: string, onDone: (() -> ())?): () -> (
 			local base = entry.Base
 			local turn = CFrame.Angles(math.rad(a.X), math.rad(a.Y), math.rad(a.Z))
 			-- Turn in the torso's space, around the joint.
-			entry.Motor.C0 = CFrame.new(base.Position) * turn * base.Rotation
+			setOffset(entry.Motor, CFrame.new(base.Position) * turn * base.Rotation)
 		end
 		if rootMotor then
 			local bob = (emote.Bounce or 0) * math.abs(math.sin(beat * math.pi)) * weight
 			local spin = (emote.Spin or 0) * 2 * math.pi * math.clamp(elapsed / total, 0, 1)
-			rootMotor.C0 = rootBase * CFrame.new(0, bob, 0) * CFrame.Angles(0, spin, 0)
+			setOffset(rootMotor, rootBase * CFrame.new(0, bob, 0) * CFrame.Angles(0, spin, 0))
 		end
 	end)
 	return stop
@@ -267,33 +301,33 @@ end
 
 -- Holds a still pose, blended in by weight (0 = normal, 1 = the full pose). Used to show
 -- off the melee in the Locker. Does nothing while an emote is playing.
-local held: { [Model]: { [Motor6D]: CFrame } } = {}
+local held: { [Model]: { [Joint]: CFrame } } = {}
 function Emotes.hold(character: Model, pose: Pose, weight: number)
 	if playing[character] then
 		return
 	end
-	local bases: { [Motor6D]: CFrame }? = held[character]
+	local bases: { [Joint]: CFrame }? = held[character]
 	if weight <= 0.001 then
 		if bases then
 			for motor, base in bases do
-				motor.C0 = base
+				setOffset(motor, base)
 			end
 			held[character] = nil
 		end
 		return
 	end
-	local store: { [Motor6D]: CFrame } = bases or {}
+	local store: { [Joint]: CFrame } = bases or {}
 	held[character] = store
 	for joint, angles in pose do
 		local motor = findMotor(character, joint)
 		if motor then
 			local base = store[motor]
 			if not base then
-				base = motor.C0
+				base = getOffset(motor)
 				store[motor] = base
 			end
 			local a = angles * weight
-			motor.C0 = CFrame.new(base.Position) * CFrame.Angles(math.rad(a.X), math.rad(a.Y), math.rad(a.Z)) * base.Rotation
+			setOffset(motor, CFrame.new(base.Position) * CFrame.Angles(math.rad(a.X), math.rad(a.Y), math.rad(a.Z)) * base.Rotation)
 		end
 	end
 end
