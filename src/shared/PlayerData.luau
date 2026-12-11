@@ -1,9 +1,9 @@
 --!strict
--- Saves each player's coins, Rush Points, bought items and Locker picks (server only).
+-- Saves each player's coins, Rush Points, XP, bought items and Locker picks (server only).
 -- Both places use the same DataStore, so everything carries between lobby and match.
 --
 -- The lobby keeps a copy while you're in it and saves it when you leave (and every minute).
--- The match never overwrites that copy: it only adds coins with addCoinsAsync.
+-- The match never overwrites that copy: it only adds coins and XP with addRewardsAsync.
 --
 -- In Studio, saving needs Game Settings > Security > "Enable Studio Access to API Services".
 -- Without it, everything still works but is forgotten when you stop.
@@ -21,6 +21,7 @@ local PlayerData = {}
 export type Data = {
 	Coins: number,
 	Points: number,
+	XP: number, -- total XP ever earned; the level comes from it (Shared.Progression)
 	Owned: { [string]: boolean }, -- "Category:Id" = true
 	Equipped: { [string]: string }, -- Category = Id
 	Receipts: { [string]: boolean }, -- Robux purchases already given (so none count twice)
@@ -47,7 +48,7 @@ local function default(): Data
 	for category, id in Cosmetics.Defaults :: { [string]: string } do
 		equipped[category] = id
 	end
-	return { Coins = 0, Points = 0, Owned = {}, Equipped = equipped, Receipts = {} }
+	return { Coins = 0, Points = 0, XP = 0, Owned = {}, Equipped = equipped, Receipts = {} }
 end
 
 -- Turns whatever was saved into a full, valid Data table.
@@ -58,6 +59,7 @@ local function clean(raw: any): Data
 	end
 	data.Coins = if type(raw.Coins) == "number" then math.max(0, math.floor(raw.Coins)) else 0
 	data.Points = if type(raw.Points) == "number" then math.max(0, math.floor(raw.Points)) else 0
+	data.XP = if type(raw.XP) == "number" then math.max(0, math.floor(raw.XP)) else 0
 	if type(raw.Owned) == "table" then
 		for itemKey, value in raw.Owned do
 			if type(itemKey) == "string" and value == true then
@@ -101,7 +103,7 @@ local cache: { [Player]: Data } = {}
 local savingOff = store == nil
 
 -- Shows a player's data on their Player object, where their own device can read it:
--- Coins, Points, OwnedItems (JSON list) and Equipped<Category>.
+-- Coins, Points, XP, OwnedItems (JSON list) and Equipped<Category>.
 function PlayerData.publish(player: Player)
 	local data = cache[player]
 	if not data then
@@ -109,6 +111,7 @@ function PlayerData.publish(player: Player)
 	end
 	player:SetAttribute("Coins", data.Coins)
 	player:SetAttribute("Points", data.Points)
+	player:SetAttribute("XP", data.XP)
 	player:SetAttribute("OwnedItems", HttpService:JSONEncode(data.Owned))
 	for _, category in Cosmetics.Categories do
 		player:SetAttribute(`Equipped{category}`, data.Equipped[category])
@@ -189,15 +192,16 @@ function PlayerData.readAsync(userId: number): Data?
 	return nil
 end
 
--- Match only: adds coins straight to the saved data.
-function PlayerData.addCoinsAsync(userId: number, amount: number): boolean
-	if not store or amount <= 0 then
+-- Match only: adds coins and XP straight to the saved data.
+function PlayerData.addRewardsAsync(userId: number, coins: number, xp: number): boolean
+	if not store or (coins <= 0 and xp <= 0) then
 		return false
 	end
 	local ok = retry(3, function()
 		return (store :: DataStore):UpdateAsync(key(userId), function(old: any)
 			local data = clean(old)
-			data.Coins += math.floor(amount)
+			data.Coins += math.max(0, math.floor(coins))
+			data.XP += math.max(0, math.floor(xp))
 			return data
 		end)
 	end)

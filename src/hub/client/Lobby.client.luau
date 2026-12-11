@@ -14,9 +14,11 @@ local GuiService = game:GetService("GuiService")
 local HttpService = game:GetService("HttpService")
 local StarterGui = game:GetService("StarterGui")
 local TweenService = game:GetService("TweenService")
+local UserInputService = game:GetService("UserInputService")
 
 local Config = require(ReplicatedStorage.Shared.Config)
 local Cosmetics = require(ReplicatedStorage.Shared.Cosmetics)
+local Progression = require(ReplicatedStorage.Shared.Progression)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
 
 local player = Players.LocalPlayer
@@ -133,7 +135,7 @@ local topGui = create("ScreenGui", {
 })
 
 local tabBar = create("Frame", {
-	Size = UDim2.fromOffset(760, 36),
+	Size = UDim2.fromOffset(900, 36),
 	BackgroundTransparency = 1,
 	Parent = topGui,
 }, {
@@ -376,6 +378,19 @@ local function scrollPage(page: Frame): ScrollingFrame
 	})
 end
 
+-- Turning your character in the Locker. yaw 0 = facing the camera, pi = showing its back.
+local yaw = 0
+local targetYaw = 0
+local function showOff(category: string)
+	if category == "Backpack" then
+		targetYaw = math.pi -- turn round to show the back
+	elseif category == "Breaker" then
+		targetYaw = -0.75 -- three-quarter view of the right hand
+	elseif category == "Outfit" then
+		targetYaw = 0
+	end
+end
+
 -- Only what you own shows here: free items plus what you bought in the Store.
 -- Your picks are saved and go with you into every match.
 lockerScroll:Destroy()
@@ -413,16 +428,17 @@ local function rebuildLocker()
 				text({ Position = UDim2.new(0, 6, 1, -32), Size = UDim2.new(1, -12, 0, 24), Text = item.Name, Parent = button })
 				button.Activated:Connect(function()
 					equipRemote:FireServer(category, item.Id)
+					showOff(category)
 				end)
 			end
 		end
 	end
 	text({
-		Size = UDim2.new(1, 0, 0, 40),
+		Size = UDim2.new(1, 0, 0, 58),
 		TextScaled = false,
 		TextSize = 15,
 		TextWrapped = true,
-		Text = "Looks never change how you play. Your picks are saved and go with you into every match.",
+		Text = "Drag your character (or use the arrows under it) to turn it round. Looks never change how you play. Your picks are saved and go with you into every match.",
 		TextColor3 = GREY_TEXT,
 		TextXAlignment = Enum.TextXAlignment.Left,
 		LayoutOrder = 100,
@@ -514,7 +530,7 @@ local function rebuildStore()
 		TextScaled = false,
 		TextSize = 14,
 		TextWrapped = true,
-		Text = "Bought with Robux. Use them on premium items, or swap them for coins.",
+		Text = "Bought with Robux. Spend them on premium items in the Store.",
 		TextColor3 = GREY_TEXT,
 		TextXAlignment = Enum.TextXAlignment.Left,
 		TextYAlignment = Enum.TextYAlignment.Top,
@@ -537,7 +553,19 @@ local function rebuildStore()
 	end
 
 	heading(storeScroll, "COINS", 7)
-	local coinPacks = grid(storeScroll, 8, Vector2.new(165, 74))
+	text({
+		Size = UDim2.new(1, 0, 0, 34),
+		TextScaled = false,
+		TextSize = 14,
+		TextWrapped = true,
+		Text = "Earned in every match (more for eliminations and wins), or bought with Robux.",
+		TextColor3 = GREY_TEXT,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		TextYAlignment = Enum.TextYAlignment.Top,
+		LayoutOrder = 8,
+		Parent = storeScroll,
+	})
+	local coinPacks = grid(storeScroll, 9, Vector2.new(108, 74))
 	for index, pack in Config.Economy.CoinPacks do
 		local button = create("TextButton", {
 			BackgroundColor3 = Color3.fromRGB(34, 36, 48),
@@ -546,12 +574,47 @@ local function rebuildStore()
 			Parent = coinPacks,
 		}, { corner(12), create("UIStroke", { Color = COIN, Transparency = 0.5, Thickness = 1, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }) })
 		text({ Position = UDim2.fromOffset(8, 8), Size = UDim2.new(1, -16, 0, 30), Font = FONT_HEAVY, Text = `{pack.Coins} coins`, TextColor3 = COIN, Parent = button })
-		text({ Position = UDim2.fromOffset(8, 44), Size = UDim2.new(1, -16, 0, 20), Text = `{pack.Points} RP`, Parent = button })
+		text({ Position = UDim2.fromOffset(8, 44), Size = UDim2.new(1, -16, 0, 20), Text = `R$ {pack.Robux}`, Parent = button })
 		button.Activated:Connect(function()
 			Remotes.get("BuyCoins"):FireServer(index)
 		end)
 	end
 end
+
+-- Your level and XP bar, in the top bar.
+local levelBadge = create("Frame", {
+	Size = UDim2.fromOffset(170, 30),
+	BackgroundColor3 = PANEL,
+	BackgroundTransparency = 0.25,
+	LayoutOrder = 9,
+	Parent = tabBar,
+}, { create("UICorner", { CornerRadius = UDim.new(0.5, 0) }), create("UIStroke", { Color = WHITE, Transparency = 0.85, Thickness = 1 }) })
+local levelText = text({
+	Position = UDim2.fromOffset(12, 3),
+	Size = UDim2.new(1, -24, 0, 16),
+	TextScaled = false,
+	TextSize = 14,
+	Font = FONT_HEAVY,
+	Text = "",
+	TextXAlignment = Enum.TextXAlignment.Left,
+	Parent = levelBadge,
+})
+local levelBarBack = create("Frame", {
+	Position = UDim2.fromOffset(12, 21),
+	Size = UDim2.new(1, -24, 0, 4),
+	BackgroundColor3 = Color3.fromRGB(60, 62, 72),
+	BorderSizePixel = 0,
+	Parent = levelBadge,
+}, { corner(2) })
+local levelBarFill = create("Frame", { Size = UDim2.fromScale(0, 1), BackgroundColor3 = WHITE, BorderSizePixel = 0, Parent = levelBarBack }, { corner(2) })
+local function refreshLevel()
+	local level, into, needed = Progression.fromXP((player:GetAttribute("XP") :: number?) or 0)
+	levelText.Text = `LEVEL {level}  <font color="#9A9EAA">{into}/{needed} XP</font>`
+	levelBarFill.Size = UDim2.fromScale(math.clamp(into / needed, 0, 1), 1)
+end
+levelText.RichText = true
+player:GetAttributeChangedSignal("XP"):Connect(refreshLevel)
+refreshLevel()
 
 -- Your coins and Rush Points, in the top bar.
 local wallet = text({
@@ -586,9 +649,10 @@ rebuildStore()
 -- Messages from the server
 ---------------------------------------------------------------------------
 
+-- Just under the top bar, clear of the Locker turning arrows at the bottom.
 local toast = text({
-	AnchorPoint = Vector2.new(0.5, 1),
-	Position = UDim2.new(0.5, 0, 1, -30),
+	AnchorPoint = Vector2.new(0.5, 0),
+	Position = UDim2.new(0.5, 0, 0, 14),
 	Size = UDim2.new(0.5, 0, 0, 30),
 	Text = "",
 	TextColor3 = Color3.fromRGB(255, 230, 150),
@@ -617,6 +681,7 @@ end)
 local FIELD_OF_VIEW = 50
 local PODIUM_SPAN = 27 -- studs from the outside of the left podium to the right one, plus a little room
 local MENU_WIDTH = 440 -- the menu column on the right, with padding
+local OWN_PODIUM = Vector3.new(3.25, 0, 0) -- your podium on the stage (LobbyStage PODIUMS[2])
 
 -- Bottom-of-screen warning while you're queued but browsing the Locker or Store.
 local WARN_SECONDS = 15
@@ -645,18 +710,143 @@ player:GetAttributeChangedSignal("QueueStartsIn"):Connect(function()
 	startsInSetAt = os.clock()
 end)
 
+-- Locker: arrows under your character turn it, and so does dragging it.
+local turnBar = create("Frame", {
+	AnchorPoint = Vector2.new(0.5, 1),
+	Size = UDim2.fromOffset(250, 40),
+	BackgroundColor3 = PANEL,
+	BackgroundTransparency = 0.25,
+	Visible = false,
+	Parent = gui,
+}, { create("UICorner", { CornerRadius = UDim.new(0.5, 0) }), create("UIStroke", { Color = WHITE, Transparency = 0.85, Thickness = 1 }) })
+text({
+	Position = UDim2.fromOffset(48, 0),
+	Size = UDim2.new(1, -96, 1, 0),
+	TextScaled = false,
+	TextSize = 15,
+	Text = "DRAG TO TURN",
+	TextColor3 = GREY_TEXT,
+	Parent = turnBar,
+})
+for _, side in { -1, 1 } do
+	local arrow = create("TextButton", {
+		AnchorPoint = Vector2.new(if side < 0 then 0 else 1, 0.5),
+		Position = UDim2.new(if side < 0 then 0 else 1, side * -4, 0.5, 0),
+		Size = UDim2.fromOffset(32, 32),
+		BackgroundColor3 = WHITE,
+		BackgroundTransparency = 0.85,
+		Font = FONT_HEAVY,
+		Text = if side < 0 then "<" else ">",
+		TextSize = 20,
+		TextColor3 = WHITE,
+		Parent = turnBar,
+	}, { create("UICorner", { CornerRadius = UDim.new(0.5, 0) }) })
+	arrow.Activated:Connect(function()
+		targetYaw += side * math.pi / 4
+	end)
+end
+
+local dragging: InputObject? = nil
+local lastDragX = 0
+local function overCharacterArea(position: Vector3): boolean
+	local viewport = workspace.CurrentCamera.ViewportSize
+	return position.X < viewport.X - MENU_WIDTH
+end
+UserInputService.InputBegan:Connect(function(input: InputObject, processed: boolean)
+	if processed or currentPage ~= "LOCKER" then
+		return
+	end
+	local isPointer = input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch
+	if isPointer and overCharacterArea(input.Position) then
+		dragging = input
+		lastDragX = input.Position.X
+	end
+end)
+UserInputService.InputChanged:Connect(function(input: InputObject)
+	if not dragging then
+		return
+	end
+	local moved = input.UserInputType == Enum.UserInputType.MouseMovement
+		or (input.UserInputType == Enum.UserInputType.Touch and input == dragging)
+	if moved then
+		local dx = input.Position.X - lastDragX
+		lastDragX = input.Position.X
+		targetYaw += dx * 0.012
+		yaw = targetYaw -- follow the finger straight away
+	end
+end)
+UserInputService.InputEnded:Connect(function(input: InputObject)
+	if dragging and (input == dragging or input.UserInputType == Enum.UserInputType.MouseButton1) then
+		dragging = nil
+	end
+end)
+
+-- The Breaker in your hand while you're in the Locker, so you can see your pick.
+local heldBreaker: Model? = nil
+local heldBreakerId: string? = nil
+local function updateHeldBreaker()
+	local character = player.Character
+	local wanted = if currentPage == "LOCKER" and character then (player:GetAttribute("EquippedBreaker") :: string?) or "Classic" else nil
+	local stillThere = heldBreaker and heldBreaker.Parent == character and heldBreaker:FindFirstChildWhichIsA("BasePart") ~= nil
+	if wanted == heldBreakerId and (stillThere or not wanted) then
+		return
+	end
+	if heldBreaker then
+		heldBreaker:Destroy()
+		heldBreaker = nil
+	end
+	heldBreakerId = nil
+	if wanted and character then
+		heldBreaker = Cosmetics.holdBreaker(character, wanted)
+		heldBreakerId = if heldBreaker then wanted else nil
+	end
+end
+
+local lockerBlend = 0 -- 0 = the whole stage, 1 = close up on you (Locker)
+local lastFrame = os.clock()
+
 showPage("HOME")
 
 RunService.RenderStepped:Connect(function()
+	local now = os.clock()
+	local dt = math.min(now - lastFrame, 0.1)
+	lastFrame = now
+
 	-- Camera: looks at your stage, drifting gently. Your character sits on the left side.
+	-- In the Locker it moves in close to you.
 	local stage = player:GetAttribute("StagePosition") :: Vector3?
 	local camera = workspace.CurrentCamera
+	local inLocker = currentPage == "LOCKER"
+	lockerBlend += ((if inLocker then 1 else 0) - lockerBlend) * math.min(1, dt * 6)
+	if not inLocker then
+		targetYaw = 0
+		dragging = nil
+	end
+	updateHeldBreaker()
+
+	-- Turn the character (only on this screen; nobody else sees your stage).
+	if not dragging then
+		yaw += (targetYaw - yaw) * math.min(1, dt * 7)
+	end
+	local character = player.Character
+	local root = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
+	if character and root and root.Anchored then
+		local at = root.Position
+		local want = CFrame.new(at) * CFrame.Angles(0, yaw, 0)
+		if not root.CFrame.Rotation:FuzzyEq(want.Rotation, 1e-4) then
+			character:PivotTo(want * root.CFrame:ToObjectSpace(character:GetPivot()))
+		end
+	end
+
+	local viewport = camera.ViewportSize
+	turnBar.Visible = inLocker and stage ~= nil
+	turnBar.Position = UDim2.new(0, math.max(viewport.X - MENU_WIDTH, 300) / 2, 1, -22)
+
 	if stage then
 		local t = os.clock()
 		camera.CameraType = Enum.CameraType.Scriptable
 		-- Fits all four podiums into the space left of the menu, as close as the screen allows.
 		-- The camera looks along +Z, so moving it toward -X slides the podiums left on screen.
-		local viewport = camera.ViewportSize
 		local aspect = viewport.X / math.max(viewport.Y, 1)
 		local tanHalf = math.tan(math.rad(FIELD_OF_VIEW / 2))
 		local left = 0.03
@@ -666,7 +856,17 @@ RunService.RenderStepped:Connect(function()
 		local shift = (0.5 - (left + right) / 2) * visibleWidth
 		local target = stage + Vector3.new(-shift, 4.4, 0)
 		local eye = stage + Vector3.new(-shift + math.sin(t * 0.25) * 0.6, 5.2 + math.sin(t * 0.4) * 0.2, -distance)
-		camera.CFrame = CFrame.lookAt(eye, target)
+
+		-- Locker close-up: just you, in the middle of the space left of the menu.
+		local closeDistance = 10.5
+		local closeWidth = 2 * closeDistance * tanHalf * aspect
+		local closeShift = (0.5 - (left + right) / 2) * closeWidth
+		local you = stage + OWN_PODIUM
+		local closeTarget = you + Vector3.new(-closeShift, 4.1, 0)
+		local closeEye = you + Vector3.new(-closeShift + math.sin(t * 0.25) * 0.2, 4.6, -closeDistance)
+
+		local blend = lockerBlend
+		camera.CFrame = CFrame.lookAt(eye:Lerp(closeEye, blend), target:Lerp(closeTarget, blend))
 		camera.FieldOfView = FIELD_OF_VIEW
 	end
 

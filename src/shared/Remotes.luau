@@ -15,7 +15,7 @@ local NAMES = {
 	"QueueLeave", -- () leave the matchmaking queue (hub)
 	"Equip", -- (category: "Outfit" | "Backpack" | "GunSkin" | "Breaker", id: string) pick a look in the Locker
 	"Buy", -- (category: string, id: string) buy a Store item
-	"BuyCoins", -- (pack: number) swap Rush Points for coins (Config.Economy.CoinPacks)
+	"BuyCoins", -- (pack: number) buy coins with Robux (Config.Economy.CoinPacks)
 	"BuyPoints", -- (pack: number) buy Rush Points with Robux (Config.Economy.PointPacks)
 
 	-- Server -> client
@@ -24,7 +24,7 @@ local NAMES = {
 	"KillFeed", -- (text: string)
 	"Announce", -- (text: string, seconds: number?) big message in the middle of the screen
 	"Toast", -- (text: string) small message for one player
-	"MatchResult", -- (result: {Placement, Kills, Won, WinnerName, Coins})
+	"MatchResult", -- (result: {Placement, Kills, Won, WinnerName, Coins, XP})
 }
 
 local Remotes = {}

@@ -22,6 +22,7 @@ local MapLayout = require(ReplicatedStorage.Shared.MapLayout)
 local MatchConfig = require(ReplicatedStorage.Shared.MatchConfig)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
 local PlayerData = require(ReplicatedStorage.Shared.PlayerData)
+local Progression = require(ReplicatedStorage.Shared.Progression)
 local TeleportHelper = require(ReplicatedStorage.Shared.TeleportHelper)
 local Combat = require(script.Parent.Combat)
 local Loot = require(script.Parent.Loot)
@@ -120,15 +121,15 @@ local function coinsFor(placement: number, kills: number, won: boolean): number
 	return coins
 end
 
--- Saves the coins straight away, so they're waiting in the lobby.
-local function payOut(player: Player, coins: number)
+-- Saves the coins and XP straight away, so they're waiting in the lobby.
+local function payOut(player: Player, coins: number, xp: number)
 	if player:GetAttribute("Paid") == true then
 		return
 	end
 	player:SetAttribute("Paid", true)
 	task.spawn(function()
-		if PlayerData.addCoinsAsync(player.UserId, coins) then
-			toastRemote:FireClient(player, `+{coins} coins saved`)
+		if PlayerData.addRewardsAsync(player.UserId, coins, xp) then
+			toastRemote:FireClient(player, `+{coins} coins and +{xp} XP saved`)
 		end
 	end)
 end
@@ -160,8 +161,9 @@ local function endMatch(winner: Player?)
 			Won = true,
 			WinnerName = winner.DisplayName,
 			Coins = coinsFor(1, kills, true),
+			XP = Progression.matchXP(1, kills, true),
 		})
-		payOut(winner, coinsFor(1, kills, true))
+		payOut(winner, coinsFor(1, kills, true), Progression.matchXP(1, kills, true))
 		announce(`{winner.DisplayName} is the last one standing!`, 6)
 	else
 		announce("Match over", 4)
@@ -213,9 +215,10 @@ local function eliminate(player: Player, position: Vector3?, how: string?)
 		Won = false,
 		WinnerName = nil,
 		Coins = coinsFor(placement, kills, false),
+		XP = Progression.matchXP(placement, kills, false),
 		KilledBy = if killer then killer.DisplayName else nil,
 	})
-	payOut(player, coinsFor(placement, kills, false))
+	payOut(player, coinsFor(placement, kills, false), Progression.matchXP(placement, kills, false))
 
 	updateAliveCount()
 	checkForWinner()

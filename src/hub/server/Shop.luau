@@ -1,7 +1,7 @@
 --!strict
 -- The Locker and Store on the server: loads each player's saved data, equips looks,
--- sells Store items for coins or Rush Points, swaps Rush Points for coins, and sells
--- Rush Points for Robux (Developer Products).
+-- sells Store items for coins or Rush Points, and sells Rush Points and coins for Robux
+-- (Developer Products).
 
 local MarketplaceService = game:GetService("MarketplaceService")
 local Players = game:GetService("Players")
@@ -64,7 +64,7 @@ local function buy(player: Player, category: any, id: any)
 		data.Points -= item.PricePoints
 	else
 		if data.Coins < item.Price then
-			toast(player, `You need {item.Price - data.Coins} more coins. Win matches to earn them.`)
+			toast(player, `You need {item.Price - data.Coins} more coins. Earn them in matches, or buy them in the Store.`)
 			return
 		end
 		data.Coins -= item.Price
@@ -79,36 +79,43 @@ local function buy(player: Player, category: any, id: any)
 	busy[player] = nil
 end
 
-local function buyCoins(player: Player, packIndex: any)
-	local data = PlayerData.get(player)
-	local pack = if type(packIndex) == "number" then Config.Economy.CoinPacks[packIndex] else nil
-	if not data or not pack then
-		return
-	end
-	if data.Points < pack.Points then
-		toast(player, `You need {pack.Points - data.Points} more Rush Points.`)
-		return
-	end
-	data.Points -= pack.Points
-	data.Coins += pack.Coins
-	changed(player)
-	toast(player, `+{pack.Coins} coins`)
-end
-
-local function buyPoints(player: Player, packIndex: any)
-	local pack = if type(packIndex) == "number" then Config.Economy.PointPacks[packIndex] else nil
+-- Opens Roblox's purchase window for a Robux pack (Rush Points or coins).
+local function promptPack(player: Player, pack: any)
 	if not pack then
 		return
 	end
 	if pack.ProductId == 0 then
-		toast(player, "Rush Points go on sale once the game is published and the packs are set up.")
+		toast(player, "Robux packs go on sale once the game is published and the packs are set up.")
 		return
 	end
 	MarketplaceService:PromptProductPurchase(player, pack.ProductId)
 end
 
--- Gives Rush Points after a Robux purchase. Roblox keeps asking until we say it's granted,
--- and the receipt is saved so the same purchase never counts twice.
+local function buyCoins(player: Player, packIndex: any)
+	promptPack(player, if type(packIndex) == "number" then Config.Economy.CoinPacks[packIndex] else nil)
+end
+
+local function buyPoints(player: Player, packIndex: any)
+	promptPack(player, if type(packIndex) == "number" then Config.Economy.PointPacks[packIndex] else nil)
+end
+
+-- Finds what a Developer Product gives: (rush points, coins).
+local function packFor(productId: number): (number, number)
+	for _, pack in Config.Economy.PointPacks do
+		if pack.ProductId ~= 0 and pack.ProductId == productId then
+			return pack.Points, 0
+		end
+	end
+	for _, pack in Config.Economy.CoinPacks do
+		if pack.ProductId ~= 0 and pack.ProductId == productId then
+			return 0, pack.Coins
+		end
+	end
+	return 0, 0
+end
+
+-- Gives Rush Points or coins after a Robux purchase. Roblox keeps asking until we say it's
+-- granted, and the receipt is saved so the same purchase never counts twice.
 local function processReceipt(receipt: any): Enum.ProductPurchaseDecision
 	local player = Players:GetPlayerByUserId(receipt.PlayerId)
 	local data = player and PlayerData.get(player)
@@ -119,25 +126,22 @@ local function processReceipt(receipt: any): Enum.ProductPurchaseDecision
 	if data.Receipts[receiptId] then
 		return Enum.ProductPurchaseDecision.PurchaseGranted
 	end
-	local pack = nil
-	for _, candidate in Config.Economy.PointPacks do
-		if candidate.ProductId == receipt.ProductId then
-			pack = candidate
-		end
-	end
-	if not pack then
+	local points, coins = packFor(receipt.ProductId)
+	if points == 0 and coins == 0 then
 		return Enum.ProductPurchaseDecision.NotProcessedYet
 	end
-	data.Points += pack.Points
+	data.Points += points
+	data.Coins += coins
 	data.Receipts[receiptId] = true
 	PlayerData.publish(player)
 	if PlayerData.save(player) then
 		dirty[player] = nil
-		toast(player, `+{pack.Points} Rush Points. Thank you!`)
+		toast(player, if points > 0 then `+{points} Rush Points. Thank you!` else `+{coins} coins. Thank you!`)
 		return Enum.ProductPurchaseDecision.PurchaseGranted
 	end
 	-- Not saved: undo, and Roblox will try again later.
-	data.Points -= pack.Points
+	data.Points -= points
+	data.Coins -= coins
 	data.Receipts[receiptId] = nil
 	PlayerData.publish(player)
 	return Enum.ProductPurchaseDecision.NotProcessedYet

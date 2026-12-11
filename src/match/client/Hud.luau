@@ -608,7 +608,8 @@ local function showResults(result: { [string]: any })
 		end
 	end
 	table.insert(lines, `Eliminations: {result.Kills}`)
-	table.insert(lines, `Coins earned: {result.Coins} (saving coins comes in a later update)`)
+	table.insert(lines, `Coins earned: {result.Coins}`)
+	table.insert(lines, `XP earned: {result.XP or 0}`)
 	resultsBody.Text = table.concat(lines, "\n")
 
 	-- In a real (queued) match you can leave early for the hub; the winner goes back with everyone.

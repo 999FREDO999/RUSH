@@ -598,6 +598,55 @@ function Cosmetics.applyOutfit(player: Player, humanoid: Humanoid, outfitId: str
 	end
 end
 
+-- Puts a Breaker in the character's right hand, for the Locker preview (lobby client only,
+-- so nobody else sees it). The bar takes the skin's colour; the head, hook and grip match the
+-- match's Breaker. Returns the model so it can be removed again.
+function Cosmetics.holdBreaker(character: Model, skinId: string?): Model?
+	local hand = bodyPart(character, "RightHand", "Right Arm")
+	if not hand then
+		return nil
+	end
+	local skin = Cosmetics.getBreakerSkin(skinId)
+	local model = Instance.new("Model")
+	model.Name = "LockerBreaker"
+	local isR6 = hand.Name == "Right Arm"
+	-- The bar runs along its own Z; -Z is the head end. Hang it down from the hand, the head
+	-- low and a little forward, with the grip in the hand.
+	local gripAt = if isR6 then CFrame.new(0, -hand.Size.Y * 0.45, 0) else CFrame.new(0, -0.05, 0)
+	local base = hand.CFrame * gripAt * CFrame.Angles(math.rad(-75), 0, 0) * CFrame.new(0, 0, -0.85)
+	local STEEL = Color3.fromRGB(150, 154, 160)
+	local function piece(at: CFrame, size: Vector3, color: Color3, material: Enum.Material)
+		return { At = at, Size = size, Color = color, Material = material }
+	end
+	local pieces = {
+		piece(CFrame.new(), Vector3.new(0.3, 0.3, 2.6), skin.Color, skin.Material),
+		piece(CFrame.new(0, 0, 0.6), Vector3.new(0.36, 0.36, 1), Color3.fromRGB(40, 40, 40), FABRIC),
+		piece(CFrame.new(0, 0.25, -1.4), Vector3.new(0.34, 0.8, 0.34), STEEL, METAL),
+		piece(CFrame.new(0, 0.55, -1.2) * CFrame.Angles(math.rad(40), 0, 0), Vector3.new(0.3, 0.5, 0.3), STEEL, METAL),
+		piece(CFrame.new(0, -0.2, -1.45), Vector3.new(0.38, 0.2, 0.2), Color3.fromRGB(160, 50, 40), METAL),
+	}
+	for _, spec in pieces do
+		local part = Instance.new("Part")
+		part.Size = spec.Size
+		part.Color = spec.Color
+		part.Material = spec.Material
+		part.TopSurface = Enum.SurfaceType.Smooth
+		part.BottomSurface = Enum.SurfaceType.Smooth
+		part.CanCollide = false
+		part.CanQuery = false
+		part.CanTouch = false
+		part.Massless = true
+		part.CFrame = base * spec.At
+		local weld = Instance.new("WeldConstraint")
+		weld.Part0 = hand
+		weld.Part1 = part
+		weld.Parent = part
+		part.Parent = model
+	end
+	model.Parent = character
+	return model
+end
+
 -- Recolours a gun tool with a gun skin (server, in matches). The rarity stripe, glass,
 -- glow and tiny details keep their colours; the body takes the skin's main colour and
 -- the bigger parts its second colour.
