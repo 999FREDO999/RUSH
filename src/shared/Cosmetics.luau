@@ -28,8 +28,9 @@ export type Outfit = {
 	Arms: Color3?,
 	Legs: Color3?,
 	Gear: { Gear }?,
+	Rarity: string?, -- Store items: Uncommon, Rare, Epic or Legendary (sets the price)
 	Price: number?, -- coins in the Store; nil = everyone has it
-	PricePoints: number?, -- or Rush Points instead of coins (premium items)
+	PricePoints: number?, -- or Rush Points instead of coins (Legendary items)
 }
 
 export type BreakerSkin = {
@@ -37,6 +38,7 @@ export type BreakerSkin = {
 	Name: string,
 	Color: Color3,
 	Material: Enum.Material,
+	Rarity: string?,
 	Price: number?,
 	PricePoints: number?,
 }
@@ -45,6 +47,7 @@ export type Backpack = {
 	Id: string,
 	Name: string,
 	Gear: Gear?, -- nil = no backpack
+	Rarity: string?,
 	Price: number?,
 	PricePoints: number?,
 }
@@ -56,6 +59,7 @@ export type GunSkin = {
 	Primary: Color3?,
 	Secondary: Color3?,
 	Material: Enum.Material?,
+	Rarity: string?,
 	Price: number?,
 	PricePoints: number?,
 }
@@ -160,7 +164,7 @@ Cosmetics.Outfits = {
 	{
 		Id = "Ashfall",
 		Name = "Ashfall",
-		Price = 800,
+		Rarity = "Rare",
 		Head = SKIN,
 		Torso = Color3.fromRGB(92, 92, 94),
 		Arms = Color3.fromRGB(70, 70, 74),
@@ -175,7 +179,7 @@ Cosmetics.Outfits = {
 	{
 		Id = "RidgeRunner",
 		Name = "Ridge Runner",
-		Price = 800,
+		Rarity = "Uncommon",
 		Head = SKIN,
 		Torso = Color3.fromRGB(150, 132, 98),
 		Arms = SKIN,
@@ -190,7 +194,7 @@ Cosmetics.Outfits = {
 	{
 		Id = "FieldMedic",
 		Name = "Field Medic",
-		Price = 900,
+		Rarity = "Rare",
 		Head = SKIN,
 		Torso = Color3.fromRGB(196, 194, 186),
 		Arms = Color3.fromRGB(196, 194, 186),
@@ -205,7 +209,7 @@ Cosmetics.Outfits = {
 	{
 		Id = "NightOps",
 		Name = "Night Ops",
-		PricePoints = 500,
+		Rarity = "Legendary",
 		Head = Color3.fromRGB(150, 116, 92),
 		Torso = Color3.fromRGB(30, 36, 38),
 		Arms = Color3.fromRGB(30, 36, 38),
@@ -218,6 +222,113 @@ Cosmetics.Outfits = {
 			{ Kind = "KneePads", Color = Color3.fromRGB(36, 42, 44), Material = PLASTIC },
 		},
 	},
+	{
+		Id = "Farmhand",
+		Name = "Farmhand",
+		Rarity = "Uncommon",
+		Head = SKIN,
+		Torso = Color3.fromRGB(128, 64, 52),
+		Arms = SKIN,
+		Legs = Color3.fromRGB(62, 74, 96),
+		Gear = {
+			{ Kind = "Cap", Color = Color3.fromRGB(150, 126, 88), Material = FABRIC },
+			{ Kind = "Belt", Color = Color3.fromRGB(74, 54, 38), Material = PLASTIC },
+			{ Kind = "Gloves", Color = Color3.fromRGB(130, 104, 74), Material = FABRIC },
+		},
+	},
+	{
+		Id = "Dockworker",
+		Name = "Dockworker",
+		Rarity = "Uncommon",
+		Head = SKIN,
+		Torso = Color3.fromRGB(70, 78, 90),
+		Arms = Color3.fromRGB(70, 78, 90),
+		Legs = Color3.fromRGB(52, 56, 64),
+		Gear = {
+			{ Kind = "Beanie", Color = Color3.fromRGB(170, 96, 52), Material = FABRIC },
+			{ Kind = "Vest", Color = Color3.fromRGB(176, 150, 62), Material = FABRIC },
+			{ Kind = "Gloves", Color = Color3.fromRGB(60, 60, 64), Material = FABRIC },
+		},
+	},
+	{
+		Id = "Tracker",
+		Name = "Tracker",
+		Rarity = "Rare",
+		Head = SKIN,
+		Torso = Color3.fromRGB(104, 96, 72),
+		Arms = Color3.fromRGB(104, 96, 72),
+		Legs = Color3.fromRGB(74, 66, 52),
+		Gear = {
+			{ Kind = "Cap", Color = Color3.fromRGB(82, 74, 56), Material = FABRIC },
+			{ Kind = "Scarf", Color = Color3.fromRGB(120, 110, 84), Material = FABRIC },
+			{ Kind = "Vest", Color = Color3.fromRGB(88, 80, 60), Material = FABRIC },
+			{ Kind = "KneePads", Color = Color3.fromRGB(64, 58, 46), Material = PLASTIC },
+		},
+	},
+	{
+		Id = "QuarryForeman",
+		Name = "Quarry Foreman",
+		Rarity = "Rare",
+		Head = SKIN,
+		Torso = Color3.fromRGB(150, 140, 120),
+		Arms = Color3.fromRGB(150, 140, 120),
+		Legs = Color3.fromRGB(74, 70, 66),
+		Gear = {
+			{ Kind = "Helmet", Color = Color3.fromRGB(196, 164, 70), Material = PLASTIC },
+			{ Kind = "Vest", Color = Color3.fromRGB(160, 120, 60), Material = FABRIC },
+			{ Kind = "Gloves", Color = Color3.fromRGB(96, 84, 70), Material = FABRIC },
+			{ Kind = "Belt", Color = Color3.fromRGB(58, 52, 46), Material = PLASTIC },
+		},
+	},
+	{
+		Id = "StormWarden",
+		Name = "Storm Warden",
+		Rarity = "Epic",
+		Head = SKIN,
+		Torso = Color3.fromRGB(64, 74, 92),
+		Arms = Color3.fromRGB(64, 74, 92),
+		Legs = Color3.fromRGB(44, 50, 62),
+		Gear = {
+			{ Kind = "Helmet", Color = Color3.fromRGB(56, 64, 80), Material = PLASTIC },
+			{ Kind = "Visor", Color = Color3.fromRGB(110, 130, 170), Material = Enum.Material.Glass },
+			{ Kind = "Scarf", Color = Color3.fromRGB(96, 84, 130), Material = FABRIC },
+			{ Kind = "Vest", Color = Color3.fromRGB(46, 52, 66), Material = FABRIC },
+			{ Kind = "Gloves", Color = Color3.fromRGB(34, 38, 48), Material = FABRIC },
+			{ Kind = "KneePads", Color = Color3.fromRGB(50, 56, 72), Material = PLASTIC },
+		},
+	},
+	{
+		Id = "Whiteout",
+		Name = "Whiteout",
+		Rarity = "Epic",
+		Head = SKIN,
+		Torso = Color3.fromRGB(196, 198, 200),
+		Arms = Color3.fromRGB(196, 198, 200),
+		Legs = Color3.fromRGB(150, 154, 160),
+		Gear = {
+			{ Kind = "Beanie", Color = Color3.fromRGB(210, 210, 212), Material = FABRIC },
+			{ Kind = "Scarf", Color = Color3.fromRGB(120, 126, 134), Material = FABRIC },
+			{ Kind = "Vest", Color = Color3.fromRGB(170, 174, 180), Material = FABRIC },
+			{ Kind = "Gloves", Color = Color3.fromRGB(90, 94, 100), Material = FABRIC },
+			{ Kind = "KneePads", Color = Color3.fromRGB(130, 134, 140), Material = PLASTIC },
+		},
+	},
+	{
+		Id = "IronWolf",
+		Name = "Iron Wolf",
+		Rarity = "Legendary",
+		Head = Color3.fromRGB(150, 116, 92),
+		Torso = Color3.fromRGB(48, 50, 54),
+		Arms = Color3.fromRGB(48, 50, 54),
+		Legs = Color3.fromRGB(36, 38, 42),
+		Gear = {
+			{ Kind = "Helmet", Color = Color3.fromRGB(70, 72, 78), Material = METAL },
+			{ Kind = "Visor", Color = Color3.fromRGB(150, 60, 50), Material = Enum.Material.Glass },
+			{ Kind = "Vest", Color = Color3.fromRGB(56, 58, 62), Material = METAL },
+			{ Kind = "Gloves", Color = Color3.fromRGB(30, 30, 34), Material = FABRIC },
+			{ Kind = "KneePads", Color = Color3.fromRGB(70, 72, 78), Material = METAL },
+		},
+	},
 } :: { Outfit }
 
 Cosmetics.BreakerSkins = {
@@ -227,34 +338,100 @@ Cosmetics.BreakerSkins = {
 	{ Id = "Storm", Name = "Storm", Color = Color3.fromRGB(150, 60, 230), Material = Enum.Material.Neon },
 	{ Id = "Ice", Name = "Ice", Color = Color3.fromRGB(160, 220, 255), Material = Enum.Material.Glass },
 	-- Store Breakers
-	{ Id = "Ember", Name = "Ember", Price = 400, Color = Color3.fromRGB(130, 50, 40), Material = Enum.Material.Metal },
-	{ Id = "Rebar", Name = "Rebar", Price = 300, Color = Color3.fromRGB(120, 76, 50), Material = Enum.Material.CorrodedMetal },
-	{ Id = "Gunmetal", Name = "Gunmetal", Price = 350, Color = Color3.fromRGB(58, 62, 68), Material = Enum.Material.Metal },
-	{ Id = "Olive", Name = "Olive Drab", Price = 300, Color = Color3.fromRGB(84, 90, 62), Material = Enum.Material.SmoothPlastic },
-	{ Id = "Copper", Name = "Copper", Price = 450, Color = Color3.fromRGB(150, 96, 66), Material = Enum.Material.Metal },
-	{ Id = "Bone", Name = "Bone", PricePoints = 300, Color = Color3.fromRGB(206, 198, 178), Material = Enum.Material.SmoothPlastic },
+	{ Id = "Rebar", Name = "Rebar", Rarity = "Uncommon", Color = Color3.fromRGB(120, 76, 50), Material = Enum.Material.CorrodedMetal },
+	{ Id = "Gunmetal", Name = "Gunmetal", Rarity = "Uncommon", Color = Color3.fromRGB(58, 62, 68), Material = Enum.Material.Metal },
+	{ Id = "Olive", Name = "Olive Drab", Rarity = "Uncommon", Color = Color3.fromRGB(84, 90, 62), Material = Enum.Material.SmoothPlastic },
+	{ Id = "Driftwood", Name = "Driftwood", Rarity = "Uncommon", Color = Color3.fromRGB(150, 140, 120), Material = Enum.Material.WoodPlanks },
+	{ Id = "Slate", Name = "Slate", Rarity = "Uncommon", Color = Color3.fromRGB(80, 86, 92), Material = Enum.Material.Slate },
+	{ Id = "Ember", Name = "Ember", Rarity = "Rare", Color = Color3.fromRGB(130, 50, 40), Material = Enum.Material.Metal },
+	{ Id = "Copper", Name = "Copper", Rarity = "Rare", Color = Color3.fromRGB(150, 96, 66), Material = Enum.Material.Metal },
+	{ Id = "Brass", Name = "Brass", Rarity = "Rare", Color = Color3.fromRGB(170, 140, 80), Material = Enum.Material.Metal },
+	{ Id = "Cobalt", Name = "Cobalt", Rarity = "Rare", Color = Color3.fromRGB(60, 80, 120), Material = Enum.Material.Metal },
+	{ Id = "Damascus", Name = "Damascus", Rarity = "Epic", Color = Color3.fromRGB(96, 98, 104), Material = Enum.Material.DiamondPlate },
+	{ Id = "Frostbite", Name = "Frostbite", Rarity = "Epic", Color = Color3.fromRGB(170, 196, 210), Material = Enum.Material.Ice },
+	{ Id = "Bone", Name = "Bone", Rarity = "Legendary", Color = Color3.fromRGB(206, 198, 178), Material = Enum.Material.SmoothPlastic },
+	{ Id = "Blackthorn", Name = "Blackthorn", Rarity = "Legendary", Color = Color3.fromRGB(34, 30, 32), Material = Enum.Material.Basalt },
 } :: { BreakerSkin }
 
 Cosmetics.Backpacks = {
 	{ Id = "None", Name = "No Backpack" },
 	{ Id = "Daypack", Name = "Daypack", Gear = { Kind = "Backpack", Color = Color3.fromRGB(96, 92, 80), Material = FABRIC } },
 	-- Store backpacks
-	{ Id = "Rucksack", Name = "Rucksack", Price = 400, Gear = { Kind = "Rucksack", Color = Color3.fromRGB(84, 92, 66), Material = FABRIC } },
-	{ Id = "SlingPack", Name = "Sling Pack", Price = 400, Gear = { Kind = "SlingPack", Color = Color3.fromRGB(70, 74, 84), Material = FABRIC } },
-	{ Id = "MedicPack", Name = "Medic Pack", Price = 500, Gear = { Kind = "Backpack", Color = Color3.fromRGB(190, 186, 176), Material = FABRIC } },
-	{ Id = "RadioPack", Name = "Radio Pack", Price = 600, Gear = { Kind = "RadioPack", Color = Color3.fromRGB(64, 70, 60), Material = PLASTIC } },
+	{ Id = "Rucksack", Name = "Rucksack", Rarity = "Uncommon", Gear = { Kind = "Rucksack", Color = Color3.fromRGB(84, 92, 66), Material = FABRIC } },
+	{ Id = "SlingPack", Name = "Sling Pack", Rarity = "Uncommon", Gear = { Kind = "SlingPack", Color = Color3.fromRGB(70, 74, 84), Material = FABRIC } },
+	{ Id = "HikerPack", Name = "Hiker Pack", Rarity = "Uncommon", Gear = { Kind = "Rucksack", Color = Color3.fromRGB(140, 84, 56), Material = FABRIC } },
+	{ Id = "CourierBag", Name = "Courier Bag", Rarity = "Uncommon", Gear = { Kind = "SlingPack", Color = Color3.fromRGB(150, 128, 92), Material = FABRIC } },
+	{ Id = "MedicPack", Name = "Medic Pack", Rarity = "Rare", Gear = { Kind = "Backpack", Color = Color3.fromRGB(190, 186, 176), Material = FABRIC } },
+	{ Id = "RangerPack", Name = "Ranger Pack", Rarity = "Rare", Gear = { Kind = "Backpack", Color = Color3.fromRGB(56, 72, 52), Material = FABRIC } },
+	{ Id = "FieldRadio", Name = "Field Radio", Rarity = "Rare", Gear = { Kind = "RadioPack", Color = Color3.fromRGB(150, 134, 100), Material = PLASTIC } },
+	{ Id = "RadioPack", Name = "Radio Pack", Rarity = "Epic", Gear = { Kind = "RadioPack", Color = Color3.fromRGB(64, 70, 60), Material = PLASTIC } },
+	{ Id = "StormPack", Name = "Storm Pack", Rarity = "Epic", Gear = { Kind = "Rucksack", Color = Color3.fromRGB(62, 70, 92), Material = FABRIC } },
+	{ Id = "Ironclad", Name = "Ironclad", Rarity = "Legendary", Gear = { Kind = "RadioPack", Color = Color3.fromRGB(70, 72, 78), Material = METAL } },
 } :: { Backpack }
 
 Cosmetics.GunSkins = {
 	{ Id = "Factory", Name = "Factory" },
 	-- Store gun skins
-	{ Id = "Woodland", Name = "Woodland", Price = 500, Primary = Color3.fromRGB(70, 84, 56), Secondary = Color3.fromRGB(96, 78, 56), Material = PLASTIC },
-	{ Id = "Desert", Name = "Desert", Price = 500, Primary = Color3.fromRGB(170, 150, 110), Secondary = Color3.fromRGB(120, 100, 72), Material = PLASTIC },
-	{ Id = "Arctic", Name = "Arctic", Price = 600, Primary = Color3.fromRGB(200, 206, 212), Secondary = Color3.fromRGB(120, 128, 138), Material = PLASTIC },
-	{ Id = "Carbon", Name = "Carbon", Price = 700, Primary = Color3.fromRGB(30, 30, 34), Secondary = Color3.fromRGB(62, 62, 68), Material = PLASTIC },
-	{ Id = "Rust", Name = "Rust", Price = 600, Primary = Color3.fromRGB(120, 70, 44), Secondary = Color3.fromRGB(80, 52, 36), Material = Enum.Material.CorrodedMetal },
-	{ Id = "Gilded", Name = "Gilded", PricePoints = 400, Primary = Color3.fromRGB(200, 160, 70), Secondary = Color3.fromRGB(60, 50, 34), Material = Enum.Material.Foil },
+	{ Id = "Woodland", Name = "Woodland", Rarity = "Uncommon", Primary = Color3.fromRGB(70, 84, 56), Secondary = Color3.fromRGB(96, 78, 56), Material = PLASTIC },
+	{ Id = "Desert", Name = "Desert", Rarity = "Uncommon", Primary = Color3.fromRGB(170, 150, 110), Secondary = Color3.fromRGB(120, 100, 72), Material = PLASTIC },
+	{ Id = "Urban", Name = "Urban", Rarity = "Uncommon", Primary = Color3.fromRGB(110, 112, 116), Secondary = Color3.fromRGB(56, 58, 62), Material = PLASTIC },
+	{ Id = "Swamp", Name = "Swamp", Rarity = "Uncommon", Primary = Color3.fromRGB(72, 76, 50), Secondary = Color3.fromRGB(50, 46, 36), Material = PLASTIC },
+	{ Id = "Arctic", Name = "Arctic", Rarity = "Rare", Primary = Color3.fromRGB(200, 206, 212), Secondary = Color3.fromRGB(120, 128, 138), Material = PLASTIC },
+	{ Id = "Rust", Name = "Rust", Rarity = "Rare", Primary = Color3.fromRGB(120, 70, 44), Secondary = Color3.fromRGB(80, 52, 36), Material = Enum.Material.CorrodedMetal },
+	{ Id = "Tiger", Name = "Tiger", Rarity = "Rare", Primary = Color3.fromRGB(160, 100, 50), Secondary = Color3.fromRGB(40, 36, 32), Material = PLASTIC },
+	{ Id = "Navy", Name = "Navy", Rarity = "Rare", Primary = Color3.fromRGB(44, 56, 80), Secondary = Color3.fromRGB(90, 100, 120), Material = PLASTIC },
+	{ Id = "Carbon", Name = "Carbon", Rarity = "Epic", Primary = Color3.fromRGB(30, 30, 34), Secondary = Color3.fromRGB(62, 62, 68), Material = PLASTIC },
+	{ Id = "Bloodstone", Name = "Bloodstone", Rarity = "Epic", Primary = Color3.fromRGB(96, 34, 34), Secondary = Color3.fromRGB(30, 26, 28), Material = METAL },
+	{ Id = "Glacier", Name = "Glacier", Rarity = "Epic", Primary = Color3.fromRGB(150, 180, 196), Secondary = Color3.fromRGB(70, 90, 110), Material = Enum.Material.Ice },
+	{ Id = "Gilded", Name = "Gilded", Rarity = "Legendary", Primary = Color3.fromRGB(200, 160, 70), Secondary = Color3.fromRGB(60, 50, 34), Material = Enum.Material.Foil },
+	{ Id = "Obsidian", Name = "Obsidian", Rarity = "Legendary", Primary = Color3.fromRGB(24, 22, 28), Secondary = Color3.fromRGB(90, 60, 120), Material = Enum.Material.Basalt },
 } :: { GunSkin }
+
+---------------------------------------------------------------------------
+-- Rarity and prices
+---------------------------------------------------------------------------
+
+-- Every Store item has a rarity. The rarity sets its price, so prices are all changed here.
+-- Uncommon to Epic cost coins. Legendary items cost Rush Points (RP) instead.
+Cosmetics.Rarities = { "Uncommon", "Rare", "Epic", "Legendary" }
+Cosmetics.RarityColors = {
+	Uncommon = Color3.fromRGB(120, 170, 96),
+	Rare = Color3.fromRGB(86, 140, 206),
+	Epic = Color3.fromRGB(156, 108, 206),
+	Legendary = Color3.fromRGB(222, 164, 64),
+}
+Cosmetics.Prices = {
+	--           Uncommon  Rare  Epic   Legendary (RP)
+	Outfit = { Uncommon = 1200, Rare = 1800, Epic = 2600, Legendary = 1000 },
+	Backpack = { Uncommon = 600, Rare = 1000, Epic = 1500, Legendary = 500 },
+	GunSkin = { Uncommon = 800, Rare = 1200, Epic = 1800, Legendary = 700 },
+	Breaker = { Uncommon = 500, Rare = 800, Epic = 1200, Legendary = 400 },
+}
+
+local LISTS = {
+	Outfit = Cosmetics.Outfits,
+	Backpack = Cosmetics.Backpacks,
+	GunSkin = Cosmetics.GunSkins,
+	Breaker = Cosmetics.BreakerSkins,
+}
+for category, items in LISTS do
+	for _, item in items :: { any } do
+		local rarity = item.Rarity
+		if rarity then
+			local price = Cosmetics.Prices[category][rarity]
+			if rarity == "Legendary" then
+				item.PricePoints = price
+			else
+				item.Price = price
+			end
+		end
+	end
+end
+
+-- How rare-looking order is: Uncommon 1 ... Legendary 4, free items 0.
+function Cosmetics.rarityRank(item: any): number
+	return table.find(Cosmetics.Rarities, item.Rarity) or 0
+end
 
 ---------------------------------------------------------------------------
 -- Categories, ownership and the Store
@@ -267,9 +444,8 @@ Cosmetics.CategoryNames = { Outfit = "OUTFIT", Backpack = "BACKPACK", GunSkin = 
 Cosmetics.StoreSectionNames = { Outfit = "OUTFITS", Backpack = "BACKPACKS", GunSkin = "GUN CAMOS", Breaker = "MELEE CAMOS" }
 Cosmetics.Defaults = { Outfit = "Avatar", Backpack = "None", GunSkin = "Factory", Breaker = "Classic" }
 
--- How many items the Store shows at once, and how often they change.
--- How many items of each kind are in the Store each day.
-Cosmetics.ShopPerCategory = 2
+-- How many items of each kind are in the Store each day, and how often they change.
+Cosmetics.ShopPerCategory = 3
 Cosmetics.ShopRotationSeconds = 24 * 60 * 60
 
 function Cosmetics.list(category: string): { any }

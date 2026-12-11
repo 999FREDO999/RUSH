@@ -416,7 +416,7 @@ local lockerJumpButtons: { [string]: TextButton } = {}
 local lockerLit = ""
 local lockerForced: string? = nil
 local lockerForcedAt = 0
-local SORTS = { "EQUIPPED FIRST", "FAVOURITES FIRST", "A TO Z", "STORE ITEMS FIRST" }
+local SORTS = { "EQUIPPED FIRST", "FAVOURITES FIRST", "RAREST FIRST", "A TO Z", "STORE ITEMS FIRST" }
 local sortIndex = 1
 local rebuildLocker: () -> ()
 
@@ -566,7 +566,10 @@ local function sortedItems(category: string, items: { any }): { any }
 		if mode == "STORE ITEMS FIRST" and isStoreItem(a) ~= isStoreItem(b) then
 			return isStoreItem(a)
 		end
-		if mode == "A TO Z" or mode == "STORE ITEMS FIRST" or mode == "FAVOURITES FIRST" then
+		if mode == "RAREST FIRST" and Cosmetics.rarityRank(a) ~= Cosmetics.rarityRank(b) then
+			return Cosmetics.rarityRank(a) > Cosmetics.rarityRank(b)
+		end
+		if mode == "A TO Z" or mode == "RAREST FIRST" or mode == "STORE ITEMS FIRST" or mode == "FAVOURITES FIRST" then
 			return a.Name < b.Name
 		end
 		return listOrder[a.Id] < listOrder[b.Id]
@@ -613,8 +616,8 @@ rebuildLocker = function()
 					corner(12),
 					create("UIStroke", {
 						ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
-						Color = if isOn then YELLOW else Color3.fromRGB(60, 62, 76),
-						Thickness = if isOn then 3 else 1,
+						Color = if isOn then YELLOW else Cosmetics.RarityColors[item.Rarity] or Color3.fromRGB(60, 62, 76),
+						Thickness = if isOn then 3 elseif item.Rarity then 2 else 1,
 					}),
 				})
 				swatchRow(button, Cosmetics.swatch(category, item), 62)
@@ -906,12 +909,12 @@ end
 
 local function storeCard(parent: Instance, order: number, category: string, item: any, owned: { [string]: boolean })
 	local isOwned = Cosmetics.owns(owned, category, item.Id)
-	local premium = item.PricePoints ~= nil
+	local rarityColor = Cosmetics.RarityColors[item.Rarity] or Color3.fromRGB(60, 62, 76)
 	local cardFrame = create("Frame", {
 		BackgroundColor3 = Color3.fromRGB(34, 36, 48),
 		LayoutOrder = order,
 		Parent = parent,
-	}, { corner(12), create("UIStroke", { Color = if premium then POINTS else Color3.fromRGB(60, 62, 76), Transparency = if premium then 0.4 else 0, Thickness = 1 }) })
+	}, { corner(12), create("UIStroke", { Color = rarityColor, Transparency = 0.25, Thickness = 2 }) })
 	swatchRow(cardFrame, Cosmetics.swatch(category, item), 50)
 	-- Tapping the colours tries the item on too.
 	local tapArea = create("TextButton", {
@@ -929,8 +932,9 @@ local function storeCard(parent: Instance, order: number, category: string, item
 		Size = UDim2.new(1, -20, 0, 20),
 		TextScaled = false,
 		TextSize = 17,
-		Text = if isOwned then "OWNED" elseif premium then "PREMIUM" else Cosmetics.CategoryNames[category],
-		TextColor3 = if premium and not isOwned then POINTS else GREY_TEXT,
+		Font = FONT_HEAVY,
+		Text = if isOwned then `OWNED · {string.upper(item.Rarity or "")}` else string.upper(item.Rarity or Cosmetics.CategoryNames[category]),
+		TextColor3 = if isOwned then GREY_TEXT else rarityColor,
 		TextXAlignment = Enum.TextXAlignment.Left,
 		Parent = cardFrame,
 	})
@@ -1066,6 +1070,10 @@ local function rebuildStore()
 		smallNote(storeScroll, SECTION_INFO[category], order + 1)
 		local cards = grid(storeScroll, order + 2, Vector2.new(165, 172))
 		local todays: { any } = byCategory[category] or {}
+		-- Rarest last, so the section builds up to the best item.
+		table.sort(todays, function(a, b)
+			return Cosmetics.rarityRank(a) < Cosmetics.rarityRank(b)
+		end)
 		for index, item in todays do
 			storeCard(cards, index, category, item, owned)
 		end
