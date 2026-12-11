@@ -56,6 +56,14 @@ local Config = {
 			{ Coins = 2500, Robux = 99, ProductId = 0 },
 			{ Coins = 5500, Robux = 199, ProductId = 0 },
 		},
+
+		-- Lockpicks open locked houses in matches. Bought one at a time with coins OR Rush
+		-- Points, and saved until used. (Rare ones found in a match are only for that match.)
+		Lockpick = {
+			Coins = 300,
+			Points = 30,
+			MaxOwned = 10,
+		},
 	},
 
 	-- Levels. XP is earned in matches and fills your level bar (see Shared.Progression).

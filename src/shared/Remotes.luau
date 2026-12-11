@@ -16,6 +16,7 @@ local NAMES = {
 	"Equip", -- (category: "Outfit" | "Backpack" | "GunSkin" | "Breaker", id: string) pick a look in the Locker
 	"Buy", -- (category: string, id: string) buy a Store item
 	"BuyCoins", -- (pack: number) buy coins with Robux (Config.Economy.CoinPacks)
+	"BuyLockpick", -- (withPoints: boolean) buy one lockpick with coins, or with Rush Points
 	"BuyPoints", -- (pack: number) buy Rush Points with Robux (Config.Economy.PointPacks)
 
 	-- Server -> client

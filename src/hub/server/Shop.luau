@@ -79,6 +79,39 @@ local function buy(player: Player, category: any, id: any)
 	busy[player] = nil
 end
 
+-- Buys one lockpick with coins, or with Rush Points.
+local function buyLockpick(player: Player, withPoints: any)
+	local data = PlayerData.get(player)
+	if not data or busy[player] then
+		return
+	end
+	local deal = Config.Economy.Lockpick
+	if data.Lockpicks >= deal.MaxOwned then
+		toast(player, `You can carry up to {deal.MaxOwned} lockpicks. Use some in a match first.`)
+		return
+	end
+	if withPoints == true then
+		if data.Points < deal.Points then
+			toast(player, `You need {deal.Points - data.Points} more Rush Points.`)
+			return
+		end
+		data.Points -= deal.Points
+	else
+		if data.Coins < deal.Coins then
+			toast(player, `You need {deal.Coins - data.Coins} more coins.`)
+			return
+		end
+		data.Coins -= deal.Coins
+	end
+	data.Lockpicks += 1
+	changed(player)
+	toast(player, `+1 lockpick. You have {data.Lockpicks}.`)
+	busy[player] = true
+	PlayerData.save(player)
+	dirty[player] = nil
+	busy[player] = nil
+end
+
 -- Opens Roblox's purchase window for a Robux pack (Rush Points or coins).
 local function promptPack(player: Player, pack: any)
 	if not pack then
@@ -157,6 +190,7 @@ function Shop.init()
 	Remotes.get("Buy").OnServerEvent:Connect(buy)
 	Remotes.get("BuyCoins").OnServerEvent:Connect(buyCoins)
 	Remotes.get("BuyPoints").OnServerEvent:Connect(buyPoints)
+	Remotes.get("BuyLockpick").OnServerEvent:Connect(buyLockpick)
 	MarketplaceService.ProcessReceipt = processReceipt
 
 	Players.PlayerRemoving:Connect(function(player)

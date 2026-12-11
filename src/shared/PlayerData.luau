@@ -21,6 +21,7 @@ local PlayerData = {}
 export type Data = {
 	Coins: number,
 	Points: number,
+	Lockpicks: number, -- bought lockpicks not used yet (matches spend them with spendLockpickAsync)
 	XP: number, -- total XP ever earned; the level comes from it (Shared.Progression)
 	Owned: { [string]: boolean }, -- "Category:Id" = true
 	Equipped: { [string]: string }, -- Category = Id
@@ -48,7 +49,7 @@ local function default(): Data
 	for category, id in Cosmetics.Defaults :: { [string]: string } do
 		equipped[category] = id
 	end
-	return { Coins = 0, Points = 0, XP = 0, Owned = {}, Equipped = equipped, Receipts = {} }
+	return { Coins = 0, Points = 0, XP = 0, Lockpicks = 0, Owned = {}, Equipped = equipped, Receipts = {} }
 end
 
 -- Turns whatever was saved into a full, valid Data table.
@@ -60,6 +61,7 @@ local function clean(raw: any): Data
 	data.Coins = if type(raw.Coins) == "number" then math.max(0, math.floor(raw.Coins)) else 0
 	data.Points = if type(raw.Points) == "number" then math.max(0, math.floor(raw.Points)) else 0
 	data.XP = if type(raw.XP) == "number" then math.max(0, math.floor(raw.XP)) else 0
+	data.Lockpicks = if type(raw.Lockpicks) == "number" then math.max(0, math.floor(raw.Lockpicks)) else 0
 	if type(raw.Owned) == "table" then
 		for itemKey, value in raw.Owned do
 			if type(itemKey) == "string" and value == true then
@@ -112,6 +114,7 @@ function PlayerData.publish(player: Player)
 	player:SetAttribute("Coins", data.Coins)
 	player:SetAttribute("Points", data.Points)
 	player:SetAttribute("XP", data.XP)
+	player:SetAttribute("SavedLockpicks", data.Lockpicks)
 	player:SetAttribute("OwnedItems", HttpService:JSONEncode(data.Owned))
 	for _, category in Cosmetics.Categories do
 		player:SetAttribute(`Equipped{category}`, data.Equipped[category])
@@ -206,6 +209,34 @@ function PlayerData.addRewardsAsync(userId: number, coins: number, xp: number): 
 		end)
 	end)
 	return ok
+end
+
+-- Match only: how many bought lockpicks a player has saved.
+function PlayerData.getLockpicksAsync(userId: number): number
+	local data = PlayerData.readAsync(userId)
+	return if data then data.Lockpicks else 0
+end
+
+-- Match only: uses one saved lockpick. Returns true only if one was really taken off the
+-- saved count, so a door should only open when this says true.
+function PlayerData.spendLockpickAsync(userId: number): boolean
+	if not store then
+		return false
+	end
+	local spent = false
+	local ok = retry(3, function()
+		return (store :: DataStore):UpdateAsync(key(userId), function(old: any)
+			local data = clean(old)
+			if data.Lockpicks <= 0 then
+				spent = false
+				return nil -- nothing to change
+			end
+			data.Lockpicks -= 1
+			spent = true
+			return data
+		end)
+	end)
+	return ok and spent
 end
 
 return PlayerData

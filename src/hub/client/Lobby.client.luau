@@ -474,7 +474,7 @@ local jumpBar = create("Frame", {
 	Parent = storePage,
 }, {
 	create("UIGridLayout", {
-		CellSize = UDim2.new(1 / 3, -4, 0, 17),
+		CellSize = UDim2.new(1 / 4, -5, 0, 17),
 		CellPadding = UDim2.fromOffset(6, 4),
 		SortOrder = Enum.SortOrder.LayoutOrder,
 	}),
@@ -484,6 +484,7 @@ local JUMPS = {
 	{ "BACKPACKS", "Backpack" },
 	{ "MELEE CAMOS", "Breaker" },
 	{ "GUN CAMOS", "GunSkin" },
+	{ "LOCKPICKS", "Lockpick" },
 	{ "GET RP", "Points" },
 	{ "GET COINS", "Coins" },
 }
@@ -578,6 +579,18 @@ local function smallNote(parent: Instance, message: string, order: number)
 	})
 end
 
+local function robuxLikeButton(parent: Instance, order: number, title: string, price: string, color: Color3, onBuy: () -> ())
+	local button = create("TextButton", {
+		BackgroundColor3 = Color3.fromRGB(34, 36, 48),
+		Text = "",
+		LayoutOrder = order,
+		Parent = parent,
+	}, { corner(12), create("UIStroke", { Color = color, Transparency = 0.5, Thickness = 1, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }) })
+	text({ Position = UDim2.fromOffset(8, 8), Size = UDim2.new(1, -16, 0, 24), Font = FONT_HEAVY, Text = title, Parent = button })
+	text({ Position = UDim2.fromOffset(8, 38), Size = UDim2.new(1, -16, 0, 22), Text = price, TextColor3 = color, Parent = button })
+	button.Activated:Connect(onBuy)
+end
+
 local function robuxPack(parent: Instance, order: number, amount: string, robux: number, color: Color3, onBuy: () -> ())
 	local button = create("TextButton", {
 		BackgroundColor3 = Color3.fromRGB(34, 36, 48),
@@ -632,6 +645,20 @@ local function rebuildStore()
 		end
 		order += 10
 	end
+
+	-- Lockpicks: not a look. They open locked houses (better loot) in matches.
+	local deal = Config.Economy.Lockpick
+	local have = (player:GetAttribute("SavedLockpicks") :: number?) or 0
+	sectionAnchors.Lockpick = heading(storeScroll, "LOCKPICKS", order)
+	smallNote(storeScroll, `Open a locked house in a match. Saved until you use one (up to {deal.MaxOwned}, and 3 per match). You have {have}.`, order + 1)
+	local lockpickRow = grid(storeScroll, order + 2, Vector2.new(165, 70))
+	robuxLikeButton(lockpickRow, 1, "1 LOCKPICK", `{deal.Coins} coins`, COIN, function()
+		Remotes.get("BuyLockpick"):FireServer(false)
+	end)
+	robuxLikeButton(lockpickRow, 2, "1 LOCKPICK", `{deal.Points} RP`, POINTS, function()
+		Remotes.get("BuyLockpick"):FireServer(true)
+	end)
+	order += 10
 
 	sectionAnchors.Points = heading(storeScroll, "GET RUSH POINTS", order)
 	smallNote(storeScroll, "Bought with Robux. Spend them on PREMIUM items.", order + 1)
@@ -706,6 +733,9 @@ end
 
 player:GetAttributeChangedSignal("Coins"):Connect(refreshWallet)
 player:GetAttributeChangedSignal("Points"):Connect(refreshWallet)
+player:GetAttributeChangedSignal("SavedLockpicks"):Connect(function()
+	rebuildStore()
+end)
 player:GetAttributeChangedSignal("OwnedItems"):Connect(function()
 	rebuildLocker()
 	rebuildStore()

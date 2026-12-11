@@ -7,7 +7,9 @@
 - **Store:** one section per slot (Outfits, Backpacks, Melee camos, Gun camos) with `Cosmetics.ShopPerCategory` items each per day (2), the same on every server, changing at midnight UTC. Below them: Get Rush Points and Get Coins (Robux packs). Owned items show Equip / Unequip. Prices are on each item in `src/shared/Cosmetics.luau` (`Price` = coins, `PricePoints` = RP, neither = free for everyone).
 - **Locker:** shows only what you own. Your Outfit, Backpack, Gun skin and Breaker are saved and go with you into every match.
 
-Everything only changes looks, never how you play.
+- **Lockpicks:** bought one at a time for coins or RP (`Config.Economy.Lockpick`), saved as `Lockpicks` (up to `MaxOwned`). Matches spend them with `PlayerData.spendLockpickAsync` (max 3 per match, found ones first). Lockpicks found in a match are only for that match.
+
+Every look only changes how you look, never how you play. Lockpicks are the one Store item that does something in a match.
 
 ## Saving in Studio
 Saving needs **Home > Game Settings > Security > Enable Studio Access to API Services**, which only works once the place is published. Without it, everything still works but resets when you stop. In Studio, a new player starts with 2000 coins and 500 RP for testing (`StudioStarterCoins` / `StudioStarterPoints`).
