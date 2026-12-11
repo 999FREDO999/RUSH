@@ -1,0 +1,23 @@
+{
+  "name": "RUSH-Hub",
+  "tree": {
+    "$className": "DataModel",
+    "ReplicatedStorage": {
+      "Shared": {
+        "$path": "src/shared"
+      }
+    },
+    "ServerScriptService": {
+      "Hub": {
+        "$path": "src/hub/server"
+      }
+    },
+    "StarterPlayer": {
+      "StarterPlayerScripts": {
+        "Hub": {
+          "$path": "src/hub/client"
+        }
+      }
+    }
+  }
+}

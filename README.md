@@ -1,3 +1,67 @@
 # RUSH
 
-An original Roblox battle royale.
+An original Roblox battle royale. Up to ~100 players queue from their own saved base,
+drop into a match, loot, survive the shrinking zone, and the last one standing wins.
+Winners earn coins that are spent on cosmetics only (no pay-to-win).
+
+> **New here? Start with [docs/SETUP.md](docs/SETUP.md).** It walks you through getting
+> this code into Roblox Studio step by step, with no copy-pasting of scripts.
+
+## How this repo works
+
+All game **code** lives in this GitHub repo as plain text files. A free tool called
+**Rojo** watches those files and pushes them into Roblox Studio live. So the loop is:
+
+1. Code changes land on GitHub (for example from a pull request).
+2. You click **Pull** in GitHub Desktop.
+3. Rojo sees the new files and updates Studio by itself.
+4. You press **Play** in Studio to test.
+
+Things you build by hand in Studio (the map, parts, lighting, UI you draw) stay in the
+place file and are saved to Roblox with **File > Publish to Roblox**, like normal.
+
+## Two places, one experience
+
+RUSH is one Roblox experience with two places:
+
+| Place | What it is | Rojo project file | Code folder |
+|-------|------------|-------------------|-------------|
+| **Hub** (start place) | Your personal saved base, the shop, and the queue | `default.project.json` | `src/hub/` |
+| **Match** | The battle royale map where the match is played | `match.project.json` | `src/match/` |
+
+Code used by both places goes in `src/shared/`. Players are moved between the places
+with `TeleportService`, and progress (coins, cosmetics, base) is saved with DataStores.
+
+## Folder layout
+
+```
+rokit.toml               tool versions (Rojo), installed with `rokit install`
+default.project.json     Hub place  -> run `rojo serve`
+match.project.json       Match place -> run `rojo serve match.project.json`
+src/
+  shared/                ReplicatedStorage.Shared  (both places)
+    Config.luau          game name, version, place IDs
+  hub/
+    server/              ServerScriptService.Hub
+    client/              StarterPlayer.StarterPlayerScripts.Hub
+  match/
+    server/              ServerScriptService.Match
+    client/              StarterPlayer.StarterPlayerScripts.Match
+docs/
+  SETUP.md               beginner setup guide
+```
+
+File name endings tell Rojo what to make in Studio:
+
+- `Something.server.luau` becomes a **Script** (runs on the server)
+- `Something.client.luau` becomes a **LocalScript** (runs on each player's device)
+- `Something.luau` becomes a **ModuleScript** (shared code other scripts `require`)
+
+## Status
+
+Project skeleton only. The `Hello` scripts exist just to prove syncing works.
+Gameplay comes next, following the design doc.
+
+## Cost
+
+Everything used here is free: GitHub, GitHub Desktop, Rokit, Rojo and Roblox Studio.
