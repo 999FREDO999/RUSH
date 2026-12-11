@@ -1,0 +1,217 @@
+--!strict
+-- Every item in a match: weapons, heals and ammo, plus rarities and the loot table.
+-- All weapon names are original to RUSH.
+
+local Items = {}
+
+---------------------------------------------------------------------------
+-- Rarities (design doc: grey, green, blue, purple)
+-- Damage and Reload multiply the weapon's base numbers.
+---------------------------------------------------------------------------
+
+export type Rarity = {
+	Name: string,
+	Color: Color3,
+	Damage: number,
+	Reload: number,
+	Weight: number,
+}
+
+Items.Rarities = {
+	{ Name = "Common", Color = Color3.fromRGB(176, 176, 176), Damage = 1.00, Reload = 1.00, Weight = 50 },
+	{ Name = "Uncommon", Color = Color3.fromRGB(86, 200, 86), Damage = 1.06, Reload = 0.95, Weight = 30 },
+	{ Name = "Rare", Color = Color3.fromRGB(70, 140, 255), Damage = 1.12, Reload = 0.90, Weight = 15 },
+	{ Name = "Epic", Color = Color3.fromRGB(176, 90, 240), Damage = 1.20, Reload = 0.85, Weight = 5 },
+} :: { Rarity }
+
+function Items.getRarity(index: number?): Rarity
+	return Items.Rarities[index or 1] or Items.Rarities[1]
+end
+
+---------------------------------------------------------------------------
+-- Item definitions
+--   Kind "Melee": the starting tool, never dropped.
+--   Kind "Gun":   Damage is per bullet (per pellet for the shotgun). FireDelay = seconds between shots.
+--                 Spread is in degrees. Range is in studs.
+--   Kind "Heal" / "Shield": stack in one slot.
+--   Kind "Ammo":  goes into your ammo pockets, not a slot.
+---------------------------------------------------------------------------
+
+Items.Defs = {
+	Breaker = {
+		Kind = "Melee",
+		DisplayName = "Breaker",
+		Damage = 20,
+		FireDelay = 0.5,
+		Range = 10,
+		Size = Vector3.new(0.4, 0.4, 3),
+		Color = Color3.fromRGB(120, 85, 60),
+	},
+
+	Sparrow = {
+		Kind = "Gun",
+		DisplayName = "Sparrow Pistol",
+		AmmoType = "Light",
+		Damage = 24,
+		HeadMultiplier = 1.5,
+		FireDelay = 0.22,
+		Automatic = false,
+		Pellets = 1,
+		Spread = 1.2,
+		Range = 600,
+		MagSize = 12,
+		ReloadTime = 1.3,
+		Size = Vector3.new(0.4, 0.8, 1.4),
+	},
+
+	Ranger = {
+		Kind = "Gun",
+		DisplayName = "Ranger Rifle",
+		AmmoType = "Medium",
+		Damage = 26,
+		HeadMultiplier = 1.5,
+		FireDelay = 0.13,
+		Automatic = true,
+		Pellets = 1,
+		Spread = 2.0,
+		Range = 900,
+		MagSize = 30,
+		ReloadTime = 2.2,
+		Size = Vector3.new(0.4, 0.9, 3),
+	},
+
+	Thumper = {
+		Kind = "Gun",
+		DisplayName = "Thumper Shotgun",
+		AmmoType = "Shells",
+		Damage = 11,
+		HeadMultiplier = 1.25,
+		FireDelay = 0.9,
+		Automatic = false,
+		Pellets = 8,
+		Spread = 6,
+		Range = 150,
+		MagSize = 5,
+		ReloadTime = 3.5,
+		Size = Vector3.new(0.5, 0.8, 2.6),
+	},
+
+	Bandage = {
+		Kind = "Heal",
+		DisplayName = "Bandage",
+		Amount = 15,
+		Cap = 75, -- bandages can't heal you above 75 health
+		UseTime = 2.5,
+		MaxStack = 15,
+		PickupCount = 5,
+		Size = Vector3.new(1, 0.6, 1),
+		Color = Color3.fromRGB(240, 240, 240),
+	},
+
+	ShieldCell = {
+		Kind = "Shield",
+		DisplayName = "Shield Cell",
+		Amount = 25,
+		Cap = 100,
+		UseTime = 3,
+		MaxStack = 6,
+		PickupCount = 2,
+		Size = Vector3.new(0.8, 1.2, 0.8),
+		Color = Color3.fromRGB(70, 170, 255),
+	},
+
+	LightAmmo = {
+		Kind = "Ammo",
+		DisplayName = "Light Ammo",
+		AmmoType = "Light",
+		Amount = 36,
+		Size = Vector3.new(1.2, 0.8, 0.8),
+		Color = Color3.fromRGB(220, 200, 120),
+	},
+
+	MediumAmmo = {
+		Kind = "Ammo",
+		DisplayName = "Medium Ammo",
+		AmmoType = "Medium",
+		Amount = 30,
+		Size = Vector3.new(1.2, 0.8, 0.8),
+		Color = Color3.fromRGB(110, 140, 90),
+	},
+
+	Shells = {
+		Kind = "Ammo",
+		DisplayName = "Shells",
+		AmmoType = "Shells",
+		Amount = 10,
+		Size = Vector3.new(1.2, 0.8, 0.8),
+		Color = Color3.fromRGB(200, 80, 60),
+	},
+} :: { [string]: any }
+
+-- Which pickup gives which ammo type.
+Items.AmmoPickupFor = {
+	Light = "LightAmmo",
+	Medium = "MediumAmmo",
+	Shells = "Shells",
+} :: { [string]: string }
+
+-- The most ammo of each type you can carry.
+Items.AmmoMax = {
+	Light = 240,
+	Medium = 240,
+	Shells = 60,
+} :: { [string]: number }
+
+Items.AmmoTypes = { "Light", "Medium", "Shells" }
+
+-- How many slots you have for weapons and heals (the Breaker doesn't use one).
+Items.MaxSlots = 5
+
+---------------------------------------------------------------------------
+-- Floor loot table. Weights are relative chances.
+---------------------------------------------------------------------------
+
+Items.LootCategories = {
+	{ Kind = "Weapon", Weight = 38 },
+	{ Kind = "Ammo", Weight = 28 },
+	{ Kind = "Bandage", Weight = 16 },
+	{ Kind = "ShieldCell", Weight = 12 },
+	{ Kind = "Nothing", Weight = 6 },
+}
+
+Items.WeaponWeights = {
+	{ Id = "Sparrow", Weight = 40 },
+	{ Id = "Ranger", Weight = 30 },
+	{ Id = "Thumper", Weight = 30 },
+}
+
+-- Picks one entry from a list of { Weight = n } tables.
+function Items.pickWeighted<T>(list: { T }, rng: Random): T
+	local total = 0
+	for _, entry in list do
+		total += (entry :: any).Weight
+	end
+	local roll = rng:NextNumber() * total
+	for _, entry in list do
+		roll -= (entry :: any).Weight
+		if roll <= 0 then
+			return entry
+		end
+	end
+	return list[#list]
+end
+
+-- Picks a rarity index (1 to 4). Bonus > 0 shifts the odds toward better loot.
+function Items.rollRarity(rng: Random, bonus: number): number
+	local weighted = {}
+	for index, rarity in Items.Rarities do
+		local weight = rarity.Weight
+		if index > 1 then
+			weight *= 1 + bonus
+		end
+		table.insert(weighted, { Index = index, Weight = weight })
+	end
+	return Items.pickWeighted(weighted, rng).Index
+end
+
+return Items

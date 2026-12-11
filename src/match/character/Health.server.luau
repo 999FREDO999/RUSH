@@ -1,0 +1,3 @@
+--!strict
+-- This empty script replaces Roblox's default "Health" script, which slowly heals
+-- every character. In RUSH you only heal with bandages, so it is turned off.

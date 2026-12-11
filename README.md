@@ -41,14 +41,21 @@ match.project.json       Match place -> run `rojo serve match.project.json`
 src/
   shared/                ReplicatedStorage.Shared  (both places)
     Config.luau          game name, version, place IDs
+    MatchConfig.luau     match timings, storm stages, test settings
+    Items.luau           weapons, heals, ammo, rarities, loot chances
+    MapLayout.luau       island size and named places
+    StormMath.luau       storm circle math (server and clients agree)
+    Remotes.luau         messages between server and players
   hub/
     server/              ServerScriptService.Hub
     client/              StarterPlayer.StarterPlayerScripts.Hub
   match/
-    server/              ServerScriptService.Match
-    client/              StarterPlayer.StarterPlayerScripts.Match
+    server/              ServerScriptService.Match (map, loot, weapons, storm, match flow)
+    client/              StarterPlayer.StarterPlayerScripts.Match (HUD, controls, storm wall)
+    character/           StarterCharacterScripts (turns off auto-healing)
 docs/
   SETUP.md               beginner setup guide
+  MATCH_PROTOTYPE.md     how to test the match
 ```
 
 File name endings tell Rojo what to make in Studio:
@@ -59,8 +66,10 @@ File name endings tell Rojo what to make in Studio:
 
 ## Status
 
-Project skeleton only. The `Hello` scripts exist just to prove syncing works.
-Gameplay comes next, following the design doc.
+**Phase 1: playable match prototype.** The Match place has a grey-box island, 3 weapons,
+floor loot, the 7-stage dynamic storm, eliminations and a winner screen.
+**To try it, follow [docs/MATCH_PROTOTYPE.md](docs/MATCH_PROTOTYPE.md).**
+The Hub place still only has its `Hello` sync-test scripts; it comes in Phase 2.
 
 ## Cost
 
