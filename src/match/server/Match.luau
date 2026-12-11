@@ -12,12 +12,14 @@
 -- hub's queue. When it ends, everyone is sent back to the hub. In Studio, or in a server
 -- that wasn't made by the queue, rounds simply repeat so you can keep testing.
 
+local HttpService = game:GetService("HttpService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
 local Config = require(ReplicatedStorage.Shared.Config)
 local Cosmetics = require(ReplicatedStorage.Shared.Cosmetics)
+local Gunsmith = require(ReplicatedStorage.Shared.Gunsmith)
 local MapLayout = require(ReplicatedStorage.Shared.MapLayout)
 local MatchConfig = require(ReplicatedStorage.Shared.MatchConfig)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
@@ -122,14 +124,30 @@ local function coinsFor(placement: number, kills: number, won: boolean): number
 	return coins
 end
 
--- Saves the coins and XP straight away, so they're waiting in the lobby.
+-- Gunsmith mastery points earned this match: [player][gunId] = points.
+local matchMastery: { [Player]: { [string]: number } } = {}
+local function addMastery(player: Player, gunId: string?, points: number)
+	if not gunId or not Gunsmith.isGun(gunId) then
+		return
+	end
+	local mine = matchMastery[player] or {}
+	mine[gunId] = (mine[gunId] or 0) + points
+	matchMastery[player] = mine
+end
+Players.PlayerRemoving:Connect(function(player)
+	matchMastery[player] = nil
+end)
+
+-- Saves the coins, XP and gun mastery straight away, so they're waiting in the lobby.
 local function payOut(player: Player, coins: number, xp: number)
 	if player:GetAttribute("Paid") == true then
 		return
 	end
 	player:SetAttribute("Paid", true)
+	local mastery = matchMastery[player]
+	matchMastery[player] = nil
 	task.spawn(function()
-		if PlayerData.addRewardsAsync(player.UserId, coins, xp) then
+		if PlayerData.addRewardsAsync(player.UserId, coins, xp, mastery) then
 			toastRemote:FireClient(player, `+{coins} coins and +{xp} XP saved`)
 		end
 	end)
@@ -156,6 +174,19 @@ local function endMatch(winner: Player?)
 	if winner then
 		local kills = (winner:GetAttribute("Kills") :: number?) or 0
 		winner:SetAttribute("Placement", 1)
+		-- Every gun type you're holding when you win earns mastery.
+		local held: { [string]: boolean } = {}
+		for _, container in { winner:FindFirstChildOfClass("Backpack"), winner.Character } :: { Instance? } do
+			if container then
+				for _, tool in container:GetChildren() do
+					local gunId = tool:IsA("Tool") and tool:GetAttribute("ItemId")
+					if type(gunId) == "string" and not held[gunId] then
+						held[gunId] = true
+						addMastery(winner, gunId, Gunsmith.MasteryForWin)
+					end
+				end
+			end
+		end
 		resultRemote:FireClient(winner, {
 			Placement = 1,
 			Kills = kills,
@@ -198,6 +229,7 @@ local function eliminate(player: Player, position: Vector3?, how: string?)
 	local killer, weapon = Combat.getKiller(player)
 	if killer then
 		killer:SetAttribute("Kills", ((killer:GetAttribute("Kills") :: number?) or 0) + 1)
+		addMastery(killer, Gunsmith.gunFromName(weapon), Gunsmith.MasteryPerElimination)
 		killFeedRemote:FireAllClients(`{killer.DisplayName} eliminated {player.DisplayName} ({weapon})`)
 	elseif how then
 		killFeedRemote:FireAllClients(`{player.DisplayName} {how}`)
@@ -246,13 +278,44 @@ function applyLoadout(player: Player, humanoid: Humanoid)
 	end
 end
 
--- Paints every gun the player picks up with their gun skin.
+-- The Gunsmith build (as Gunsmith.encode text) this player has for one gun type.
+local function buildFor(player: Player, gunId: string): string
+	local raw = player:GetAttribute("GunBuilds")
+	if type(raw) ~= "string" then
+		return ""
+	end
+	local ok, builds = pcall(function()
+		return HttpService:JSONDecode(raw)
+	end)
+	if not ok or type(builds) ~= "table" or type(builds[gunId]) ~= "table" then
+		return ""
+	end
+	return Gunsmith.encode(builds[gunId])
+end
+
+-- Paints every gun the player picks up with their gun skin, and fits their Gunsmith build.
 local function watchGunSkins(player: Player, character: Model)
 	local function onTool(child: Instance)
-		if child:IsA("Tool") and child:GetAttribute("Kind") == "Gun" and child:GetAttribute("Skin") == nil then
+		if not (child:IsA("Tool") and child:GetAttribute("Kind") == "Gun") then
+			return
+		end
+		if child:GetAttribute("Skin") == nil then
 			local skin = player:GetAttribute("EquippedGunSkin") :: string?
 			child:SetAttribute("Skin", skin or "Factory")
 			Cosmetics.skinGun(child, skin)
+		end
+		-- The build follows whoever holds the gun, so a looted gun gets your attachments.
+		if child:GetAttribute("BuildOwner") ~= player.UserId then
+			child:SetAttribute("BuildOwner", player.UserId)
+			child:SetAttribute("Build", buildFor(player, child:GetAttribute("ItemId") :: string))
+			local def = Gunsmith.defFor(child)
+			local mag = (child:GetAttribute("Mag") :: number?) or 0
+			if def and mag > def.MagSize then
+				-- A smaller mag: the extra bullets go back in your pockets.
+				child:SetAttribute("Mag", def.MagSize)
+				local key = `Ammo_{def.AmmoType}`
+				player:SetAttribute(key, ((player:GetAttribute(key) :: number?) or 0) + (mag - def.MagSize))
+			end
 		end
 	end
 	local backpack = player:FindFirstChildOfClass("Backpack")
@@ -276,7 +339,13 @@ local function readLoadout(player: Player)
 	local mine = type(loadouts) == "table" and loadouts[tostring(player.UserId)]
 	if type(mine) ~= "table" then
 		local saved = PlayerData.readAsync(player.UserId)
-		mine = if saved then saved.Equipped else nil
+		mine = if saved then table.clone(saved.Equipped) :: any else nil
+		if mine and saved then
+			mine.Builds = HttpService:JSONEncode(saved.Builds)
+		end
+	end
+	if type(mine) == "table" and type(mine.Builds) == "string" then
+		player:SetAttribute("GunBuilds", mine.Builds)
 	end
 	if type(mine) == "table" then
 		for _, category in Cosmetics.Categories do

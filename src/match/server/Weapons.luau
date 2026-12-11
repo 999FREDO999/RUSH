@@ -11,6 +11,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
 
 local Items = require(ReplicatedStorage.Shared.Items)
+local Gunsmith = require(ReplicatedStorage.Shared.Gunsmith)
 local MatchConfig = require(ReplicatedStorage.Shared.MatchConfig)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
 local Combat = require(script.Parent.Combat)
@@ -76,7 +77,7 @@ end
 ---------------------------------------------------------------------------
 
 local function startReload(player: Player, tool: Tool)
-	local def = Items.Defs[tool:GetAttribute("ItemId") :: string]
+	local def = Gunsmith.defFor(tool)
 	if not def or def.Kind ~= "Gun" then
 		return
 	end
@@ -323,7 +324,7 @@ local function onFire(player: Player, target: any)
 	end
 	local tool = character:FindFirstChildOfClass("Tool")
 	-- Nothing selected: you punch.
-	local def = if tool then Items.Defs[tool:GetAttribute("ItemId") :: string] else Items.Defs.Fists
+	local def = if tool then Gunsmith.defFor(tool) else Items.Defs.Fists
 	if not def then
 		return
 	end

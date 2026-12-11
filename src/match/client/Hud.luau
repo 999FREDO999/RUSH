@@ -12,6 +12,7 @@ local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
 
 local Items = require(ReplicatedStorage.Shared.Items)
+local Gunsmith = require(ReplicatedStorage.Shared.Gunsmith)
 local MatchConfig = require(ReplicatedStorage.Shared.MatchConfig)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
 local StormMath = require(ReplicatedStorage.Shared.StormMath)
@@ -587,7 +588,7 @@ end
 
 local function updateWeapon(now: number)
 	local tool = player.Character and player.Character:FindFirstChildOfClass("Tool")
-	local def = tool and Items.Defs[tool:GetAttribute("ItemId") :: string]
+	local def = tool and Gunsmith.defFor(tool)
 	if not (tool and def) then
 		weaponName.Text = ""
 		ammoText.Text = ""

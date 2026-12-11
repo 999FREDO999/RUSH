@@ -20,6 +20,8 @@ local NAMES = {
 	"Favourite", -- (category: string, id: string) star or unstar an owned item in the Locker
 	"BuyLockpick", -- (withPoints: boolean) buy one lockpick with coins, or with Rush Points
 	"BuyPoints", -- (pack: number) buy Rush Points with Robux (Config.Economy.PointPacks)
+	"SetAttachment", -- (gun: string, slot: string, id: string?) Gunsmith: fit an unlocked attachment, nil = stock
+	"BuyAttachment", -- (gun: string, id: string) Gunsmith: unlock an attachment early with coins
 
 	-- Server -> client
 	"Tracer", -- (from: Vector3, hits: {Vector3}) draw bullet lines

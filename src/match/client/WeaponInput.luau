@@ -17,6 +17,7 @@ local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
 
 local Items = require(ReplicatedStorage.Shared.Items)
+local Gunsmith = require(ReplicatedStorage.Shared.Gunsmith)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
 
 local WeaponInput = {}
@@ -157,7 +158,7 @@ local function tryFire(firstPress: boolean)
 		end
 		return
 	end
-	local def = Items.Defs[tool:GetAttribute("ItemId") :: string]
+	local def = Gunsmith.defFor(tool)
 	if not def then
 		return
 	end

@@ -15,6 +15,7 @@ local RunService = game:GetService("RunService")
 
 local Config = require(ReplicatedStorage.Shared.Config)
 local Cosmetics = require(ReplicatedStorage.Shared.Cosmetics)
+local Gunsmith = require(ReplicatedStorage.Shared.Gunsmith)
 
 local PlayerData = {}
 
@@ -27,6 +28,9 @@ export type Data = {
 	Equipped: { [string]: string }, -- Category = Id
 	Favourites: { [string]: boolean }, -- "Category:Id" = true, starred in the Locker
 	Receipts: { [string]: boolean }, -- Robux purchases already given (so none count twice)
+	Builds: { [string]: { [string]: string } }, -- Gunsmith: Gun = { Slot = attachment Id }
+	Mastery: { [string]: number }, -- Gunsmith: Gun = mastery points
+	GunUnlocks: { [string]: boolean }, -- Gunsmith: "Gun:Attachment" = bought with coins
 }
 
 local STORE_NAME = "RushPlayers_v1"
@@ -50,7 +54,7 @@ local function default(): Data
 	for category, id in Cosmetics.Defaults :: { [string]: string } do
 		equipped[category] = id
 	end
-	return { Coins = 0, Points = 0, XP = 0, Lockpicks = 0, Owned = {}, Equipped = equipped, Favourites = {}, Receipts = {} }
+	return { Coins = 0, Points = 0, XP = 0, Lockpicks = 0, Owned = {}, Equipped = equipped, Favourites = {}, Receipts = {}, Builds = {}, Mastery = {}, GunUnlocks = {} }
 end
 
 -- Turns whatever was saved into a full, valid Data table.
@@ -81,6 +85,37 @@ local function clean(raw: any): Data
 		for receipt, value in raw.Receipts do
 			if type(receipt) == "string" and value == true then
 				data.Receipts[receipt] = true
+			end
+		end
+	end
+	if type(raw.GunUnlocks) == "table" then
+		for unlockKey, value in raw.GunUnlocks do
+			if type(unlockKey) == "string" and value == true then
+				data.GunUnlocks[unlockKey] = true
+			end
+		end
+	end
+	if type(raw.Mastery) == "table" then
+		for _, gunId in Gunsmith.Guns do
+			local points = raw.Mastery[gunId]
+			if type(points) == "number" and points > 0 then
+				data.Mastery[gunId] = math.floor(points)
+			end
+		end
+	end
+	if type(raw.Builds) == "table" then
+		for _, gunId in Gunsmith.Guns do
+			local build = raw.Builds[gunId]
+			if type(build) == "table" then
+				local kept = {}
+				for _, slot in Gunsmith.Slots do
+					local id = build[slot]
+					local attachment = Gunsmith.find(id)
+					if attachment and attachment.Slot == slot and Gunsmith.unlocked(data.GunUnlocks, data.Mastery, gunId, id) then
+						kept[slot] = id
+					end
+				end
+				data.Builds[gunId] = kept
 			end
 		end
 	end
@@ -125,6 +160,9 @@ function PlayerData.publish(player: Player)
 	player:SetAttribute("SavedLockpicks", data.Lockpicks)
 	player:SetAttribute("OwnedItems", HttpService:JSONEncode(data.Owned))
 	player:SetAttribute("FavouriteItems", HttpService:JSONEncode(data.Favourites))
+	player:SetAttribute("GunBuilds", HttpService:JSONEncode(data.Builds))
+	player:SetAttribute("GunMastery", HttpService:JSONEncode(data.Mastery))
+	player:SetAttribute("GunUnlocks", HttpService:JSONEncode(data.GunUnlocks))
 	for _, category in Cosmetics.Categories do
 		player:SetAttribute(`Equipped{category}`, data.Equipped[category])
 	end
@@ -204,9 +242,9 @@ function PlayerData.readAsync(userId: number): Data?
 	return nil
 end
 
--- Match only: adds coins and XP straight to the saved data.
-function PlayerData.addRewardsAsync(userId: number, coins: number, xp: number): boolean
-	if not store or (coins <= 0 and xp <= 0) then
+-- Match only: adds coins, XP and Gunsmith mastery points (Gun = points) straight to the saved data.
+function PlayerData.addRewardsAsync(userId: number, coins: number, xp: number, mastery: { [string]: number }?): boolean
+	if not store or (coins <= 0 and xp <= 0 and not (mastery and next(mastery))) then
 		return false
 	end
 	local ok = retry(3, function()
@@ -214,6 +252,13 @@ function PlayerData.addRewardsAsync(userId: number, coins: number, xp: number): 
 			local data = clean(old)
 			data.Coins += math.max(0, math.floor(coins))
 			data.XP += math.max(0, math.floor(xp))
+			if mastery then
+				for gunId, points in mastery do
+					if Gunsmith.isGun(gunId) and points > 0 then
+						data.Mastery[gunId] = (data.Mastery[gunId] or 0) + math.floor(points)
+					end
+				end
+			end
 			return data
 		end)
 	end)

@@ -173,6 +173,7 @@ local function onMatchFound(code: string, userIds: { number })
 			Backpack = player:GetAttribute("EquippedBackpack"),
 			GunSkin = player:GetAttribute("EquippedGunSkin"),
 			Breaker = player:GetAttribute("EquippedBreaker"),
+			Builds = player:GetAttribute("GunBuilds"), -- Gunsmith builds (JSON text)
 		}
 	end
 	local data = { Mode = "Solo", Expected = #userIds, Loadouts = loadouts }

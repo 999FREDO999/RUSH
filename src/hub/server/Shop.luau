@@ -9,6 +9,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage.Shared.Config)
 local Cosmetics = require(ReplicatedStorage.Shared.Cosmetics)
+local Gunsmith = require(ReplicatedStorage.Shared.Gunsmith)
 local PlayerData = require(ReplicatedStorage.Shared.PlayerData)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
 
@@ -95,6 +96,57 @@ local function favourite(player: Player, category: any, id: any)
 		data.Favourites[itemKey] = true
 	end
 	changed(player)
+end
+
+-- Gunsmith: puts an unlocked attachment on a gun (id nil = back to stock for that slot).
+local function setAttachment(player: Player, gunId: any, slot: any, id: any)
+	local data = PlayerData.get(player)
+	if not data or not Gunsmith.isGun(gunId) or type(slot) ~= "string" or not table.find(Gunsmith.Slots, slot) then
+		return
+	end
+	local build: { [string]: string } = data.Builds[gunId] or {}
+	if id == nil then
+		build[slot] = nil
+	else
+		local attachment = Gunsmith.find(id)
+		if not attachment or attachment.Slot ~= slot or not Gunsmith.unlocked(data.GunUnlocks, data.Mastery, gunId, id) then
+			return
+		end
+		build[slot] = id
+	end
+	data.Builds[gunId] = build
+	changed(player)
+end
+
+-- Gunsmith: unlocks an attachment for one gun early, with coins.
+local function buyAttachment(player: Player, gunId: any, id: any)
+	local data = PlayerData.get(player)
+	if not data or busy[player] or not Gunsmith.isGun(gunId) then
+		return
+	end
+	local attachment = Gunsmith.find(id)
+	if not attachment then
+		return
+	end
+	if Gunsmith.unlocked(data.GunUnlocks, data.Mastery, gunId, attachment.Id) then
+		toast(player, "You already have that.")
+		return
+	end
+	if data.Coins < attachment.Coins then
+		toast(player, `You need {attachment.Coins - data.Coins} more coins.`)
+		return
+	end
+	data.Coins -= attachment.Coins
+	data.GunUnlocks[`{gunId}:{attachment.Id}`] = true
+	local build: { [string]: string } = data.Builds[gunId] or {}
+	build[attachment.Slot] = attachment.Id
+	data.Builds[gunId] = build
+	changed(player)
+	toast(player, `{attachment.Name} unlocked and fitted.`)
+	busy[player] = true
+	PlayerData.save(player)
+	dirty[player] = nil
+	busy[player] = nil
 end
 
 -- Buys one lockpick with coins, or with Rush Points.
@@ -210,6 +262,8 @@ function Shop.init()
 	Remotes.get("BuyPoints").OnServerEvent:Connect(buyPoints)
 	Remotes.get("BuyLockpick").OnServerEvent:Connect(buyLockpick)
 	Remotes.get("Favourite").OnServerEvent:Connect(favourite)
+	Remotes.get("SetAttachment").OnServerEvent:Connect(setAttachment)
+	Remotes.get("BuyAttachment").OnServerEvent:Connect(buyAttachment)
 	MarketplaceService.ProcessReceipt = processReceipt
 
 	Players.PlayerRemoving:Connect(function(player)
