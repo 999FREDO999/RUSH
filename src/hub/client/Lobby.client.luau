@@ -458,8 +458,8 @@ end
 local storePage = makePage("STORE")
 local storeScroll = scrollPage(storePage)
 -- Leave room at the top for the section buttons.
-storeScroll.Position = UDim2.fromOffset(0, 74)
-storeScroll.Size = UDim2.new(1, 0, 1, -74)
+storeScroll.Position = UDim2.fromOffset(0, 50)
+storeScroll.Size = UDim2.new(1, 0, 1, -50)
 local rotationLabel: TextLabel
 local shownRotation = -1
 local sectionAnchors: { [string]: GuiObject } = {}
@@ -474,7 +474,7 @@ local STORE_ORDER = { "Outfit", "Backpack", "Breaker", "GunSkin" }
 
 -- Section buttons above the Store: tap one to jump to it.
 local jumpBar = create("Frame", {
-	Position = UDim2.fromOffset(0, -14),
+	Position = UDim2.fromOffset(0, -38),
 	Size = UDim2.new(1, 0, 0, 80),
 	BackgroundTransparency = 1,
 	Parent = storePage,
@@ -556,18 +556,20 @@ highlightJump = function()
 		return
 	end
 	forcedJump = nil
-	local window = storeScroll.AbsoluteWindowSize.Y
-	local maxScroll = math.max(0, storeScroll.AbsoluteCanvasSize.Y - window)
+	local maxScroll = math.max(0, storeScroll.AbsoluteCanvasSize.Y - storeScroll.AbsoluteWindowSize.Y)
 	local scrolled = storeScroll.CanvasPosition.Y
-	local reach = window * 0.6
-	local t = if maxScroll > 0 then math.clamp((scrolled - (maxScroll - reach)) / reach, 0, 1) else 0
-	local line = storeScroll.AbsolutePosition.Y + 40 + t * (window - 90)
+	-- Empty room at the end of the list lets every section scroll to the top, so each one
+	-- gets its turn. Right at the bottom, the last one counts.
+	local line = storeScroll.AbsolutePosition.Y + 60
 	local current = JUMPS[1][2]
 	for _, jump in JUMPS do
 		local anchor = sectionAnchors[jump[2]]
 		if anchor and anchor.Parent and anchor.AbsolutePosition.Y <= line then
 			current = jump[2]
 		end
+	end
+	if maxScroll > 0 and scrolled >= maxScroll - 2 then
+		current = JUMPS[#JUMPS][2]
 	end
 	setLit(current)
 end
@@ -616,6 +618,75 @@ local function pillButton(parent: Instance, props: { [string]: any }): TextButto
 		create("UICorner", { CornerRadius = UDim.new(0.5, 0) }),
 		create("UIPadding", { PaddingTop = UDim.new(0, 7), PaddingBottom = UDim.new(0, 7), PaddingLeft = UDim.new(0, 6), PaddingRight = UDim.new(0, 6) }),
 	})
+end
+
+-- "Are you sure?" before spending coins or RP.
+local confirmShade = create("TextButton", {
+	Size = UDim2.fromScale(1, 1),
+	BackgroundColor3 = Color3.new(0, 0, 0),
+	BackgroundTransparency = 0.45,
+	AutoButtonColor = false,
+	Text = "",
+	Visible = false,
+	ZIndex = 50,
+	Parent = gui,
+})
+local confirmBox = create("Frame", {
+	AnchorPoint = Vector2.new(0.5, 0.5),
+	Position = UDim2.fromScale(0.5, 0.5),
+	Size = UDim2.fromOffset(420, 210),
+	BackgroundColor3 = PANEL,
+	ZIndex = 51,
+	Parent = confirmShade,
+}, { corner(16), create("UIStroke", { Color = WHITE, Transparency = 0.8, Thickness = 1 }) })
+text({ Position = UDim2.fromOffset(20, 18), Size = UDim2.new(1, -40, 0, 34), Font = FONT_HEAVY, Text = "ARE YOU SURE?", ZIndex = 52, Parent = confirmBox })
+local confirmText = text({
+	Position = UDim2.fromOffset(20, 60),
+	Size = UDim2.new(1, -40, 0, 64),
+	TextScaled = false,
+	TextSize = 20,
+	TextWrapped = true,
+	RichText = true,
+	Text = "",
+	TextColor3 = Color3.fromRGB(210, 212, 220),
+	ZIndex = 52,
+	Parent = confirmBox,
+})
+local confirmAction: (() -> ())? = nil
+local function closeConfirm()
+	confirmShade.Visible = false
+	confirmAction = nil
+end
+local cancelButton = pillButton(confirmBox, {
+	Position = UDim2.new(0, 20, 1, -64),
+	Size = UDim2.new(0.5, -26, 0, 44),
+	BackgroundColor3 = Color3.fromRGB(60, 62, 72),
+	Text = "CANCEL",
+	TextColor3 = WHITE,
+	ZIndex = 52,
+})
+local yesButton = pillButton(confirmBox, {
+	Position = UDim2.new(0.5, 6, 1, -64),
+	Size = UDim2.new(0.5, -26, 0, 44),
+	BackgroundColor3 = YELLOW,
+	Text = "BUY",
+	TextColor3 = DARK_TEXT,
+	ZIndex = 52,
+})
+cancelButton.Activated:Connect(closeConfirm)
+confirmShade.Activated:Connect(closeConfirm)
+yesButton.Activated:Connect(function()
+	local action = confirmAction
+	closeConfirm()
+	if action then
+		action()
+	end
+end)
+local function confirmBuy(what: string, price: string, priceColor: Color3, action: () -> ())
+	confirmText.Text = `Buy <b>{what}</b> for <font color="#{priceColor:ToHex()}"><b>{price}</b></font>?`
+	yesButton.BackgroundColor3 = priceColor
+	confirmAction = action
+	confirmShade.Visible = true
 end
 
 local function storeCard(parent: Instance, order: number, category: string, item: any, owned: { [string]: boolean })
@@ -670,9 +741,11 @@ local function storeCard(parent: Instance, order: number, category: string, item
 			TextColor3 = DARK_TEXT,
 		})
 		buy.Activated:Connect(function()
-			stopTryOn()
-			Remotes.get("Buy"):FireServer(category, item.Id)
-			showOff(category)
+			confirmBuy(item.Name, label, color, function()
+				stopTryOn()
+				Remotes.get("Buy"):FireServer(category, item.Id)
+				showOff(category)
+			end)
 		end)
 		return
 	end
@@ -717,8 +790,8 @@ local function robuxLikeButton(parent: Instance, order: number, title: string, p
 		LayoutOrder = order,
 		Parent = parent,
 	}, { corner(12), create("UIStroke", { Color = color, Transparency = 0.5, Thickness = 1, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }) })
-	text({ Position = UDim2.fromOffset(8, 8), Size = UDim2.new(1, -16, 0, 24), Font = FONT_HEAVY, Text = title, Parent = button })
-	text({ Position = UDim2.fromOffset(8, 38), Size = UDim2.new(1, -16, 0, 22), Text = price, TextColor3 = color, Parent = button })
+	text({ Position = UDim2.fromOffset(8, 10), Size = UDim2.new(1, -16, 0, 30), Font = FONT_HEAVY, Text = title, Parent = button })
+	text({ Position = UDim2.fromOffset(8, 46), Size = UDim2.new(1, -16, 0, 26), Text = price, TextColor3 = color, Parent = button })
 	button.Activated:Connect(onBuy)
 end
 
@@ -782,12 +855,16 @@ local function rebuildStore()
 	local have = (player:GetAttribute("SavedLockpicks") :: number?) or 0
 	sectionAnchors.Lockpick = heading(storeScroll, "LOCKPICKS", order)
 	smallNote(storeScroll, `Open a locked house in a match. Saved until you use one (up to {deal.MaxOwned}, and 3 per match). You have {have}.`, order + 1)
-	local lockpickRow = grid(storeScroll, order + 2, Vector2.new(165, 70))
+	local lockpickRow = grid(storeScroll, order + 2, Vector2.new(165, 84))
 	robuxLikeButton(lockpickRow, 1, "1 LOCKPICK", `{deal.Coins} coins`, COIN, function()
-		Remotes.get("BuyLockpick"):FireServer(false)
+		confirmBuy("1 lockpick", `{deal.Coins} coins`, COIN, function()
+			Remotes.get("BuyLockpick"):FireServer(false)
+		end)
 	end)
 	robuxLikeButton(lockpickRow, 2, "1 LOCKPICK", `{deal.Points} RP`, POINTS, function()
-		Remotes.get("BuyLockpick"):FireServer(true)
+		confirmBuy("1 lockpick", `{deal.Points} RP`, POINTS, function()
+			Remotes.get("BuyLockpick"):FireServer(true)
+		end)
 	end)
 	order += 10
 
@@ -809,6 +886,13 @@ local function rebuildStore()
 			Remotes.get("BuyCoins"):FireServer(index)
 		end)
 	end
+	-- Room at the end so the last sections can scroll up to the top too.
+	create("Frame", {
+		Size = UDim2.new(1, 0, 0, math.max(0, storeScroll.AbsoluteWindowSize.Y - 260)),
+		BackgroundTransparency = 1,
+		LayoutOrder = 9999,
+		Parent = storeScroll,
+	})
 	litJump = ""
 	task.defer(highlightJump)
 end
