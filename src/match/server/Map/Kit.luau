@@ -1260,6 +1260,28 @@ function Kit.loadTreeTemplates(folder: Instance?): number
 			end
 			local box, size = copy:GetBoundingBox()
 			local bottom = CFrame.new(box.Position - Vector3.new(0, size.Y / 2, 0))
+			-- Many free trees are ONE mesh (trunk and leaves together) that collides as a big
+			-- box round the whole crown: an invisible wall ~20 studs out (FREDO). So the model
+			-- itself never blocks you or bullets, and a thin invisible trunk does instead.
+			for _, d in copy:GetDescendants() do
+				if d:IsA("BasePart") then
+					d.CanCollide = false
+					d.CanQuery = false
+					d.CanTouch = false
+				end
+			end
+			local trunk = Instance.new("Part")
+			trunk.Name = "TrunkCollider"
+			trunk.Shape = Enum.PartType.Cylinder
+			trunk.Anchored = true
+			trunk.Transparency = 1
+			trunk.CanTouch = false
+			trunk.CastShadow = false
+			local width = math.clamp(math.min(size.X, size.Z) * 0.07, 1.4, 4)
+			local height = math.clamp(size.Y * 0.45, 6, 30)
+			trunk.Size = Vector3.new(height, width, width)
+			trunk.CFrame = bottom * CFrame.new(0, height / 2, 0) * CFrame.Angles(0, 0, math.rad(90))
+			trunk.Parent = copy
 			table.insert(treeTemplates, { Model = copy, Offset = bottom:ToObjectSpace(copy:GetPivot()), Name = string.lower(child.Name) })
 		end
 	end

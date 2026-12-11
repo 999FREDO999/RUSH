@@ -245,9 +245,9 @@ local ServerStorage = game:GetService("ServerStorage")
 
 -- Names that also count, so "Pistol", "AK rifle" or "Shotgun" work without renaming.
 local ALIASES: { [string]: { string } } = {
-	Sparrow = { "sparrow", "pistol", "handgun", "glock", "revolver" },
-	Ranger = { "ranger", "rifle", "ar", "ak", "m4", "assault" },
-	Thumper = { "thumper", "shotgun", "pump" },
+	Sparrow = { "sparrow", "pistol", "handgun", "glock", "revolver", "usp", "deagle", "m1911", "1911" },
+	Ranger = { "ranger", "rifle", "ar", "ak", "m4", "assault", "scar", "m16" },
+	Thumper = { "thumper", "shotgun", "pump", "spas", "remington", "870" },
 	Breaker = { "breaker", "melee", "axe", "pickaxe", "hammer", "crowbar", "bat" },
 }
 
