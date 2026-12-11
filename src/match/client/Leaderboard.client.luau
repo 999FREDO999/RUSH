@@ -39,7 +39,7 @@ local WHITE = Color3.new(1, 1, 1)
 local MUTED = Color3.fromRGB(190, 190, 185)
 local FONT = Enum.Font.GothamBold
 local ROW = 20
-local MAX_ROWS = 10
+local MAX_ROWS = 5 -- top 5 (FREDO); you take the last row if you are 5th or lower
 local WIDTH = 230 -- same width as the minimap and the storm panel above it
 
 local gui = Instance.new("ScreenGui")
@@ -145,11 +145,15 @@ local function refresh()
 	end)
 	-- Always show yourself, even if you're not in the top rows.
 	local shown = {}
+	local ranks = {}
 	for i = 1, math.min(#list, MAX_ROWS) do
 		shown[i] = list[i]
+		ranks[i] = i
 	end
-	if #list > MAX_ROWS and not table.find(shown, player) and table.find(list, player) then
+	local myRank = table.find(list, player)
+	if myRank and myRank > MAX_ROWS then
 		shown[MAX_ROWS] = player
+		ranks[MAX_ROWS] = myRank
 	end
 	for i, row in rows do
 		local p = shown[i]
@@ -158,7 +162,8 @@ local function refresh()
 			local isAlive = p:GetAttribute("Alive") == true
 			local color = if p == player then Color3.fromRGB(255, 215, 120) elseif isAlive then WHITE else MUTED
 			local name = row:FindFirstChild("Name") :: TextLabel
-			name.Text = if isAlive or state == "Ended" then p.DisplayName else `{p.DisplayName} (out)`
+			local label = if isAlive or state == "Ended" then p.DisplayName else `{p.DisplayName} (out)`
+			name.Text = `{ranks[i]}. {label}`
 			name.TextColor3 = color
 			local kills = row:FindFirstChild("Kills") :: TextLabel
 			kills.Text = tostring((p:GetAttribute("Kills") :: number?) or 0)

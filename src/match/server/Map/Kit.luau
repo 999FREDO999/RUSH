@@ -651,9 +651,80 @@ end
 
 -- A building you can walk into: door on the front (-Z) side, windows, optional upstairs.
 -- cframe is the center of the ground floor.
+-- Ground rectangles of every building so far, and the space in front of every doorway.
+-- Used so no front door ends up facing straight into another building's wall.
+export type Rect = { CFrame: CFrame, Size: Vector2 }
+Kit.buildingRects = {} :: { Rect }
+Kit.doorZones = {} :: { Rect }
+
+-- Do two rotated rectangles on the ground overlap? (Separating-axis test in X/Z.)
+local function rectsOverlap(a: Rect, b: Rect): boolean
+	local function axes(r: Rect): { Vector3 }
+		local right = Vector3.new(r.CFrame.RightVector.X, 0, r.CFrame.RightVector.Z).Unit
+		local look = Vector3.new(r.CFrame.LookVector.X, 0, r.CFrame.LookVector.Z).Unit
+		return { right, look }
+	end
+	local function project(r: Rect, axis: Vector3): (number, number)
+		local c = Vector3.new(r.CFrame.Position.X, 0, r.CFrame.Position.Z):Dot(axis)
+		local ax = axes(r)
+		local extent = math.abs(ax[1]:Dot(axis)) * r.Size.X / 2 + math.abs(ax[2]:Dot(axis)) * r.Size.Y / 2
+		return c - extent, c + extent
+	end
+	for _, r in { a, b } do
+		for _, axis in axes(r) do
+			local a0, a1 = project(a, axis)
+			local b0, b1 = project(b, axis)
+			if a1 <= b0 or b1 <= a0 then
+				return false
+			end
+		end
+	end
+	return true
+end
+
+local function doorZone(cframe: CFrame, d: number, doorWidth: number): Rect
+	return { CFrame = cframe * CFrame.new(0, 0, -d / 2 - 3), Size = Vector2.new(doorWidth + 2, 6) }
+end
+
+local function zoneBlocked(zone: Rect): boolean
+	for _, r in Kit.buildingRects do
+		if rectsOverlap(zone, r) then
+			return true
+		end
+	end
+	return false
+end
+
 function Kit.building(parent: Instance, cframe: CFrame, opts: BuildingOptions): Model
 	local m = Kit.model("Building", parent)
 	local w, h, d = opts.Size.X, opts.Size.Y, opts.Size.Z
+	do
+		local dw = opts.DoorWidth or 6
+		-- Front door would open straight into another building: turn this one round so the
+		-- door is on the other side.
+		if zoneBlocked(doorZone(cframe, d, dw)) then
+			local flipped = cframe * CFrame.Angles(0, math.pi, 0)
+			if not zoneBlocked(doorZone(flipped, d, dw)) then
+				cframe = flipped
+			end
+		end
+		-- This building would stand right in front of another one's door. Ordinary homes are
+		-- simply left out (an empty plot beats a house nobody can get into).
+		local rect: Rect = { CFrame = cframe, Size = Vector2.new(w - 0.5, d - 0.5) }
+		local isHome = opts.Interior == nil and opts.Furniture ~= false and not (w > 36 or d > 36)
+		for _, zone in Kit.doorZones do
+			if rectsOverlap(rect, zone) then
+				if isHome then
+					m.Name = "SkippedBuilding"
+					return m
+				end
+				warn("[RUSH] A building stands in front of another building's door.")
+				break
+			end
+		end
+		table.insert(Kit.buildingRects, rect)
+		table.insert(Kit.doorZones, doorZone(cframe, d, dw))
+	end
 	local floors = opts.Floors or 1
 	local wallColor = opts.Color or Kit.pick(C.Walls)
 	local roofColor = opts.RoofColor or Kit.pick(C.Roofs)

@@ -29,6 +29,7 @@ local TeleportHelper = require(ReplicatedStorage.Shared.TeleportHelper)
 local Combat = require(script.Parent.Combat)
 local Loot = require(script.Parent.Loot)
 local GunLockers = require(script.Parent.GunLockers)
+local KillCam = require(script.Parent.KillCam)
 local Storm = require(script.Parent.Storm)
 
 local Match = {}
@@ -164,6 +165,9 @@ end
 -- Winning and eliminations
 ---------------------------------------------------------------------------
 
+-- The last elimination made by a player (for the final kill replay).
+local finalKill: { Killer: Player, Victim: Player }? = nil
+
 local function endMatch(winner: Player?)
 	if getState() == "Ended" then
 		return
@@ -198,6 +202,10 @@ local function endMatch(winner: Player?)
 		})
 		payOut(winner, coinsFor(1, kills, true), Progression.matchXP(1, kills, true))
 		announce(`{winner.DisplayName} is the last one standing!`, 6)
+		-- Final kill replay, if the winner got the last elimination.
+		if finalKill and finalKill.Killer == winner then
+			KillCam.play(winner, finalKill.Victim)
+		end
 	else
 		announce("Match over", 4)
 	end
@@ -228,6 +236,7 @@ local function eliminate(player: Player, position: Vector3?, how: string?)
 	lastEliminated = player
 
 	local killer, weapon = Combat.getKiller(player)
+	finalKill = if killer then { Killer = killer, Victim = player } else nil
 	if killer then
 		killer:SetAttribute("Kills", ((killer:GetAttribute("Kills") :: number?) or 0) + 1)
 		addMastery(killer, Gunsmith.gunFromName(weapon), Gunsmith.MasteryPerElimination)
@@ -585,6 +594,7 @@ local function resetRound()
 	Loot.clearAll()
 	carrierRiders = {}
 	lastEliminated = nil
+	finalKill = nil
 	startingPlayers = 0
 	matchState:SetAttribute("WinnerName", nil)
 	matchState:SetAttribute("StartingPlayers", 0)

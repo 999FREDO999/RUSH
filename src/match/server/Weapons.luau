@@ -18,6 +18,8 @@ local Combat = require(script.Parent.Combat)
 local Loot = require(script.Parent.Loot)
 local Breakables = require(script.Parent.Breakables)
 local Doors = require(script.Parent.Doors)
+local Lean = require(script.Parent.Lean)
+local KillCam = require(script.Parent.KillCam)
 
 local Weapons = {}
 
@@ -136,7 +138,8 @@ local function fireGun(player: Player, character: Model, head: BasePart, tool: T
 	end
 	tool:SetAttribute("Mag", mag - 1)
 
-	local origin = head.Position
+	-- Leaning round a corner moves where your shots come from.
+	local origin = Lean.muzzleOrigin(character, head)
 	local aim = target - origin
 	if aim.Magnitude < 0.5 then
 		aim = head.CFrame.LookVector
@@ -148,12 +151,48 @@ local function fireGun(player: Player, character: Model, head: BasePart, tool: T
 	local hitPoints: { Vector3 } = {}
 	local damageByHumanoid: { [Humanoid]: number } = {}
 	local headshot = false
+	-- Other players who are leaning: their real (leaned) head and chest, which the
+	-- server's upright copy of their body doesn't cover.
+	local leaners = {}
+	for _, other in Players:GetPlayers() do
+		local oc = other.Character
+		if oc and oc ~= character and Lean.get(oc) ~= 0 then
+			local h = oc:FindFirstChildOfClass("Humanoid")
+			if h and h.Health > 0 then
+				table.insert(leaners, { Humanoid = h, Spots = Lean.hitOffsets(oc) })
+			end
+		end
+	end
 
 	for _ = 1, def.Pellets do
 		-- Crouching steadies your aim.
 		local spread = if character:GetAttribute("Crouching") then def.Spread * 0.65 else def.Spread
 		local pelletDir = applySpread(direction, spread)
 		local result = Breakables.raycast(origin, pelletDir * def.Range, params)
+		local reach = if result then (result.Position - origin).Magnitude else def.Range
+		-- A leaning player's head or chest in front of whatever the ray hit?
+		local leanHit: Humanoid? = nil
+		local leanHead = false
+		for _, leaner in leaners do
+			for _, spot in leaner.Spots do
+				local t = (spot.Position - origin):Dot(pelletDir)
+				if t > 0 and t < reach and (spot.Position - (origin + pelletDir * t)).Magnitude < spot.Radius then
+					reach = t
+					leanHit = leaner.Humanoid
+					leanHead = spot.IsHead
+				end
+			end
+		end
+		if leanHit then
+			table.insert(hitPoints, origin + pelletDir * reach)
+			local amount = def.Damage * rarity.Damage
+			if leanHead then
+				amount *= def.HeadMultiplier
+				headshot = true
+			end
+			damageByHumanoid[leanHit] = (damageByHumanoid[leanHit] or 0) + amount
+			continue
+		end
 		table.insert(hitPoints, if result then result.Position else origin + pelletDir * def.Range)
 		if result then
 			local humanoid = humanoidFromHit(result.Instance)
@@ -170,6 +209,7 @@ local function fireGun(player: Player, character: Model, head: BasePart, tool: T
 
 	local handle = tool:FindFirstChild("Handle") :: BasePart?
 	tracerRemote:FireAllClients(if handle then handle.Position else origin, hitPoints)
+	KillCam.recordShot(player, if handle then handle.Position else origin, hitPoints)
 
 	local total, eliminated = 0, false
 	for humanoid, amount in damageByHumanoid do
@@ -355,6 +395,8 @@ end
 function Weapons.init()
 	-- Crouching lives in its own file; it is started here so Main doesn't need to change.
 	require(script.Parent.Crouch).init()
+	Lean.init()
+	KillCam.init()
 	fireRemote.OnServerEvent:Connect(onFire)
 	reloadRemote.OnServerEvent:Connect(function(player)
 		local character = player.Character

@@ -81,3 +81,9 @@ tables, beds and shelves rather than on the floor.
 - **The Armory** (MapLayout place, Places.buildArmory): concrete bunker on the hill between Old Town and Volt Station. Four armory lockers inside, always Epic. Re-armed each round.
 - Locker guns are normal floor loot, so the player's Gunsmith build applies when picked up.
 - Locked houses are now rolled fresh every game (Kit.freshRng); the island layout itself stays the same (Kit.rng seed).
+
+## Peeking, final kill replay, doors
+
+- Shoulder peeking (server/Lean.luau, client/Lean.client.luau): hold Q / E with a gun out. Shots start from the leaned head; Weapons also checks bullets against leaning players' real head/chest.
+- Final kill replay (server/KillCam.luau, client/KillCam.client.luau): keeps the last 6 s of positions and shots; when the winner made the last elimination, everyone watches it from over the winner's shoulder (slow motion at the end). Needs 2+ real players.
+- No front door faces straight into another building: Kit.building turns a building round if its door would be blocked, and leaves out a home that would stand in front of another door (Kit.buildingRects / Kit.doorZones).
