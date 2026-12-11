@@ -26,7 +26,7 @@ MatchConfig.MinPlayers = if IS_STUDIO then 1 else 2
 MatchConfig.WarmupSeconds = if IS_STUDIO then 15 else 45
 
 -- How long the flyover takes to cross the whole map. Anyone still on it at the end is dropped.
-MatchConfig.FlyoverSeconds = 35
+MatchConfig.FlyoverSeconds = 60 -- slower airship (FREDO): players drop more spread out across the island
 MatchConfig.FlyoverHeight = 450
 
 -- Gliding after you jump: falling speed (studs per second) and steering speed.
