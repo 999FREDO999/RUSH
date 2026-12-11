@@ -62,12 +62,16 @@ end
 -- Soft daylight with a little haze, so far-off hills fade into the distance.
 -- Kept natural rather than bright and saturated.
 local function setLighting()
-	Lighting.ClockTime = 14.5
-	Lighting.Brightness = 2.2
-	Lighting.Ambient = Color3.fromRGB(70, 70, 75)
-	Lighting.OutdoorAmbient = Color3.fromRGB(120, 122, 128)
-	Lighting.EnvironmentDiffuseScale = 0.6
-	Lighting.EnvironmentSpecularScale = 0.4
+	-- Early afternoon sun, slightly warm, with soft shadows.
+	Lighting.ClockTime = 13.8
+	Lighting.GeographicLatitude = 41
+	Lighting.Brightness = 3
+	Lighting.Ambient = Color3.fromRGB(58, 60, 66)
+	Lighting.OutdoorAmbient = Color3.fromRGB(128, 130, 138)
+	Lighting.ColorShift_Top = Color3.fromRGB(255, 244, 225)
+	Lighting.EnvironmentDiffuseScale = 1
+	Lighting.EnvironmentSpecularScale = 0.6
+	Lighting.ShadowSoftness = 0.25
 	Lighting.GlobalShadows = true
 
 	local function ensure(className: string, name: string): Instance
@@ -82,23 +86,43 @@ local function setLighting()
 	end
 
 	local atmosphere = ensure("Atmosphere", "RushAtmosphere") :: Atmosphere
-	atmosphere.Density = 0.32
-	atmosphere.Offset = 0.1
-	atmosphere.Color = Color3.fromRGB(199, 206, 214)
-	atmosphere.Decay = Color3.fromRGB(110, 118, 128)
-	atmosphere.Glare = 0.2
-	atmosphere.Haze = 1.4
+	-- Light blue-white haze: near things are crisp, distant hills and trees fade out.
+	atmosphere.Density = 0.3
+	atmosphere.Offset = 0.25
+	atmosphere.Color = Color3.fromRGB(205, 215, 228)
+	atmosphere.Decay = Color3.fromRGB(120, 135, 155)
+	atmosphere.Glare = 0.45
+	atmosphere.Haze = 1.9
+
+	-- Real sky: Roblox's built-in sky plus big soft clouds.
+	ensure("Sky", "RushSky")
+	local clouds = workspace.Terrain:FindFirstChildOfClass("Clouds") or Instance.new("Clouds")
+	clouds.Cover = 0.62
+	clouds.Density = 0.55
+	clouds.Color = Color3.fromRGB(245, 245, 248)
+	clouds.Parent = workspace.Terrain
 
 	local grade = ensure("ColorCorrectionEffect", "RushGrade") :: ColorCorrectionEffect
-	grade.Saturation = -0.12
-	grade.Contrast = 0.06
-	grade.Brightness = 0
-	grade.TintColor = Color3.fromRGB(255, 250, 242)
+	grade.Saturation = 0.02
+	grade.Contrast = 0.1
+	grade.Brightness = 0.01
+	grade.TintColor = Color3.fromRGB(255, 251, 244)
 
 	local bloom = ensure("BloomEffect", "RushBloom") :: BloomEffect
-	bloom.Intensity = 0.4
-	bloom.Size = 20
-	bloom.Threshold = 1.6
+	bloom.Intensity = 0.35
+	bloom.Size = 24
+	bloom.Threshold = 1.4
+
+	local rays = ensure("SunRaysEffect", "RushSunRays") :: SunRaysEffect
+	rays.Intensity = 0.06
+	rays.Spread = 0.6
+
+	-- A very gentle blur far away only, for depth (never blurs anything you can shoot).
+	local depth = ensure("DepthOfFieldEffect", "RushDepth") :: DepthOfFieldEffect
+	depth.FarIntensity = 0.12
+	depth.FocusDistance = 400
+	depth.InFocusRadius = 300
+	depth.NearIntensity = 0
 end
 
 ---------------------------------------------------------------------------

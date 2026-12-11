@@ -159,6 +159,8 @@ local function baseHeight(x: number, z: number): (number, string?, number)
 	if inland > 0 then
 		local n = math.noise(x / 420 + NX, z / 420 + NZ) * 1.0 + math.noise(x / 140 + NZ, z / 140 + NX) * 0.35
 		h += math.max(n * 20, -3) * inland
+		-- Small rolls and dips everywhere, so open fields aren't flat and smooth.
+		h += (math.noise(x / 45 + NZ, z / 45 + NX) * 2.6 + math.noise(x / 18 + NX, z / 18) * 0.9) * inland
 		for _, hill in MapLayout.Hills do
 			local hx, hz = x - hill.Position.X, z - hill.Position.Z
 			local d = math.sqrt(hx * hx + hz * hz)
@@ -329,10 +331,14 @@ local function surfaceMaterial(x: number, z: number, h: number, owner: string?, 
 	if owner == "Farm" or owner == "Sawmill" then
 		return if math.noise(x / 50, z / 50 + NZ) > 0.15 then M.Ground else M.Grass
 	end
-	local n = math.noise(x / 90 + NZ, z / 90 + NX)
-	if n > 0.32 then
-		return M.Ground
-	elseif n > 0.12 then
+	-- Meadows: mostly grass, with darker leafy patches, bare earth and the odd muddy dip,
+	-- mixed at two sizes so it doesn't look like big flat blobs.
+	local n = math.noise(x / 90 + NZ, z / 90 + NX) + math.noise(x / 22 + NX, z / 22 + NZ) * 0.35
+	if n > 0.42 then
+		return if math.noise(x / 14, z / 14 + NX) > 0.25 then M.Mud else M.Ground
+	elseif n > 0.18 then
+		return M.LeafyGrass
+	elseif n < -0.45 then
 		return M.LeafyGrass
 	end
 	return M.Grass
@@ -415,9 +421,10 @@ end
 
 local function setLooks(terrain: Terrain)
 	-- Natural, slightly muted colours.
-	terrain:SetMaterialColor(M.Grass, Color3.fromRGB(96, 128, 70))
-	terrain:SetMaterialColor(M.LeafyGrass, Color3.fromRGB(84, 116, 64))
-	terrain:SetMaterialColor(M.Ground, Color3.fromRGB(118, 98, 76))
+	-- Natural greens and earthy browns (like a real summer field, not a cartoon).
+	terrain:SetMaterialColor(M.Grass, Color3.fromRGB(104, 128, 62))
+	terrain:SetMaterialColor(M.LeafyGrass, Color3.fromRGB(82, 108, 52))
+	terrain:SetMaterialColor(M.Ground, Color3.fromRGB(112, 90, 66))
 	terrain:SetMaterialColor(M.Sand, Color3.fromRGB(198, 182, 142))
 	terrain:SetMaterialColor(M.Rock, Color3.fromRGB(112, 110, 108))
 	terrain:SetMaterialColor(M.Slate, Color3.fromRGB(96, 102, 96))
@@ -425,7 +432,7 @@ local function setLooks(terrain: Terrain)
 	terrain:SetMaterialColor(M.Pavement, Color3.fromRGB(145, 140, 134))
 	terrain:SetMaterialColor(M.Concrete, Color3.fromRGB(140, 140, 138))
 	terrain:SetMaterialColor(M.Sandstone, Color3.fromRGB(170, 145, 110))
-	terrain:SetMaterialColor(M.Mud, Color3.fromRGB(96, 82, 64))
+	terrain:SetMaterialColor(M.Mud, Color3.fromRGB(88, 70, 52))
 	terrain.WaterColor = Color3.fromRGB(38, 96, 118)
 	terrain.WaterTransparency = 0.6
 	terrain.WaterReflectance = 0.4
