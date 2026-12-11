@@ -98,8 +98,6 @@ Cosmetics.Outfits = {
 		Arms = Color3.fromRGB(46, 44, 58),
 		Legs = Color3.fromRGB(34, 34, 42),
 		Gear = {
-			{ Kind = "Helmet", Color = Color3.fromRGB(70, 66, 88), Material = PLASTIC },
-			{ Kind = "Visor", Color = Color3.fromRGB(120, 100, 170), Material = Enum.Material.Glass },
 			{ Kind = "Vest", Color = Color3.fromRGB(40, 40, 50), Material = FABRIC },
 			{ Kind = "Scarf", Color = Color3.fromRGB(96, 78, 130), Material = FABRIC },
 			{ Kind = "Gloves", Color = Color3.fromRGB(30, 30, 36), Material = FABRIC },
@@ -128,7 +126,6 @@ Cosmetics.Outfits = {
 		Arms = Color3.fromRGB(88, 84, 78),
 		Legs = Color3.fromRGB(70, 72, 80),
 		Gear = {
-			{ Kind = "Helmet", Color = Color3.fromRGB(196, 160, 60), Material = PLASTIC },
 			{ Kind = "Vest", Color = Color3.fromRGB(196, 110, 50), Material = FABRIC },
 			{ Kind = "Belt", Color = Color3.fromRGB(56, 44, 34), Material = PLASTIC },
 			{ Kind = "KneePads", Color = Color3.fromRGB(46, 46, 50), Material = PLASTIC },
@@ -219,7 +216,6 @@ Cosmetics.Outfits = {
 		Arms = Color3.fromRGB(70, 70, 74),
 		Legs = Color3.fromRGB(52, 52, 56),
 		Gear = {
-			{ Kind = "TacHelmet", Color = Color3.fromRGB(64, 64, 68), Material = PLASTIC },
 			{ Kind = "Headset", Color = Color3.fromRGB(36, 36, 40), Material = PLASTIC },
 			{ Kind = "Mask", Color = Color3.fromRGB(140, 74, 50), Material = FABRIC },
 			{ Kind = "ChestRig", Color = Color3.fromRGB(48, 48, 52), Material = FABRIC },
@@ -271,7 +267,6 @@ Cosmetics.Outfits = {
 		Arms = Color3.fromRGB(150, 140, 120),
 		Legs = Color3.fromRGB(74, 70, 66),
 		Gear = {
-			{ Kind = "Helmet", Color = Color3.fromRGB(196, 164, 70), Material = PLASTIC },
 			{ Kind = "Headset", Color = Color3.fromRGB(190, 100, 44), Material = PLASTIC },
 			{ Kind = "Vest", Color = Color3.fromRGB(176, 130, 56), Material = FABRIC, Accent = Color3.fromRGB(200, 200, 190) },
 			{ Kind = "Belt", Color = Color3.fromRGB(58, 52, 46), Material = PLASTIC },
@@ -306,8 +301,6 @@ Cosmetics.Outfits = {
 		Arms = Color3.fromRGB(64, 74, 92),
 		Legs = Color3.fromRGB(44, 50, 62),
 		Gear = {
-			{ Kind = "TacHelmet", Color = Color3.fromRGB(56, 64, 80), Material = PLASTIC },
-			{ Kind = "Visor", Color = Color3.fromRGB(110, 130, 170), Material = Enum.Material.Glass },
 			{ Kind = "Headset", Color = Color3.fromRGB(32, 34, 42), Material = PLASTIC },
 			{ Kind = "PlateCarrier", Color = Color3.fromRGB(46, 52, 66), Material = FABRIC, Accent = Color3.fromRGB(120, 100, 170) },
 			{ Kind = "ShoulderPads", Color = Color3.fromRGB(56, 64, 80), Material = PLASTIC },
@@ -365,7 +358,6 @@ Cosmetics.Outfits = {
 		Arms = Color3.fromRGB(30, 36, 38),
 		Legs = Color3.fromRGB(24, 28, 30),
 		Gear = {
-			{ Kind = "TacHelmet", Color = Color3.fromRGB(34, 40, 42), Material = PLASTIC, Accent = Color3.fromRGB(70, 160, 140) },
 			{ Kind = "Headset", Color = Color3.fromRGB(22, 24, 26), Material = PLASTIC },
 			{ Kind = "Mask", Color = Color3.fromRGB(20, 22, 24), Material = FABRIC },
 			{ Kind = "PlateCarrier", Color = Color3.fromRGB(26, 30, 32), Material = FABRIC, Accent = Color3.fromRGB(70, 160, 140) },
@@ -386,8 +378,6 @@ Cosmetics.Outfits = {
 		Arms = Color3.fromRGB(48, 50, 54),
 		Legs = Color3.fromRGB(36, 38, 42),
 		Gear = {
-			{ Kind = "TacHelmet", Color = Color3.fromRGB(70, 72, 78), Material = METAL },
-			{ Kind = "Visor", Color = Color3.fromRGB(150, 60, 50), Material = Enum.Material.Glass },
 			{ Kind = "Headset", Color = Color3.fromRGB(30, 30, 34), Material = PLASTIC },
 			{ Kind = "PlateCarrier", Color = Color3.fromRGB(62, 64, 70), Material = METAL, Accent = Color3.fromRGB(150, 60, 50) },
 			{ Kind = "ShoulderPads", Color = Color3.fromRGB(70, 72, 78), Material = METAL },
@@ -474,6 +464,163 @@ Cosmetics.GunSkins = {
 	{ Id = "Obsidian", Name = "Obsidian", Rarity = "Legendary", Primary = Color3.fromRGB(24, 22, 28), Secondary = Color3.fromRGB(90, 60, 120), Material = Enum.Material.Basalt },
 } :: { GunSkin }
 
+-- Armour camos: paint the helmet or chest plate you wear in a match (the armour itself is
+-- looted there). Same shape as a gun camo: a main colour, a second colour and a finish.
+export type ArmorCamo = GunSkin
+
+local function camoList(defaultName: string, defaultPrimary: Color3, defaultSecondary: Color3, list: { ArmorCamo }): { ArmorCamo }
+	table.insert(list, 1, { Id = "Standard", Name = defaultName, Primary = defaultPrimary, Secondary = defaultSecondary, Material = PLASTIC })
+	return list
+end
+
+Cosmetics.HelmetCamos = camoList("Standard Issue", Color3.fromRGB(84, 88, 70), Color3.fromRGB(52, 54, 46), {
+	{ Id = "Woodland", Name = "Woodland", Rarity = "Uncommon", Primary = Color3.fromRGB(70, 84, 56), Secondary = Color3.fromRGB(96, 78, 56), Material = FABRIC },
+	{ Id = "Desert", Name = "Desert", Rarity = "Uncommon", Primary = Color3.fromRGB(170, 150, 110), Secondary = Color3.fromRGB(120, 100, 72), Material = FABRIC },
+	{ Id = "Urban", Name = "Urban", Rarity = "Uncommon", Primary = Color3.fromRGB(110, 112, 116), Secondary = Color3.fromRGB(56, 58, 62), Material = PLASTIC },
+	{ Id = "Coyote", Name = "Coyote", Rarity = "Uncommon", Primary = Color3.fromRGB(140, 116, 82), Secondary = Color3.fromRGB(70, 60, 46), Material = PLASTIC },
+	{ Id = "Midnight", Name = "Midnight", Rarity = "Rare", Primary = Color3.fromRGB(34, 38, 48), Secondary = Color3.fromRGB(70, 76, 92), Material = PLASTIC },
+	{ Id = "Arctic", Name = "Arctic", Rarity = "Rare", Primary = Color3.fromRGB(200, 206, 212), Secondary = Color3.fromRGB(120, 128, 138), Material = PLASTIC },
+	{ Id = "Tiger", Name = "Tiger Stripe", Rarity = "Rare", Primary = Color3.fromRGB(150, 100, 52), Secondary = Color3.fromRGB(40, 36, 32), Material = FABRIC },
+	{ Id = "Riot", Name = "Riot", Rarity = "Rare", Primary = Color3.fromRGB(24, 26, 30), Secondary = Color3.fromRGB(150, 156, 166), Material = PLASTIC },
+	{ Id = "Carbon", Name = "Carbon", Rarity = "Epic", Primary = Color3.fromRGB(30, 30, 34), Secondary = Color3.fromRGB(62, 62, 68), Material = Enum.Material.DiamondPlate },
+	{ Id = "Bloodstone", Name = "Bloodstone", Rarity = "Epic", Primary = Color3.fromRGB(96, 34, 34), Secondary = Color3.fromRGB(30, 26, 28), Material = METAL },
+	{ Id = "Gilded", Name = "Gilded", Rarity = "Legendary", Primary = Color3.fromRGB(200, 160, 70), Secondary = Color3.fromRGB(60, 50, 34), Material = Enum.Material.Foil },
+})
+
+Cosmetics.ChestCamos = camoList("Standard Issue", Color3.fromRGB(80, 84, 68), Color3.fromRGB(48, 50, 44), {
+	{ Id = "Woodland", Name = "Woodland", Rarity = "Uncommon", Primary = Color3.fromRGB(70, 84, 56), Secondary = Color3.fromRGB(96, 78, 56), Material = FABRIC },
+	{ Id = "Desert", Name = "Desert", Rarity = "Uncommon", Primary = Color3.fromRGB(170, 150, 110), Secondary = Color3.fromRGB(120, 100, 72), Material = FABRIC },
+	{ Id = "Ranger", Name = "Ranger Green", Rarity = "Uncommon", Primary = Color3.fromRGB(60, 70, 52), Secondary = Color3.fromRGB(40, 44, 36), Material = FABRIC },
+	{ Id = "Slate", Name = "Slate", Rarity = "Uncommon", Primary = Color3.fromRGB(80, 86, 92), Secondary = Color3.fromRGB(46, 50, 54), Material = FABRIC },
+	{ Id = "Multicam", Name = "Multi-terrain", Rarity = "Rare", Primary = Color3.fromRGB(130, 120, 90), Secondary = Color3.fromRGB(80, 90, 62), Material = FABRIC },
+	{ Id = "Arctic", Name = "Arctic", Rarity = "Rare", Primary = Color3.fromRGB(200, 206, 212), Secondary = Color3.fromRGB(120, 128, 138), Material = FABRIC },
+	{ Id = "Navy", Name = "Navy", Rarity = "Rare", Primary = Color3.fromRGB(44, 56, 80), Secondary = Color3.fromRGB(90, 100, 120), Material = FABRIC },
+	{ Id = "Hazard", Name = "Hazard", Rarity = "Rare", Primary = Color3.fromRGB(176, 140, 50), Secondary = Color3.fromRGB(40, 40, 42), Material = PLASTIC },
+	{ Id = "Carbon", Name = "Carbon", Rarity = "Epic", Primary = Color3.fromRGB(30, 30, 34), Secondary = Color3.fromRGB(62, 62, 68), Material = Enum.Material.DiamondPlate },
+	{ Id = "Glacier", Name = "Glacier", Rarity = "Epic", Primary = Color3.fromRGB(150, 180, 196), Secondary = Color3.fromRGB(70, 90, 110), Material = PLASTIC },
+	{ Id = "Obsidian", Name = "Obsidian", Rarity = "Legendary", Primary = Color3.fromRGB(24, 22, 28), Secondary = Color3.fromRGB(90, 60, 120), Material = Enum.Material.Basalt },
+})
+
+-- Gliders: what you fly down on at the start of a match (the match does the flying). A glider
+-- is a shape; a glider camo paints it (Canopy = cloth, Accent = pattern, Frame = struts/bar).
+export type Glider = {
+	Id: string,
+	Name: string,
+	Shape: string, -- "Delta", "Parafoil", "Kite", "Swept", "Bat" or "Phoenix"
+	Rarity: string?,
+	Price: number?,
+	PricePoints: number?,
+}
+
+export type GliderCamo = {
+	Id: string,
+	Name: string,
+	Canopy: Color3,
+	Accent: Color3,
+	Frame: Color3,
+	Pattern: string?, -- "Stripe" (default), "Split", "Chevron" or "Tips"
+	Material: Enum.Material?,
+	Rarity: string?,
+	Price: number?,
+	PricePoints: number?,
+}
+
+Cosmetics.Gliders = {
+	{ Id = "Basic", Name = "Delta Glider", Shape = "Delta" },
+	{ Id = "Parafoil", Name = "Parafoil", Shape = "Parafoil", Rarity = "Uncommon" },
+	{ Id = "Kite", Name = "Box Kite", Shape = "Kite", Rarity = "Uncommon" },
+	{ Id = "Swept", Name = "Swept Wing", Shape = "Swept", Rarity = "Rare" },
+	{ Id = "Batwing", Name = "Batwing", Shape = "Bat", Rarity = "Epic" },
+	{ Id = "Phoenix", Name = "Phoenix", Shape = "Phoenix", Rarity = "Legendary" },
+} :: { Glider }
+
+Cosmetics.GliderCamos = {
+	{ Id = "Standard", Name = "Standard", Canopy = Color3.fromRGB(96, 100, 84), Accent = Color3.fromRGB(150, 150, 140), Frame = Color3.fromRGB(60, 62, 66) },
+	{ Id = "Signal", Name = "Signal", Rarity = "Uncommon", Canopy = Color3.fromRGB(160, 80, 60), Accent = Color3.fromRGB(220, 210, 190), Frame = Color3.fromRGB(60, 62, 66), Pattern = "Split" },
+	{ Id = "Dusk", Name = "Dusk", Rarity = "Uncommon", Canopy = Color3.fromRGB(70, 70, 100), Accent = Color3.fromRGB(190, 130, 90), Frame = Color3.fromRGB(40, 40, 44) },
+	{ Id = "Dune", Name = "Dune", Rarity = "Uncommon", Canopy = Color3.fromRGB(176, 156, 116), Accent = Color3.fromRGB(110, 90, 64), Frame = Color3.fromRGB(80, 70, 56), Pattern = "Tips" },
+	{ Id = "Field", Name = "Field", Rarity = "Uncommon", Canopy = Color3.fromRGB(70, 84, 56), Accent = Color3.fromRGB(40, 44, 36), Frame = Color3.fromRGB(50, 52, 50), Pattern = "Chevron" },
+	{ Id = "Coastal", Name = "Coastal", Rarity = "Rare", Canopy = Color3.fromRGB(60, 110, 140), Accent = Color3.fromRGB(230, 230, 220), Frame = Color3.fromRGB(170, 172, 176) },
+	{ Id = "Ember", Name = "Ember", Rarity = "Rare", Canopy = Color3.fromRGB(140, 50, 36), Accent = Color3.fromRGB(230, 150, 60), Frame = Color3.fromRGB(36, 34, 34), Pattern = "Chevron" },
+	{ Id = "Ranger", Name = "Ranger", Rarity = "Rare", Canopy = Color3.fromRGB(56, 72, 52), Accent = Color3.fromRGB(180, 160, 100), Frame = Color3.fromRGB(46, 46, 44), Pattern = "Split" },
+	{ Id = "Stormwing", Name = "Stormwing", Rarity = "Epic", Canopy = Color3.fromRGB(70, 50, 110), Accent = Color3.fromRGB(150, 110, 220), Frame = Color3.fromRGB(30, 30, 36), Pattern = "Chevron" },
+	{ Id = "Nightjar", Name = "Nightjar", Rarity = "Epic", Canopy = Color3.fromRGB(28, 30, 36), Accent = Color3.fromRGB(90, 160, 150), Frame = Color3.fromRGB(20, 20, 22), Pattern = "Tips" },
+	{ Id = "Blaze", Name = "Blaze", Rarity = "Legendary", Canopy = Color3.fromRGB(190, 100, 40), Accent = Color3.fromRGB(240, 200, 90), Frame = Color3.fromRGB(60, 40, 30), Pattern = "Chevron", Material = Enum.Material.Foil },
+} :: { GliderCamo }
+
+---------------------------------------------------------------------------
+-- Item of the Week: a matching set (outfit, helmet camo, chest plate camo, gun camo and an
+-- emote) that is only sold in its week. Set items are Epic (coins), so the whole set can be
+-- bought at once for less (SetDiscount). Sets take turns, one per week.
+---------------------------------------------------------------------------
+
+export type WeeklySet = {
+	Id: string,
+	Name: string,
+	Blurb: string,
+	Items: { [string]: string }, -- Category = item id
+}
+
+Cosmetics.SetDiscount = 0.2 -- the whole set costs 20% less than buying each piece
+Cosmetics.SetOrder = { "Outfit", "Helmet", "Chest", "GunSkin", "Emote" }
+
+-- One set's pieces. Each look is added to its normal list with Set = the set's id, which keeps
+-- it out of the daily Store (it's only sold in its week) but in the Locker once you own it.
+local function setPieces(id: string, name: string, colors: { Main: Color3, Dark: Color3, Light: Color3, Accent: Color3 }, gear: { Gear }, material: Enum.Material)
+	table.insert(Cosmetics.Outfits, {
+		Id = id,
+		Name = name,
+		Rarity = "Epic",
+		Set = id,
+		Head = SKIN,
+		Torso = colors.Main,
+		Arms = colors.Main,
+		Legs = colors.Dark,
+		Gear = gear,
+	} :: any)
+	table.insert(Cosmetics.HelmetCamos, { Id = id, Name = name, Rarity = "Epic", Set = id, Primary = colors.Main, Secondary = colors.Accent, Material = material } :: any)
+	table.insert(Cosmetics.ChestCamos, { Id = id, Name = name, Rarity = "Epic", Set = id, Primary = colors.Main, Secondary = colors.Dark, Material = material } :: any)
+	table.insert(Cosmetics.GunSkins, { Id = id, Name = name, Rarity = "Epic", Set = id, Primary = colors.Main, Secondary = colors.Accent, Material = material } :: any)
+end
+
+Cosmetics.WeeklySets = {
+	{ Id = "Wolfpack", Name = "Wolfpack", Blurb = "Grey and white winter kit.", Items = { Outfit = "Wolfpack", Helmet = "Wolfpack", Chest = "Wolfpack", GunSkin = "Wolfpack", Emote = "Signal" } },
+	{ Id = "Viper", Name = "Viper", Blurb = "Black and venom green.", Items = { Outfit = "Viper", Helmet = "Viper", Chest = "Viper", GunSkin = "Viper", Emote = "Drill" } },
+	{ Id = "Sandstorm", Name = "Sandstorm", Blurb = "Desert tan with burnt orange.", Items = { Outfit = "Sandstorm", Helmet = "Sandstorm", Chest = "Sandstorm", GunSkin = "Sandstorm", Emote = "Signal" } },
+	{ Id = "Crimson", Name = "Crimson", Blurb = "Deep red and gunmetal.", Items = { Outfit = "Crimson", Helmet = "Crimson", Chest = "Crimson", GunSkin = "Crimson", Emote = "Drill" } },
+} :: { WeeklySet }
+
+setPieces("Wolfpack", "Wolfpack", { Main = Color3.fromRGB(150, 154, 160), Dark = Color3.fromRGB(80, 84, 92), Light = Color3.fromRGB(210, 212, 214), Accent = Color3.fromRGB(210, 212, 214) }, {
+	{ Kind = "Hood", Color = Color3.fromRGB(190, 192, 196), Material = FABRIC, Accent = Color3.fromRGB(110, 114, 120) },
+	{ Kind = "Mask", Color = Color3.fromRGB(120, 124, 130), Material = FABRIC },
+	{ Kind = "ChestRig", Color = Color3.fromRGB(100, 104, 110), Material = FABRIC },
+	{ Kind = "Gloves", Color = Color3.fromRGB(60, 62, 68), Material = FABRIC },
+	{ Kind = "Boots", Color = Color3.fromRGB(70, 72, 78), Material = PLASTIC },
+}, FABRIC)
+setPieces("Viper", "Viper", { Main = Color3.fromRGB(40, 44, 40), Dark = Color3.fromRGB(26, 28, 26), Light = Color3.fromRGB(120, 170, 70), Accent = Color3.fromRGB(110, 160, 60) }, {
+	{ Kind = "Headset", Color = Color3.fromRGB(26, 28, 26), Material = PLASTIC },
+	{ Kind = "Mask", Color = Color3.fromRGB(34, 38, 34), Material = FABRIC },
+	{ Kind = "ChestRig", Color = Color3.fromRGB(46, 52, 44), Material = FABRIC, Accent = Color3.fromRGB(110, 160, 60) },
+	{ Kind = "GlowLines", Color = Color3.fromRGB(110, 160, 60), Material = Enum.Material.Neon },
+	{ Kind = "Gloves", Color = Color3.fromRGB(24, 26, 24), Material = FABRIC },
+	{ Kind = "Boots", Color = Color3.fromRGB(30, 32, 30), Material = PLASTIC },
+}, PLASTIC)
+setPieces("Sandstorm", "Sandstorm", { Main = Color3.fromRGB(170, 146, 106), Dark = Color3.fromRGB(110, 90, 64), Light = Color3.fromRGB(210, 190, 150), Accent = Color3.fromRGB(176, 96, 50) }, {
+	{ Kind = "Brimmed", Color = Color3.fromRGB(150, 126, 88), Material = FABRIC, Accent = Color3.fromRGB(176, 96, 50) },
+	{ Kind = "Goggles", Color = Color3.fromRGB(70, 60, 46), Material = PLASTIC, Accent = Color3.fromRGB(200, 120, 50) },
+	{ Kind = "Scarf", Color = Color3.fromRGB(176, 96, 50), Material = FABRIC },
+	{ Kind = "Bandolier", Color = Color3.fromRGB(110, 90, 64), Material = FABRIC, Accent = Color3.fromRGB(176, 140, 70) },
+	{ Kind = "Gloves", Color = Color3.fromRGB(120, 100, 72), Material = FABRIC },
+	{ Kind = "Boots", Color = Color3.fromRGB(90, 70, 50), Material = PLASTIC },
+}, FABRIC)
+setPieces("Crimson", "Crimson", { Main = Color3.fromRGB(110, 36, 36), Dark = Color3.fromRGB(54, 56, 60), Light = Color3.fromRGB(170, 60, 56), Accent = Color3.fromRGB(60, 62, 68) }, {
+	{ Kind = "Headset", Color = Color3.fromRGB(40, 40, 44), Material = PLASTIC },
+	{ Kind = "Coat", Color = Color3.fromRGB(90, 30, 30), Material = FABRIC, Accent = Color3.fromRGB(60, 62, 68) },
+	{ Kind = "Holster", Color = Color3.fromRGB(40, 40, 44), Material = FABRIC },
+	{ Kind = "Gloves", Color = Color3.fromRGB(30, 30, 34), Material = FABRIC },
+	{ Kind = "Boots", Color = Color3.fromRGB(34, 34, 38), Material = PLASTIC },
+}, METAL)
+
 ---------------------------------------------------------------------------
 -- Rarity and prices
 ---------------------------------------------------------------------------
@@ -494,6 +641,10 @@ Cosmetics.Prices = {
 	GunSkin = { Uncommon = 800, Rare = 1200, Epic = 1800, Legendary = 700 },
 	Breaker = { Uncommon = 500, Rare = 800, Epic = 1200, Legendary = 400 },
 	Emote = { Uncommon = 400, Rare = 700, Epic = 1000, Legendary = 400 },
+	Helmet = { Uncommon = 700, Rare = 1100, Epic = 1600, Legendary = 600 },
+	Chest = { Uncommon = 800, Rare = 1200, Epic = 1800, Legendary = 700 },
+	Glider = { Uncommon = 1000, Rare = 1500, Epic = 2200, Legendary = 900 },
+	GliderCamo = { Uncommon = 500, Rare = 800, Epic = 1200, Legendary = 500 },
 }
 
 -- Emotes live in Shared.Emotes (with their animations); the Locker and Store list them here.
@@ -505,6 +656,10 @@ local LISTS = {
 	GunSkin = Cosmetics.GunSkins,
 	Breaker = Cosmetics.BreakerSkins,
 	Emote = Cosmetics.Emotes,
+	Helmet = Cosmetics.HelmetCamos,
+	Chest = Cosmetics.ChestCamos,
+	Glider = Cosmetics.Gliders,
+	GliderCamo = Cosmetics.GliderCamos,
 }
 for category, items in LISTS do
 	for _, item in items :: { any } do
@@ -530,11 +685,32 @@ end
 ---------------------------------------------------------------------------
 
 -- The four Locker slots. Each player's pick is saved as player attribute Equipped<Slot>.
-Cosmetics.Categories = { "Outfit", "Backpack", "GunSkin", "Breaker", "Emote" }
-Cosmetics.CategoryNames = { Outfit = "OUTFIT", Backpack = "BACKPACK", GunSkin = "GUN CAMO", Breaker = "MELEE CAMO", Emote = "EMOTE" }
+-- Helmet and Chest are camos for the armour you loot in a match; Glider is the glider you drop on.
+Cosmetics.Categories = { "Outfit", "Backpack", "GunSkin", "Breaker", "Emote", "Helmet", "Chest", "Glider", "GliderCamo" }
+Cosmetics.CategoryNames = {
+	Outfit = "OUTFIT",
+	Backpack = "BACKPACK",
+	GunSkin = "GUN CAMO",
+	Breaker = "MELEE CAMO",
+	Emote = "EMOTE",
+	Helmet = "HELMET CAMO",
+	Chest = "CHEST PLATE CAMO",
+	Glider = "GLIDER",
+	GliderCamo = "GLIDER CAMO",
+}
 -- Section titles in the Store.
-Cosmetics.StoreSectionNames = { Outfit = "OUTFITS", Backpack = "BACKPACKS", GunSkin = "GUN CAMOS", Breaker = "MELEE CAMOS", Emote = "EMOTES" }
-Cosmetics.Defaults = { Outfit = "Avatar", Backpack = "None", GunSkin = "Factory", Breaker = "Classic", Emote = "Wave" }
+Cosmetics.StoreSectionNames = {
+	Outfit = "OUTFITS",
+	Backpack = "BACKPACKS",
+	GunSkin = "GUN CAMOS",
+	Breaker = "MELEE CAMOS",
+	Emote = "EMOTES",
+	Helmet = "HELMET CAMOS",
+	Chest = "CHEST PLATE CAMOS",
+	Glider = "GLIDERS",
+	GliderCamo = "GLIDER CAMOS",
+}
+Cosmetics.Defaults = { Outfit = "Avatar", Backpack = "None", GunSkin = "Factory", Breaker = "Classic", Emote = "Wave", Helmet = "Standard", Chest = "Standard", Glider = "Basic", GliderCamo = "Standard" }
 
 -- How many items of each kind are in the Store each day, and how often they change.
 Cosmetics.ShopPerCategory = 3
@@ -551,6 +727,14 @@ function Cosmetics.list(category: string): { any }
 		return Cosmetics.BreakerSkins
 	elseif category == "Emote" then
 		return Cosmetics.Emotes
+	elseif category == "Helmet" then
+		return Cosmetics.HelmetCamos
+	elseif category == "Chest" then
+		return Cosmetics.ChestCamos
+	elseif category == "Glider" then
+		return Cosmetics.Gliders
+	elseif category == "GliderCamo" then
+		return Cosmetics.GliderCamos
 	end
 	return {}
 end
@@ -583,8 +767,12 @@ function Cosmetics.swatch(category: string, item: any): { Color3 }
 		return { Color3.fromRGB(90, 90, 110) }
 	elseif category == "Backpack" then
 		return if item.Gear then { item.Gear.Color } else { Color3.fromRGB(50, 52, 60) }
-	elseif category == "GunSkin" then
+	elseif category == "GunSkin" or category == "Helmet" or category == "Chest" then
 		return if item.Primary then { item.Primary, item.Secondary } else { Color3.fromRGB(46, 48, 52), Color3.fromRGB(88, 92, 98) }
+	elseif category == "GliderCamo" then
+		return { item.Canopy, item.Accent, item.Frame }
+	elseif category == "Glider" then
+		return { Cosmetics.RarityColors[item.Rarity] or Color3.fromRGB(96, 100, 84), Color3.fromRGB(60, 62, 66) }
 	elseif category == "Emote" then
 		return { Cosmetics.RarityColors[item.Rarity] or Color3.fromRGB(90, 92, 104) }
 	end
@@ -662,7 +850,7 @@ function Cosmetics.shopItems(rotation: number): { { Category: string, Id: string
 		local top: { string } = {}
 		local rest: { string } = {}
 		for _, item in Cosmetics.list(category) do
-			if item.Price or item.PricePoints then
+			if (item.Price or item.PricePoints) and not item.Set then
 				table.insert(if TOP_RARITY[item.Rarity or ""] then top else rest, item.Id)
 			end
 		end
@@ -681,7 +869,65 @@ function Cosmetics.shopItems(rotation: number): { { Category: string, Id: string
 	return picks
 end
 
+-- Item of the Week: one Epic or Legendary item from any section, changing every Monday at
+-- 00:00 (server time, UTC). Works through every top item before any comes back.
+Cosmetics.WeekSeconds = 7 * 24 * 60 * 60
+local WEEK_START = 4 * 24 * 60 * 60 -- 1 Jan 1970 was a Thursday; the first Monday is 4 days later
+
+function Cosmetics.weekNumber(serverTime: number): number
+	return math.floor((serverTime - WEEK_START) / Cosmetics.WeekSeconds)
+end
+
+-- When the current week's item changes (server time).
+function Cosmetics.weekEnds(serverTime: number): number
+	return (Cosmetics.weekNumber(serverTime) + 1) * Cosmetics.WeekSeconds + WEEK_START
+end
+
+function Cosmetics.weeklySet(serverTime: number): WeeklySet?
+	local sets = Cosmetics.WeeklySets
+	if #sets == 0 then
+		return nil
+	end
+	return sets[Cosmetics.weekNumber(serverTime) % #sets + 1]
+end
+
+-- The set's pieces in Store order, each as { Category, Id, Item }.
+function Cosmetics.setItems(set: WeeklySet): { { Category: string, Id: string, Item: any } }
+	local pieces = {}
+	for _, category in Cosmetics.SetOrder do
+		local id = set.Items[category]
+		local item = id and Cosmetics.find(category, id)
+		if item then
+			table.insert(pieces, { Category = category, Id = id :: string, Item = item })
+		end
+	end
+	return pieces
+end
+
+-- Coins for the pieces of the set you don't own yet, with the set discount (nil if you own
+-- them all). Only coin-priced pieces count.
+function Cosmetics.setPrice(set: WeeklySet, owned: { [string]: boolean }): number?
+	local total, missing = 0, 0
+	for _, piece in Cosmetics.setItems(set) do
+		if not Cosmetics.owns(owned, piece.Category, piece.Id) and piece.Item.Price then
+			total += piece.Item.Price
+			missing += 1
+		end
+	end
+	if missing == 0 then
+		return nil
+	end
+	if missing == 1 then
+		return total
+	end
+	return math.floor(total * (1 - Cosmetics.SetDiscount) / 10 + 0.5) * 10
+end
+
 function Cosmetics.inShop(serverTime: number, category: string, id: string): boolean
+	local set = Cosmetics.weeklySet(serverTime)
+	if set and set.Items[category] == id then
+		return true
+	end
 	for _, entry in Cosmetics.shopItems(Cosmetics.shopRotation(serverTime)) do
 		if entry.Category == category and entry.Id == id then
 			return true
@@ -1192,6 +1438,249 @@ function Cosmetics.applyOutfit(player: Player, humanoid: Humanoid, outfitId: str
 	if not ok then
 		warn(`[RUSH] Couldn't apply outfit: {err}`)
 	end
+end
+
+---------------------------------------------------------------------------
+-- Armour and gliders (shared: the lobby previews them, the match puts them on players).
+---------------------------------------------------------------------------
+
+-- Paints armour pieces with a camo: the main shell keeps the main colour, the trim (straps,
+-- rails, pads) takes the second colour. Dark details and glass lenses keep their colours.
+local function paintArmor(folder: Model, camo: ArmorCamo, main: Color3)
+	for _, part in folder:GetDescendants() do
+		if part:IsA("BasePart") and part.Material ~= Enum.Material.Glass and part.Color ~= DARK then
+			if part.Color ~= main then
+				part.Color = camo.Secondary or main
+			end
+			part.Material = camo.Material or part.Material
+		end
+	end
+end
+
+-- Hides or shows outfit gear that would clash with armour (helmets were removed from outfits,
+-- but hats and plate carriers would poke through).
+local function hideOutfitGear(character: Model, kinds: { [string]: boolean }, hidden: boolean)
+	local gear = character:FindFirstChild("RushGear")
+	if not gear then
+		return
+	end
+	for _, part in gear:GetDescendants() do
+		if part:IsA("BasePart") and kinds[part.Name] then
+			if hidden then
+				if part:GetAttribute("RushTransparency") == nil then
+					part:SetAttribute("RushTransparency", part.Transparency)
+				end
+				part.Transparency = 1
+			else
+				local before = part:GetAttribute("RushTransparency")
+				part.Transparency = if type(before) == "number" then before else 0
+				part:SetAttribute("RushTransparency", nil)
+			end
+		end
+	end
+end
+
+local HEAD_CLASH = { Cap = true, Beanie = true, Brimmed = true, Helmet = true }
+local CHEST_CLASH = { PlateCarrier = true, ChestRig = true, Vest = true }
+
+-- Puts a helmet on the character, painted with a helmet camo (camoId nil = Standard).
+-- tier 1 = light helmet, 2 = combat helmet (default), 3 = combat helmet with night vision.
+-- Calling it again replaces the old one. Returns the helmet model ("RushHelmet").
+function Cosmetics.wearHelmet(character: Model, camoId: string?, tier: number?): Model?
+	Cosmetics.removeHelmet(character)
+	local camo = (Cosmetics.find("Helmet", camoId) or Cosmetics.HelmetCamos[1]) :: ArmorCamo
+	local main = camo.Primary or Color3.fromRGB(84, 88, 70)
+	local folder = Instance.new("Model")
+	folder.Name = "RushHelmet"
+	folder.Parent = character
+	local level = tier or 2
+	if level <= 1 then
+		buildGear(character, folder, { Kind = "Helmet", Color = main, Material = camo.Material })
+	else
+		buildGear(character, folder, { Kind = "TacHelmet", Color = main, Material = camo.Material, Accent = if level >= 3 then Color3.fromRGB(80, 170, 120) else nil })
+	end
+	paintArmor(folder, camo, main)
+	hideOutfitGear(character, HEAD_CLASH, true)
+	return folder
+end
+
+function Cosmetics.removeHelmet(character: Model)
+	local old = character:FindFirstChild("RushHelmet")
+	if old then
+		old:Destroy()
+		hideOutfitGear(character, HEAD_CLASH, false)
+	end
+end
+
+-- Puts a chest plate on the character, painted with a chest plate camo (camoId nil = Standard).
+-- tier 1 = soft vest, 2 = plate carrier (default), 3 = plate carrier with shoulder guards.
+-- Returns the model ("RushChestPlate").
+function Cosmetics.wearChestPlate(character: Model, camoId: string?, tier: number?): Model?
+	Cosmetics.removeChestPlate(character)
+	local camo = (Cosmetics.find("Chest", camoId) or Cosmetics.ChestCamos[1]) :: ArmorCamo
+	local main = camo.Primary or Color3.fromRGB(80, 84, 68)
+	local folder = Instance.new("Model")
+	folder.Name = "RushChestPlate"
+	folder.Parent = character
+	local level = tier or 2
+	if level <= 1 then
+		buildGear(character, folder, { Kind = "Vest", Color = main, Material = camo.Material })
+	else
+		buildGear(character, folder, { Kind = "PlateCarrier", Color = main, Material = camo.Material })
+		if level >= 3 then
+			buildGear(character, folder, { Kind = "ShoulderPads", Color = main, Material = camo.Material })
+		end
+	end
+	paintArmor(folder, camo, main)
+	hideOutfitGear(character, CHEST_CLASH, true)
+	return folder
+end
+
+function Cosmetics.removeChestPlate(character: Model)
+	local old = character:FindFirstChild("RushChestPlate")
+	if old then
+		old:Destroy()
+		hideOutfitGear(character, CHEST_CLASH, false)
+	end
+end
+
+-- Both at once: a camo id puts that piece on, nil takes it off.
+function Cosmetics.applyArmor(character: Model, helmetCamo: string?, chestCamo: string?, helmetTier: number?, chestTier: number?)
+	if helmetCamo then
+		Cosmetics.wearHelmet(character, helmetCamo, helmetTier)
+	else
+		Cosmetics.removeHelmet(character)
+	end
+	if chestCamo then
+		Cosmetics.wearChestPlate(character, chestCamo, chestTier)
+	else
+		Cosmetics.removeChestPlate(character)
+	end
+end
+
+-- Builds a glider (shape from gliderId, colours from camoId), not parented. Its PrimaryPart
+-- "Root" (invisible, 1x1x1) is where the player's hands hold the bar: weld the Root to the
+-- character's upper torso with the canopy above the head. The front is -Z, about 10 studs wide.
+-- All parts are unanchored, massless and don't collide.
+function Cosmetics.buildGlider(gliderId: string?, camoId: string?): Model
+	local glider = (Cosmetics.find("Glider", gliderId) or Cosmetics.Gliders[1]) :: Glider
+	local camo = (Cosmetics.find("GliderCamo", camoId) or Cosmetics.GliderCamos[1]) :: GliderCamo
+	local model = Instance.new("Model")
+	model.Name = "RushGlider"
+	local root = Instance.new("Part")
+	root.Name = "Root"
+	root.Size = Vector3.new(1, 1, 1)
+	root.Transparency = 1
+	root.CanCollide = false
+	root.CanQuery = false
+	root.CanTouch = false
+	root.Massless = true
+	root.CFrame = CFrame.new()
+	root.Parent = model
+	model.PrimaryPart = root
+	local cloth = camo.Material or FABRIC
+	local function piece(size: Vector3, at: CFrame, color: Color3, material: Enum.Material, shape: Enum.PartType?): Part
+		local part = Instance.new("Part")
+		part.Size = size
+		part.CFrame = at
+		part.Color = color
+		part.Material = material
+		if shape then
+			part.Shape = shape
+		end
+		part.TopSurface = Enum.SurfaceType.Smooth
+		part.BottomSurface = Enum.SurfaceType.Smooth
+		part.CanCollide = false
+		part.CanQuery = false
+		part.CanTouch = false
+		part.Massless = true
+		part.CastShadow = false
+		local weld = Instance.new("WeldConstraint")
+		weld.Part0 = root
+		weld.Part1 = part
+		weld.Parent = part
+		part.Parent = model
+		return part
+	end
+	local pattern = camo.Pattern or "Stripe"
+	-- A wing panel from the centre out to one side: `span` long, `chord` deep, swept back by
+	-- `sweep` degrees and tilted up by `dihedral`. Pattern bands go on top of it.
+	local function wing(side: number, span: number, chord: number, sweep: number, dihedral: number, height: number)
+		local base = CFrame.new(0, height, 0) * CFrame.Angles(0, math.rad(-side * sweep), 0) * CFrame.Angles(0, 0, math.rad(side * dihedral))
+		local center = base * CFrame.new(side * span / 2, 0, 0)
+		piece(Vector3.new(span, 0.08, chord), center, camo.Canopy, cloth)
+		if pattern == "Stripe" then
+			piece(Vector3.new(span * 0.96, 0.1, chord * 0.14), center * CFrame.new(0, 0, -chord * 0.2), camo.Accent, cloth)
+		elseif pattern == "Split" then
+			piece(Vector3.new(span * 0.5, 0.1, chord * 0.98), center * CFrame.new(side * span * 0.25, 0, 0), camo.Accent, cloth)
+		elseif pattern == "Chevron" then
+			for i = 0, 2 do
+				piece(Vector3.new(span * 0.9, 0.1, chord * 0.08), center * CFrame.new(0, 0, chord * (-0.3 + i * 0.25)), camo.Accent, cloth)
+			end
+		elseif pattern == "Tips" then
+			piece(Vector3.new(span * 0.22, 0.1, chord * 0.98), center * CFrame.new(side * span * 0.39, 0, 0), camo.Accent, cloth)
+		end
+		-- Leading-edge spar.
+		piece(Vector3.new(span, 0.14, 0.14), center * CFrame.new(0, -0.05, -chord / 2), camo.Frame, METAL)
+		return center
+	end
+	local shape = glider.Shape
+	local top = 4.2
+	if shape == "Parafoil" then
+		-- Curved cell canopy high up on lines.
+		for i = -3, 3 do
+			local angle = i * 9
+			local at = CFrame.new(0, top + 2.4, 0) * CFrame.Angles(0, 0, math.rad(angle)) * CFrame.new(0, 3, 0)
+			local color = if (pattern == "Split" and i > 0) or (pattern == "Tips" and math.abs(i) == 3) or (pattern ~= "Split" and pattern ~= "Tips" and i % 2 == 0) then camo.Accent else camo.Canopy
+			piece(Vector3.new(1.5, 0.35, 3.2), at, color, cloth)
+		end
+		for _, side in { -1, 1 } do
+			for _, z in { -1.2, 1.2 } do
+				local from = Vector3.new(0, 0.9, 0)
+				local to = Vector3.new(side * 4.2, top + 4.7, z)
+				local mid = (from + to) / 2
+				piece(Vector3.new(0.05, (to - from).Magnitude, 0.05), CFrame.lookAt(mid, to) * CFrame.Angles(math.rad(90), 0, 0), camo.Frame, PLASTIC)
+			end
+		end
+	else
+		local span, chord, sweep, dihedral = 5, 2.6, 28, 6
+		if shape == "Kite" then
+			span, chord, sweep, dihedral = 4.2, 3.4, 10, 2
+		elseif shape == "Swept" then
+			span, chord, sweep, dihedral = 5.4, 1.9, 40, 4
+		elseif shape == "Bat" then
+			span, chord, sweep, dihedral = 5, 2.4, 18, 10
+		elseif shape == "Phoenix" then
+			span, chord, sweep, dihedral = 5.2, 2.2, 30, 12
+		end
+		for _, side in { -1, 1 } do
+			local center = wing(side, span, chord, sweep, dihedral, top)
+			if shape == "Bat" then
+				-- Scalloped trailing edge: dark notches.
+				for i = -1, 1 do
+					piece(Vector3.new(span * 0.18, 0.1, 0.5), center * CFrame.new(i * span * 0.3, 0, chord / 2 + 0.2), camo.Canopy:Lerp(Color3.new(0, 0, 0), 0.2), cloth)
+				end
+			elseif shape == "Phoenix" then
+				-- Feather tips fanning out past the wing.
+				for i = 0, 3 do
+					piece(Vector3.new(1.4, 0.06, 0.32), center * CFrame.new(side * (span / 2 + 0.4), 0, -chord * 0.3 + i * 0.42) * CFrame.Angles(0, math.rad(side * (10 + i * 12)), 0), if i % 2 == 0 then camo.Accent else camo.Canopy, cloth)
+				end
+			elseif shape == "Kite" then
+				piece(Vector3.new(0.1, 1.4, 0.1), center * CFrame.new(side * span * 0.45, -0.7, 0), camo.Frame, METAL)
+			end
+		end
+		-- Keel down the middle, then the A-frame down to the control bar in front of the hands.
+		piece(Vector3.new(0.16, 0.16, chord + 1.6), CFrame.new(0, top, 0.3), camo.Frame, METAL)
+		for _, side in { -1, 1 } do
+			local from = Vector3.new(side * 0.9, 0.6, -0.9)
+			local to = Vector3.new(0, top, -0.3)
+			local mid = (from + to) / 2
+			piece(Vector3.new(0.12, (to - from).Magnitude, 0.12), CFrame.lookAt(mid, to) * CFrame.Angles(math.rad(90), 0, 0), camo.Frame, METAL)
+		end
+	end
+	-- Control bar the hands hold.
+	piece(Vector3.new(2, 0.14, 0.14), CFrame.new(0, 0.6, -0.9), camo.Frame, METAL)
+	return model
 end
 
 -- Puts FREDO's own model for `itemId` (if there is one) into `holder`, welded to the hand.

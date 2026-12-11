@@ -23,6 +23,7 @@ local NAMES = {
 	"SetAttachment", -- (gun: string, slot: string, id: string?) Gunsmith: fit an unlocked attachment, nil = stock
 	"BuyAttachment", -- (gun: string, id: string) Gunsmith: unlock an attachment early with coins
 	"BuyAttachments", -- (gun: string, ids: { string }) Gunsmith: buy every previewed attachment at once
+	"BuySet", -- (setId: string) buy every piece of this week's set you don't own, at the set price
 
 	-- Server -> client
 	"Tracer", -- (from: Vector3, hits: {Vector3}) draw bullet lines

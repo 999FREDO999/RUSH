@@ -173,6 +173,10 @@ local function onMatchFound(code: string, userIds: { number })
 			Backpack = player:GetAttribute("EquippedBackpack"),
 			GunSkin = player:GetAttribute("EquippedGunSkin"),
 			Breaker = player:GetAttribute("EquippedBreaker"),
+			Helmet = player:GetAttribute("EquippedHelmet"),
+			Chest = player:GetAttribute("EquippedChest"),
+			Glider = player:GetAttribute("EquippedGlider"),
+			GliderCamo = player:GetAttribute("EquippedGliderCamo"),
 			Builds = player:GetAttribute("GunBuilds"), -- Gunsmith builds (JSON text)
 		}
 	end

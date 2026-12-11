@@ -80,6 +80,43 @@ local function buy(player: Player, category: any, id: any)
 	busy[player] = nil
 end
 
+-- Item of the Week: buys every piece of this week's set you don't own yet, for the set price.
+local function buySet(player: Player, setId: any)
+	local data = PlayerData.get(player)
+	if not data or busy[player] or type(setId) ~= "string" then
+		return
+	end
+	local set = Cosmetics.weeklySet(workspace:GetServerTimeNow())
+	if not set or set.Id ~= setId then
+		toast(player, "That set has left the Store.")
+		return
+	end
+	local price = Cosmetics.setPrice(set, data.Owned)
+	if not price then
+		toast(player, "You already own the whole set.")
+		return
+	end
+	if data.Coins < price then
+		toast(player, `You need {price - data.Coins} more coins. Earn them in matches, or buy them in the Store.`)
+		return
+	end
+	data.Coins -= price
+	for _, piece in Cosmetics.setItems(set) do
+		if piece.Item.Price and not Cosmetics.owns(data.Owned, piece.Category, piece.Id) then
+			data.Owned[`{piece.Category}:{piece.Id}`] = true
+			if piece.Category ~= "Emote" then
+				data.Equipped[piece.Category] = piece.Id
+			end
+		end
+	end
+	changed(player)
+	toast(player, `The {set.Name} set is yours, and it's equipped.`)
+	busy[player] = true
+	PlayerData.save(player)
+	dirty[player] = nil
+	busy[player] = nil
+end
+
 -- Stars or unstars an item you own (Locker favourites).
 local function favourite(player: Player, category: any, id: any)
 	local data = PlayerData.get(player)
@@ -301,6 +338,7 @@ end
 function Shop.init()
 	Remotes.get("Equip").OnServerEvent:Connect(equip)
 	Remotes.get("Buy").OnServerEvent:Connect(buy)
+	Remotes.get("BuySet").OnServerEvent:Connect(buySet)
 	Remotes.get("BuyCoins").OnServerEvent:Connect(buyCoins)
 	Remotes.get("BuyPoints").OnServerEvent:Connect(buyPoints)
 	Remotes.get("BuyLockpick").OnServerEvent:Connect(buyLockpick)
