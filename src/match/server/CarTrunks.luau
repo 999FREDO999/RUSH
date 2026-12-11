@@ -1,10 +1,14 @@
 --!strict
 -- Loot in car boots: each game about 2 in 10 cars (CarTrunks.Chance) get a boot you can
--- search: hold E for 1.5 seconds, the boot swings open and 1-2 items drop behind the car.
+-- search: hold E for 1.5 seconds, the boot swings open and one gun plus a little ammo drops
+-- behind the car.
 -- Which cars is rolled fresh every game. The boot lid and its prompt are made in Kit.car.
 
 local TweenService = game:GetService("TweenService")
 
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Items = require(ReplicatedStorage.Shared.Items)
 local Loot = require(script.Parent.Loot)
 
 local CarTrunks = {}
@@ -55,11 +59,13 @@ local function open(prompt: ProximityPrompt, player: Player)
 	TweenService:Create(lid, SWING, { CFrame = closed * offset }):Play()
 	local car = lid.Parent or lid
 	local base = groundBehind(lid, car)
-	local spots = { { Position = base, Tier = "high" } }
-	if rng:NextNumber() < 0.5 then
-		table.insert(spots, { Position = base + Vector3.new(rng:NextNumber(-2, 2), 0, rng:NextNumber(-2, 2)), Tier = "medium" })
-	end
-	Loot.spawnFromSpots(spots)
+	-- Exactly one gun and a bit of matching ammo (FREDO).
+	local weaponId = Items.pickWeighted(Items.WeaponWeights, rng).Id
+	local def = Items.Defs[weaponId]
+	Loot.dropItem(weaponId, base, { Rarity = Items.rollRarity(rng, 0.5), Mag = def.MagSize })
+	local ammoId = Items.AmmoPickupFor[def.AmmoType]
+	local amount = math.max(1, math.floor(Items.Defs[ammoId].Amount / 2))
+	Loot.dropItem(ammoId, base + Vector3.new(rng:NextNumber(-2, 2), 0, rng:NextNumber(-2, 2)), { Amount = amount })
 end
 
 -- Closes every boot and picks which cars have loot this game.
