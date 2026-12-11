@@ -381,11 +381,16 @@ end
 -- Turning your character in the Locker. yaw 0 = facing the camera, pi = showing its back.
 local yaw = 0
 local targetYaw = 0
+-- What your character holds in the Locker and Store: the Breaker, or a gun after you look
+-- at gun camos. previewCamo is a camo you tapped in the Store to try it before buying.
+local heldSlot = "Breaker"
+local previewCamo: { Category: string, Id: string }? = nil
 local function showOff(category: string)
 	if category == "Backpack" then
 		targetYaw = math.pi -- turn round to show the back
-	elseif category == "Breaker" then
+	elseif category == "Breaker" or category == "GunSkin" then
 		targetYaw = -0.75 -- three-quarter view of the right hand
+		heldSlot = category
 	elseif category == "Outfit" then
 		targetYaw = 0
 	end
@@ -453,8 +458,8 @@ end
 local storePage = makePage("STORE")
 local storeScroll = scrollPage(storePage)
 -- Leave room at the top for the section buttons.
-storeScroll.Position = UDim2.fromOffset(0, 46)
-storeScroll.Size = UDim2.new(1, 0, 1, -46)
+storeScroll.Position = UDim2.fromOffset(0, 70)
+storeScroll.Size = UDim2.new(1, 0, 1, -70)
 local rotationLabel: TextLabel
 local shownRotation = -1
 local sectionAnchors: { [string]: GuiObject } = {}
@@ -462,19 +467,19 @@ local sectionAnchors: { [string]: GuiObject } = {}
 local SECTION_INFO = {
 	Outfit = "Body colours and gear. Worn in the lobby and in matches.",
 	Backpack = "Sits on your back in the lobby and in matches.",
-	Breaker = "Paints your Breaker, the melee you always carry.",
-	GunSkin = "Paints every gun you pick up in a match.",
+	Breaker = "Paints your Breaker, the melee you always carry. Tap the colours to try one.",
+	GunSkin = "Paints every gun you pick up in a match. Tap the colours to try one.",
 }
 local STORE_ORDER = { "Outfit", "Backpack", "Breaker", "GunSkin" }
 
 -- Section buttons above the Store: tap one to jump to it.
 local jumpBar = create("Frame", {
-	Size = UDim2.new(1, 0, 0, 38),
+	Size = UDim2.new(1, 0, 0, 62),
 	BackgroundTransparency = 1,
 	Parent = storePage,
 }, {
 	create("UIGridLayout", {
-		CellSize = UDim2.new(1 / 4, -5, 0, 17),
+		CellSize = UDim2.new(1 / 4, -5, 0, 28),
 		CellPadding = UDim2.fromOffset(6, 4),
 		SortOrder = Enum.SortOrder.LayoutOrder,
 	}),
@@ -482,23 +487,34 @@ local jumpBar = create("Frame", {
 local JUMPS = {
 	{ "OUTFITS", "Outfit" },
 	{ "BACKPACKS", "Backpack" },
-	{ "MELEE CAMOS", "Breaker" },
-	{ "GUN CAMOS", "GunSkin" },
+	{ "MELEE", "Breaker" },
+	{ "GUNS", "GunSkin" },
 	{ "LOCKPICKS", "Lockpick" },
 	{ "GET RP", "Points" },
 	{ "GET COINS", "Coins" },
 }
+local jumpButtons: { [string]: TextButton } = {}
+local function jumpColor(key: string): Color3
+	return if key == "Points" then POINTS elseif key == "Coins" then COIN else WHITE
+end
 for order, jump in JUMPS do
 	local button = create("TextButton", {
 		BackgroundColor3 = PANEL,
 		BackgroundTransparency = 0.25,
+		AutoButtonColor = false,
 		Font = FONT_HEAVY,
 		Text = jump[1],
-		TextSize = 12,
-		TextColor3 = if jump[2] == "Points" then POINTS elseif jump[2] == "Coins" then COIN else WHITE,
+		TextScaled = true,
+		TextColor3 = jumpColor(jump[2]),
 		LayoutOrder = order,
 		Parent = jumpBar,
-	}, { create("UICorner", { CornerRadius = UDim.new(0.5, 0) }), create("UIStroke", { Color = WHITE, Transparency = 0.85, Thickness = 1, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }) })
+	}, {
+		create("UICorner", { CornerRadius = UDim.new(0.5, 0) }),
+		create("UIStroke", { Color = WHITE, Transparency = 0.85, Thickness = 1, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }),
+		create("UITextSizeConstraint", { MaxTextSize = 16 }),
+		create("UIPadding", { PaddingTop = UDim.new(0, 6), PaddingBottom = UDim.new(0, 6), PaddingLeft = UDim.new(0, 4), PaddingRight = UDim.new(0, 4) }),
+	})
+	jumpButtons[jump[2]] = button
 	button.Activated:Connect(function()
 		local anchor = sectionAnchors[jump[2]]
 		if anchor then
@@ -507,6 +523,36 @@ for order, jump in JUMPS do
 		end
 	end)
 end
+
+-- Lights up the button of the section you're looking at.
+local litJump = ""
+local function highlightJump()
+	local current = JUMPS[1][2]
+	local top = storeScroll.AbsolutePosition.Y + 40
+	for _, jump in JUMPS do
+		local anchor = sectionAnchors[jump[2]]
+		if anchor and anchor.Parent and anchor.AbsolutePosition.Y <= top then
+			current = jump[2]
+		end
+	end
+	-- At the very bottom, the last section counts even if its title can't reach the top.
+	local maxScroll = storeScroll.AbsoluteCanvasSize.Y - storeScroll.AbsoluteWindowSize.Y
+	if maxScroll > 0 and storeScroll.CanvasPosition.Y >= maxScroll - 2 then
+		current = JUMPS[#JUMPS][2]
+	end
+	if current == litJump then
+		return
+	end
+	litJump = current
+	for key, button in jumpButtons do
+		local on = key == current
+		button.BackgroundColor3 = if on then WHITE else PANEL
+		button.BackgroundTransparency = if on then 0 else 0.25
+		button.TextColor3 = if on then DARK_TEXT else jumpColor(key)
+	end
+end
+storeScroll:GetPropertyChangedSignal("CanvasPosition"):Connect(highlightJump)
+storeScroll:GetPropertyChangedSignal("AbsoluteCanvasSize"):Connect(highlightJump)
 
 local function priceText(item: any): (string, Color3)
 	if item.PricePoints then
@@ -524,12 +570,27 @@ local function storeCard(parent: Instance, order: number, category: string, item
 		Parent = parent,
 	}, { corner(12), create("UIStroke", { Color = if premium then POINTS else Color3.fromRGB(60, 62, 76), Transparency = if premium then 0.4 else 0, Thickness = 1 }) })
 	swatchRow(cardFrame, Cosmetics.swatch(category, item), 56)
-	text({ Position = UDim2.fromOffset(10, 72), Size = UDim2.new(1, -20, 0, 20), Text = item.Name, TextXAlignment = Enum.TextXAlignment.Left, Parent = cardFrame })
+	-- Tap the colours to try the item: camos show on what you're holding, the rest turn you
+	-- to show that spot.
+	local tryButton = create("TextButton", {
+		Position = UDim2.fromOffset(0, 0),
+		Size = UDim2.new(1, 0, 0, 72),
+		BackgroundTransparency = 1,
+		Text = "",
+		Parent = cardFrame,
+	})
+	tryButton.Activated:Connect(function()
+		if category == "GunSkin" or category == "Breaker" then
+			previewCamo = { Category = category :: string, Id = item.Id :: string }
+		end
+		showOff(category)
+	end)
+	text({ Position = UDim2.fromOffset(10, 70), Size = UDim2.new(1, -20, 0, 22), Text = item.Name, TextXAlignment = Enum.TextXAlignment.Left, Parent = cardFrame })
 	text({
-		Position = UDim2.fromOffset(10, 92),
-		Size = UDim2.new(1, -20, 0, 14),
+		Position = UDim2.fromOffset(10, 94),
+		Size = UDim2.new(1, -20, 0, 16),
 		TextScaled = false,
-		TextSize = 12,
+		TextSize = 14,
 		Text = if isOwned then `{Cosmetics.CategoryNames[category]}  ·  OWNED` elseif premium then `{Cosmetics.CategoryNames[category]}  ·  PREMIUM` else Cosmetics.CategoryNames[category],
 		TextColor3 = if premium and not isOwned then POINTS else GREY_TEXT,
 		TextXAlignment = Enum.TextXAlignment.Left,
@@ -551,6 +612,7 @@ local function storeCard(parent: Instance, order: number, category: string, item
 		Parent = cardFrame,
 	}, { create("UICorner", { CornerRadius = UDim.new(0.5, 0) }), create("UIPadding", { PaddingTop = UDim.new(0, 6), PaddingBottom = UDim.new(0, 6) }) })
 	buyButton.Activated:Connect(function()
+		previewCamo = nil
 		if not isOwned then
 			Remotes.get("Buy"):FireServer(category, item.Id)
 		elseif isOn then
@@ -565,9 +627,9 @@ end
 
 local function smallNote(parent: Instance, message: string, order: number)
 	text({
-		Size = UDim2.new(1, 0, 0, 18),
+		Size = UDim2.new(1, 0, 0, 20),
 		TextScaled = false,
-		TextSize = 13,
+		TextSize = 16,
 		TextWrapped = true,
 		AutomaticSize = Enum.AutomaticSize.Y,
 		Text = message,
@@ -638,7 +700,7 @@ local function rebuildStore()
 	for _, category in STORE_ORDER do
 		sectionAnchors[category] = heading(storeScroll, Cosmetics.StoreSectionNames[category], order)
 		smallNote(storeScroll, SECTION_INFO[category], order + 1)
-		local cards = grid(storeScroll, order + 2, Vector2.new(165, 160))
+		local cards = grid(storeScroll, order + 2, Vector2.new(165, 164))
 		local todays: { any } = byCategory[category] or {}
 		for index, item in todays do
 			storeCard(cards, index, category, item, owned)
@@ -678,6 +740,8 @@ local function rebuildStore()
 			Remotes.get("BuyCoins"):FireServer(index)
 		end)
 	end
+	litJump = ""
+	task.defer(highlightJump)
 end
 
 -- Your level and XP bar, in the top bar.
@@ -886,24 +950,38 @@ UserInputService.InputEnded:Connect(function(input: InputObject)
 	end
 end)
 
--- The Breaker in your hand while you're in the Locker, so you can see your pick.
-local heldBreaker: Model? = nil
-local heldBreakerId: string? = nil
-local function updateHeldBreaker()
+-- The Breaker (or a gun, after you look at gun camos) in your hand while you're in the
+-- Locker or Store, so you can see your pick.
+local heldModel: Model? = nil
+local heldKey: string? = nil
+local function updateHeldItem()
 	local character = player.Character
-	local wanted = if (currentPage == "LOCKER" or currentPage == "STORE") and character then (player:GetAttribute("EquippedBreaker") :: string?) or "Classic" else nil
-	local stillThere = heldBreaker and heldBreaker.Parent == character and heldBreaker:FindFirstChildWhichIsA("BasePart") ~= nil
-	if wanted == heldBreakerId and (stillThere or not wanted) then
+	local inMenu = currentPage == "LOCKER" or currentPage == "STORE"
+	if not inMenu then
+		heldSlot = "Breaker"
+		previewCamo = nil
+	end
+	local wanted: string? = nil
+	if inMenu and character then
+		local id = (player:GetAttribute(`Equipped{heldSlot}`) :: string?) or Cosmetics.Defaults[heldSlot]
+		if previewCamo and previewCamo.Category == heldSlot then
+			id = previewCamo.Id
+		end
+		wanted = `{heldSlot}:{id}`
+	end
+	local stillThere = heldModel and heldModel.Parent == character and heldModel:FindFirstChildWhichIsA("BasePart") ~= nil
+	if wanted == heldKey and (stillThere or not wanted) then
 		return
 	end
-	if heldBreaker then
-		heldBreaker:Destroy()
-		heldBreaker = nil
+	if heldModel then
+		heldModel:Destroy()
+		heldModel = nil
 	end
-	heldBreakerId = nil
+	heldKey = nil
 	if wanted and character then
-		heldBreaker = Cosmetics.holdBreaker(character, wanted)
-		heldBreakerId = if heldBreaker then wanted else nil
+		local id = string.sub(wanted, #heldSlot + 2)
+		heldModel = if heldSlot == "GunSkin" then Cosmetics.holdGun(character, id) else Cosmetics.holdBreaker(character, id)
+		heldKey = if heldModel then wanted else nil
 	end
 end
 
@@ -928,7 +1006,7 @@ RunService.RenderStepped:Connect(function()
 		targetYaw = 0
 		dragging = nil
 	end
-	updateHeldBreaker()
+	updateHeldItem()
 
 	-- Turn the character (only on this screen; nobody else sees your stage).
 	if not dragging then

@@ -640,6 +640,63 @@ function Cosmetics.holdBreaker(character: Model, skinId: string?): Model?
 	return model
 end
 
+-- Puts a simple rifle in the character's right hand, painted with a gun camo, for the Locker
+-- and Store preview (lobby client only). Same colour rules as skinGun: the body takes the
+-- camo's main colour and the bigger parts its second colour.
+function Cosmetics.holdGun(character: Model, skinId: string?): Model?
+	local hand = bodyPart(character, "RightHand", "Right Arm")
+	if not hand then
+		return nil
+	end
+	local skin = (Cosmetics.find("GunSkin", skinId) or Cosmetics.GunSkins[1]) :: GunSkin
+	local main = skin.Primary or Color3.fromRGB(46, 48, 52)
+	local second = skin.Secondary or skin.Primary or Color3.fromRGB(88, 92, 98)
+	local material = skin.Material or PLASTIC
+	local dark = Color3.fromRGB(28, 28, 30)
+	local model = Instance.new("Model")
+	model.Name = "LockerGun"
+	local isR6 = hand.Name == "Right Arm"
+	-- Held at the hip, muzzle (-Z) pointing forward and a little down.
+	local gripAt = if isR6 then CFrame.new(0, -hand.Size.Y * 0.45, 0) else CFrame.new(0, -0.05, 0)
+	local base = hand.CFrame * gripAt * CFrame.Angles(math.rad(-25), 0, 0)
+	local function piece(at: CFrame, size: Vector3, color: Color3, mat: Enum.Material, round: boolean?)
+		return { At = at, Size = size, Color = color, Material = mat, Round = round == true }
+	end
+	local pieces = {
+		piece(CFrame.new(0, 0.32, -0.45), Vector3.new(0.34, 0.42, 1.5), main, material), -- body
+		piece(CFrame.new(0, 0.26, 0.75), Vector3.new(0.28, 0.4, 0.95), second, material), -- stock
+		piece(CFrame.new(0, 0.02, 0), Vector3.new(0.22, 0.5, 0.26), second, material), -- grip
+		piece(CFrame.new(0, 0.0, -0.75), Vector3.new(0.24, 0.62, 0.32), second, material), -- magazine
+		piece(CFrame.new(0, 0.3, -1.45), Vector3.new(0.3, 0.3, 0.6), main, material), -- handguard
+		piece(CFrame.new(0, 0.34, -2.1) * CFrame.Angles(0, math.rad(90), 0), Vector3.new(0.8, 0.14, 0.14), dark, METAL, true), -- barrel
+		piece(CFrame.new(0, 0.62, -0.45), Vector3.new(0.16, 0.16, 0.6), dark, METAL), -- sight
+	}
+	for _, spec in pieces do
+		local part = Instance.new("Part")
+		part.Size = spec.Size
+		part.Color = spec.Color
+		part.Material = spec.Material
+		if spec.Round then
+			part.Shape = Enum.PartType.Cylinder
+		end
+		part.TopSurface = Enum.SurfaceType.Smooth
+		part.BottomSurface = Enum.SurfaceType.Smooth
+		part.CanCollide = false
+		part.CanQuery = false
+		part.CanTouch = false
+		part.Massless = true
+		part.CastShadow = false
+		part.CFrame = base * spec.At
+		local weld = Instance.new("WeldConstraint")
+		weld.Part0 = hand
+		weld.Part1 = part
+		weld.Parent = part
+		part.Parent = model
+	end
+	model.Parent = character
+	return model
+end
+
 -- Recolours a gun tool with a gun skin (server, in matches). The rarity stripe, glass,
 -- glow and tiny details keep their colours; the body takes the skin's main colour and
 -- the bigger parts its second colour.
