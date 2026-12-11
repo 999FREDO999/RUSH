@@ -315,17 +315,18 @@ local function buildScreen()
 		Parent = gui,
 	})
 
-	-- Kill feed, on the left in the middle of the screen (under the chat; the right side
-	-- has the minimap and leaderboard).
+	-- Kill feed, bottom right, stacked above the weapon, ammo and storm panel.
 	feedList = create("Frame", {
-		Position = UDim2.new(0, 8, 0.42, 0),
+		AnchorPoint = Vector2.new(1, 1),
+		Position = UDim2.new(1, -12, 1, -142),
 		Size = UDim2.fromOffset(320, 140),
 		BackgroundTransparency = 1,
 		Parent = gui,
 	}, {
 		create("UIListLayout", {
 			SortOrder = Enum.SortOrder.LayoutOrder,
-			HorizontalAlignment = Enum.HorizontalAlignment.Left,
+			HorizontalAlignment = Enum.HorizontalAlignment.Right,
+			VerticalAlignment = Enum.VerticalAlignment.Bottom,
 			Padding = UDim.new(0, 2),
 		}),
 	})
@@ -463,7 +464,7 @@ local function addFeedLine(text: string)
 	local line = label({
 		Size = UDim2.fromOffset(320, 22),
 		Text = text,
-		TextXAlignment = Enum.TextXAlignment.Left,
+		TextXAlignment = Enum.TextXAlignment.Right,
 		LayoutOrder = feedOrder,
 		Parent = feedList,
 	})
