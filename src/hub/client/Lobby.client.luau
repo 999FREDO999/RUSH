@@ -20,6 +20,7 @@ local Config = require(ReplicatedStorage.Shared.Config)
 local Cosmetics = require(ReplicatedStorage.Shared.Cosmetics)
 local Gunsmith = require(ReplicatedStorage.Shared.Gunsmith)
 local Items = require(ReplicatedStorage.Shared.Items)
+local Workbench = require(script.Parent:WaitForChild("Workbench"))
 local Progression = require(ReplicatedStorage.Shared.Progression)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
 
@@ -610,8 +611,9 @@ end
 
 local GOOD = Color3.fromRGB(130, 190, 110)
 local BAD = Color3.fromRGB(206, 110, 96)
-local gunsmithGun = Gunsmith.Guns[1]
+local gunsmithGun = "Ranger"
 local gunsmithBox: Frame? = nil
+local refreshBenchPanel: () -> ()
 -- Set once the "Are you sure?" box exists (further down).
 local askToBuy: ((what: string, price: string, color: Color3, action: () -> ()) -> ())? = nil
 
@@ -626,6 +628,146 @@ local function decodeAttribute(name: string): { [string]: any }
 		end
 	end
 	return {}
+end
+
+-- The stats card over the workbench: the gun's numbers with its whole build, compared
+-- with stock, and an overall change.
+local benchPanel = create("Frame", {
+	Position = UDim2.fromOffset(20, 70),
+	Size = UDim2.fromOffset(380, 0),
+	AutomaticSize = Enum.AutomaticSize.Y,
+	BackgroundColor3 = PANEL,
+	BackgroundTransparency = 0.15,
+	Visible = false,
+	Parent = gui,
+}, {
+	corner(14),
+	create("UIStroke", { Color = WHITE, Transparency = 0.85, Thickness = 1 }),
+	create("UIPadding", { PaddingLeft = UDim.new(0, 4), PaddingRight = UDim.new(0, 4), PaddingTop = UDim.new(0, 6), PaddingBottom = UDim.new(0, 6) }),
+	create("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 2) }),
+})
+
+local function fillStats(parent: Instance, gunId: string, build: { [string]: string })
+	-- The gun's numbers with this whole build, next to stock, and an overall change.
+	local base = Items.Defs[gunId]
+	local built = Gunsmith.stats(gunId, Gunsmith.encode(build))
+	local STATS: { { any } } = {
+		-- name, value from a def, higher is better?, how to show it, the most any gun can have (for the bar)
+		{ "DAMAGE", function(d: any) return d.Damage * (d.Pellets or 1) end, true, function(v: number) return string.format("%d", v) end, 110 },
+		{ "FIRE RATE", function(d: any) return 1 / d.FireDelay end, true, function(v: number) return string.format("%.1f/s", v) end, 9 },
+		{ "RANGE", function(d: any) return d.Range end, true, function(v: number) return string.format("%d", v) end, 1150 },
+		{ "ACCURACY", function(d: any) return 1 / d.Spread end, true, function(v: number) return string.format("%d", math.floor(math.clamp(100 - (1 / v) * 12, 0, 100) + 0.5)) end, 1 },
+		{ "MAG SIZE", function(d: any) return d.MagSize end, true, function(v: number) return string.format("%d", v) end, 45 },
+		{ "RELOAD", function(d: any) return d.ReloadTime end, false, function(v: number) return string.format("%.1fs", v) end, 4.5 },
+	}
+	local statsBox = create("Frame", {
+		Size = UDim2.new(1, 0, 0, 0),
+		AutomaticSize = Enum.AutomaticSize.Y,
+		BackgroundTransparency = 1,
+		LayoutOrder = 5,
+		Parent = parent,
+	}, {
+		corner(12),
+		create("UIPadding", { PaddingLeft = UDim.new(0, 12), PaddingRight = UDim.new(0, 12), PaddingTop = UDim.new(0, 10), PaddingBottom = UDim.new(0, 10) }),
+		create("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 6) }),
+	})
+	local overall = 0
+	for index, stat in STATS do
+		local getValue = stat[2] :: (any) -> number
+		local higherBetter = stat[3] :: boolean
+		local show = stat[4] :: (number) -> string
+		local before, after = getValue(base), getValue(built)
+		local change = if before ~= 0 then (after - before) / before else 0
+		local better = if higherBetter then change else -change
+		overall += better
+		local row = create("Frame", { Size = UDim2.new(1, 0, 0, 22), BackgroundTransparency = 1, LayoutOrder = index, Parent = statsBox })
+		text({ Size = UDim2.new(0.28, 0, 1, 0), TextScaled = false, TextSize = 15, Font = FONT_HEAVY, Text = stat[1] :: string, TextColor3 = GREY_TEXT, TextXAlignment = Enum.TextXAlignment.Left, Parent = row })
+		-- Bar: grey = stock, coloured end = what the build adds or takes away.
+		local barFrame = create("Frame", { Position = UDim2.new(0.28, 0, 0.5, -4), Size = UDim2.new(0.44, 0, 0, 8), BackgroundColor3 = Color3.fromRGB(44, 46, 58), Parent = row }, { corner(4) })
+		local maxValue = stat[5] :: number
+		local function share(v: number): number
+			if stat[1] == "ACCURACY" then
+				return math.clamp((100 - (1 / v) * 12) / 100, 0.03, 1)
+			elseif not higherBetter then
+				return math.clamp(1 - v / maxValue, 0.05, 1)
+			end
+			return math.clamp(v / maxValue, 0, 1)
+		end
+		local a, b = share(before), share(after)
+		create("Frame", { Size = UDim2.fromScale(math.min(a, b), 1), BackgroundColor3 = Color3.fromRGB(150, 152, 164), Parent = barFrame }, { corner(4) })
+		if math.abs(b - a) > 0.001 then
+			create("Frame", { Position = UDim2.fromScale(math.min(a, b), 0), Size = UDim2.fromScale(math.abs(b - a), 1), BackgroundColor3 = if b > a then GOOD else BAD, Parent = barFrame }, { corner(4) })
+		end
+		text({ Position = UDim2.fromScale(0.74, 0), Size = UDim2.new(0.12, 0, 1, 0), TextScaled = false, TextSize = 15, Text = show(after), TextXAlignment = Enum.TextXAlignment.Right, Parent = row })
+		local percent = math.floor(math.abs(better) * 100 + 0.5)
+		text({
+			Position = UDim2.fromScale(0.87, 0),
+			Size = UDim2.new(0.13, 0, 1, 0),
+			TextScaled = false,
+			TextSize = 15,
+			Font = FONT_HEAVY,
+			Text = if percent == 0 then "" elseif better > 0 then `+{percent}%` else `-{percent}%`,
+			TextColor3 = if better > 0 then GOOD else BAD,
+			TextXAlignment = Enum.TextXAlignment.Right,
+			Parent = row,
+		})
+	end
+	local overallPercent = math.floor(math.abs(overall) * 100 + 0.5)
+	text({
+		Size = UDim2.new(1, 0, 0, 24),
+		TextScaled = false,
+		TextSize = 17,
+		Font = FONT_HEAVY,
+		Text = if overallPercent == 0 then "OVERALL: STOCK BALANCE" elseif overall > 0 then `OVERALL: +{overallPercent}%` else `OVERALL: -{overallPercent}%`,
+		TextColor3 = if overallPercent == 0 then WHITE elseif overall > 0 then GOOD else BAD,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		LayoutOrder = 100,
+		Parent = statsBox,
+	})
+
+end
+
+refreshBenchPanel = function()
+	for _, child in benchPanel:GetChildren() do
+		if not child:IsA("UIComponent") and not child:IsA("UIListLayout") then
+			child:Destroy()
+		end
+	end
+	local builds = decodeAttribute("GunBuilds")
+	local build = if type(builds[gunsmithGun]) == "table" then builds[gunsmithGun] else {}
+	local names = {}
+	for _, slot in Gunsmith.Slots do
+		local attachment = Gunsmith.find(build[slot])
+		if attachment then
+			table.insert(names, attachment.Name)
+		end
+	end
+	text({
+		Size = UDim2.new(1, -16, 0, 26),
+		Position = UDim2.fromOffset(8, 0),
+		Font = FONT_HEAVY,
+		Text = string.upper(Items.Defs[gunsmithGun].DisplayName),
+		TextXAlignment = Enum.TextXAlignment.Left,
+		LayoutOrder = 1,
+		Parent = create("Frame", { Size = UDim2.new(1, 0, 0, 26), BackgroundTransparency = 1, LayoutOrder = 1, Parent = benchPanel }, {
+			create("UIPadding", { PaddingLeft = UDim.new(0, 12) }),
+		}),
+	})
+	text({
+		Size = UDim2.new(1, 0, 0, 18),
+		TextScaled = false,
+		TextSize = 14,
+		TextWrapped = true,
+		AutomaticSize = Enum.AutomaticSize.Y,
+		Text = if #names > 0 then table.concat(names, "  ·  ") else "Stock build",
+		TextColor3 = GREY_TEXT,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		LayoutOrder = 2,
+		Parent = create("Frame", { Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundTransparency = 1, LayoutOrder = 2, Parent = benchPanel }, {
+			create("UIPadding", { PaddingLeft = UDim.new(0, 12), PaddingRight = UDim.new(0, 12) }),
+		}),
+	})
+	fillStats(benchPanel, gunsmithGun, build)
 end
 
 local function rebuildGunsmith()
@@ -696,82 +838,7 @@ local function rebuildGunsmith()
 		Parent = box,
 	})
 
-	-- The gun's numbers with this whole build, next to stock, and an overall change.
-	local base = Items.Defs[gunsmithGun]
-	local built = Gunsmith.stats(gunsmithGun, Gunsmith.encode(build))
-	local STATS: { { any } } = {
-		-- name, value from a def, higher is better?, how to show it, the most any gun can have (for the bar)
-		{ "DAMAGE", function(d: any) return d.Damage * (d.Pellets or 1) end, true, function(v: number) return string.format("%d", v) end, 110 },
-		{ "FIRE RATE", function(d: any) return 1 / d.FireDelay end, true, function(v: number) return string.format("%.1f/s", v) end, 9 },
-		{ "RANGE", function(d: any) return d.Range end, true, function(v: number) return string.format("%d", v) end, 1150 },
-		{ "ACCURACY", function(d: any) return 1 / d.Spread end, true, function(v: number) return string.format("%d", math.floor(math.clamp(100 - (1 / v) * 12, 0, 100) + 0.5)) end, 1 },
-		{ "MAG SIZE", function(d: any) return d.MagSize end, true, function(v: number) return string.format("%d", v) end, 45 },
-		{ "RELOAD", function(d: any) return d.ReloadTime end, false, function(v: number) return string.format("%.1fs", v) end, 4.5 },
-	}
-	local statsBox = create("Frame", {
-		Size = UDim2.new(1, 0, 0, 0),
-		AutomaticSize = Enum.AutomaticSize.Y,
-		BackgroundColor3 = Color3.fromRGB(28, 30, 40),
-		LayoutOrder = 5,
-		Parent = box,
-	}, {
-		corner(12),
-		create("UIPadding", { PaddingLeft = UDim.new(0, 12), PaddingRight = UDim.new(0, 12), PaddingTop = UDim.new(0, 10), PaddingBottom = UDim.new(0, 10) }),
-		create("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 6) }),
-	})
-	local overall = 0
-	for index, stat in STATS do
-		local getValue = stat[2] :: (any) -> number
-		local higherBetter = stat[3] :: boolean
-		local show = stat[4] :: (number) -> string
-		local before, after = getValue(base), getValue(built)
-		local change = if before ~= 0 then (after - before) / before else 0
-		local better = if higherBetter then change else -change
-		overall += better
-		local row = create("Frame", { Size = UDim2.new(1, 0, 0, 22), BackgroundTransparency = 1, LayoutOrder = index, Parent = statsBox })
-		text({ Size = UDim2.new(0.28, 0, 1, 0), TextScaled = false, TextSize = 15, Font = FONT_HEAVY, Text = stat[1] :: string, TextColor3 = GREY_TEXT, TextXAlignment = Enum.TextXAlignment.Left, Parent = row })
-		-- Bar: grey = stock, coloured end = what the build adds or takes away.
-		local barFrame = create("Frame", { Position = UDim2.new(0.28, 0, 0.5, -4), Size = UDim2.new(0.44, 0, 0, 8), BackgroundColor3 = Color3.fromRGB(44, 46, 58), Parent = row }, { corner(4) })
-		local maxValue = stat[5] :: number
-		local function share(v: number): number
-			if stat[1] == "ACCURACY" then
-				return math.clamp((100 - (1 / v) * 12) / 100, 0.03, 1)
-			elseif not higherBetter then
-				return math.clamp(1 - v / maxValue, 0.05, 1)
-			end
-			return math.clamp(v / maxValue, 0, 1)
-		end
-		local a, b = share(before), share(after)
-		create("Frame", { Size = UDim2.fromScale(math.min(a, b), 1), BackgroundColor3 = Color3.fromRGB(150, 152, 164), Parent = barFrame }, { corner(4) })
-		if math.abs(b - a) > 0.001 then
-			create("Frame", { Position = UDim2.fromScale(math.min(a, b), 0), Size = UDim2.fromScale(math.abs(b - a), 1), BackgroundColor3 = if b > a then GOOD else BAD, Parent = barFrame }, { corner(4) })
-		end
-		text({ Position = UDim2.fromScale(0.74, 0), Size = UDim2.new(0.12, 0, 1, 0), TextScaled = false, TextSize = 15, Text = show(after), TextXAlignment = Enum.TextXAlignment.Right, Parent = row })
-		local percent = math.floor(math.abs(better) * 100 + 0.5)
-		text({
-			Position = UDim2.fromScale(0.87, 0),
-			Size = UDim2.new(0.13, 0, 1, 0),
-			TextScaled = false,
-			TextSize = 15,
-			Font = FONT_HEAVY,
-			Text = if percent == 0 then "" elseif better > 0 then `+{percent}%` else `-{percent}%`,
-			TextColor3 = if better > 0 then GOOD else BAD,
-			TextXAlignment = Enum.TextXAlignment.Right,
-			Parent = row,
-		})
-	end
-	local overallPercent = math.floor(math.abs(overall) * 100 + 0.5)
-	text({
-		Size = UDim2.new(1, 0, 0, 24),
-		TextScaled = false,
-		TextSize = 17,
-		Font = FONT_HEAVY,
-		Text = if overallPercent == 0 then "OVERALL: STOCK BALANCE" elseif overall > 0 then `OVERALL: +{overallPercent}%` else `OVERALL: -{overallPercent}%`,
-		TextColor3 = if overallPercent == 0 then WHITE elseif overall > 0 then GOOD else BAD,
-		TextXAlignment = Enum.TextXAlignment.Left,
-		LayoutOrder = 100,
-		Parent = statsBox,
-	})
+	refreshBenchPanel()
 
 	-- One row per slot: STOCK plus its attachments.
 	local order = 10
@@ -1621,6 +1688,19 @@ local function updateHeldItem()
 end
 
 local lockerBlend = 0 -- 0 = the whole stage, 1 = close up on you (Locker)
+-- Gun camos and the Gunsmith show the gun on a workbench instead of your character.
+-- Switching there and back fades through black.
+local benchShown = false
+local fadeLevel = 0
+local fadeTo: boolean? = nil
+local fade = create("Frame", {
+	Size = UDim2.fromScale(1, 1),
+	BackgroundColor3 = Color3.new(0, 0, 0),
+	BackgroundTransparency = 1,
+	BorderSizePixel = 0,
+	ZIndex = 0,
+	Parent = gui,
+})
 local lastFrame = os.clock()
 
 showPage("HOME")
@@ -1657,8 +1737,25 @@ RunService.RenderStepped:Connect(function()
 		end
 	end
 
+	-- Workbench: when the Locker is showing gun camos or the Gunsmith.
+	local benchWanted = stage ~= nil and currentPage == "LOCKER" and (lockerLit == "GunSkin" or lockerLit == "Gunsmith")
+	if benchWanted ~= benchShown and fadeTo == nil then
+		fadeTo = benchWanted
+	end
+	if fadeTo ~= nil then
+		fadeLevel = math.min(1, fadeLevel + dt * 8)
+		if fadeLevel >= 1 then
+			benchShown = fadeTo :: boolean
+			fadeTo = nil
+		end
+	else
+		fadeLevel = math.max(0, fadeLevel - dt * 6)
+	end
+	fade.BackgroundTransparency = 1 - fadeLevel
+	benchPanel.Visible = benchShown
+
 	local viewport = camera.ViewportSize
-	turnBar.Visible = inLocker and stage ~= nil
+	turnBar.Visible = inLocker and stage ~= nil and not benchShown
 	turnBar.Position = UDim2.new(0, math.max(viewport.X - MENU_WIDTH, 300) / 2, 1, -22)
 
 	if stage then
@@ -1687,6 +1784,16 @@ RunService.RenderStepped:Connect(function()
 		local blend = lockerBlend
 		camera.CFrame = CFrame.lookAt(eye:Lerp(closeEye, blend), target:Lerp(closeTarget, blend))
 		camera.FieldOfView = FIELD_OF_VIEW
+
+		if benchShown and stage then
+			local builds = decodeAttribute("GunBuilds")
+			local build = if type(builds[gunsmithGun]) == "table" then builds[gunsmithGun] else {}
+			Workbench.show(stage, gunsmithGun, player:GetAttribute("EquippedGunSkin") :: string?, build)
+			-- The gun sits in the middle of the space right of the stats card and left of the menu.
+			local benchWidth = 2 * Workbench.Distance * tanHalf * aspect
+			local benchLeft = math.clamp(420 / math.max(viewport.X, 1), 0, 0.4)
+			camera.CFrame = Workbench.camera((0.5 - (benchLeft + right) / 2) * benchWidth)
+		end
 	end
 
 	-- New Store items at the end of each day (server time).
