@@ -706,6 +706,7 @@ function Kit.loadHouseTemplates(folder: Instance?): number
 	for _, child in Kit.collectModels(folder) do
 		do
 			local copy = child:Clone()
+			Kit.cleanTemplate(copy)
 			for _, d in copy:GetDescendants() do
 				if d:IsA("LuaSourceContainer") then
 					d:Destroy()
@@ -1190,6 +1191,27 @@ function Kit.birch(parent: Instance, position: Vector3, scale: number)
 	end
 end
 
+-- Free models often hide invisible parts (hitboxes, roots, placeholders) that still block
+-- you: FREDO hit an "invisible wall" in the woods. Invisible parts never collide, and
+-- leaves/foliage never block either (like the built-in trees).
+function Kit.cleanTemplate(model: Instance)
+	for _, d in model:GetDescendants() do
+		if d:IsA("LuaSourceContainer") then
+			d:Destroy()
+		elseif d:IsA("BasePart") then
+			d.Anchored = true
+			local name = string.lower(d.Name)
+			if d.Transparency >= 0.9 then
+				d.CanCollide = false
+				d.CanQuery = false
+				d.CanTouch = false
+			elseif string.find(name, "leaf", 1, true) or string.find(name, "leaves", 1, true) or string.find(name, "foliage", 1, true) or string.find(name, "bush", 1, true) or string.find(name, "grass", 1, true) or string.find(name, "needle", 1, true) or string.find(name, "branch", 1, true) then
+				d.CanCollide = false
+			end
+		end
+	end
+end
+
 -- Everything usable in one of your model folders: Models, plus single parts/MeshParts
 -- (wrapped in a Model), also inside sub-folders. Accessories, tools etc. are skipped.
 function Kit.collectModels(folder: Instance?): { Model }
@@ -1228,6 +1250,7 @@ function Kit.loadTreeTemplates(folder: Instance?): number
 	for _, child in Kit.collectModels(folder) do
 		do
 			local copy = child:Clone()
+			Kit.cleanTemplate(copy)
 			for _, d in copy:GetDescendants() do
 				if d:IsA("LuaSourceContainer") then
 					d:Destroy() -- never run scripts that came with a model
@@ -1350,13 +1373,7 @@ function Kit.loadRockTemplates(folder: Instance?): number
 	table.clear(rockTemplates)
 	for _, child in Kit.collectModels(folder) do
 		local copy = child:Clone()
-		for _, d in copy:GetDescendants() do
-			if d:IsA("LuaSourceContainer") then
-				d:Destroy()
-			elseif d:IsA("BasePart") then
-				d.Anchored = true
-			end
-		end
+		Kit.cleanTemplate(copy)
 		local box, size = copy:GetBoundingBox()
 		local bottom = CFrame.new(box.Position - Vector3.new(0, size.Y / 2, 0))
 		table.insert(rockTemplates, { Model = copy, Offset = bottom:ToObjectSpace(copy:GetPivot()), Size = math.max(size.X, size.Z, 0.5) })
@@ -1510,6 +1527,7 @@ local CAR_LENGTH = 15.5
 
 local function prepareModel(child: Model): (Model, CFrame)
 	local copy = child:Clone()
+	Kit.cleanTemplate(copy)
 	for _, d in copy:GetDescendants() do
 		if d:IsA("LuaSourceContainer") then
 			d:Destroy() -- never run scripts that came with a model
