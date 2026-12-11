@@ -22,6 +22,10 @@ local Gunsmith = require(ReplicatedStorage.Shared.Gunsmith)
 local Items = require(ReplicatedStorage.Shared.Items)
 local Workbench = require(script.Parent:WaitForChild("Workbench"))
 local LockerRoom = require(script.Parent:WaitForChild("LockerRoom"))
+local StoreRoom = require(script.Parent:WaitForChild("StoreRoom"))
+-- Each menu page's own scene: just you, standing on the floor of that room.
+type Room = { ensure: (Vector3) -> (), spot: () -> Vector3, update: ((number) -> ())?, Ambient: Color3? }
+local ROOMS: { [string]: Room } = { Locker = LockerRoom :: any, Store = StoreRoom :: any }
 local Emotes = require(ReplicatedStorage.Shared.Emotes)
 local Progression = require(ReplicatedStorage.Shared.Progression)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
@@ -2246,7 +2250,7 @@ local homeOffset = Vector3.zero
 -- Switching there and back fades through black.
 local benchShown = false
 -- The Locker and Store have their own room (LockerRoom): just you on one podium.
-local roomShown = false
+local roomName: string? = nil -- "Locker" or "Store" while that room shows
 -- Showing off the melee: your character lifts the Breaker and the camera moves in on it.
 local meleeBlend = 0
 local gliderBlend = 0
@@ -2407,14 +2411,24 @@ RunService.RenderStepped:Connect(function()
 			homeRoot = root
 			homeOffset = root.Position - (stage + OWN_PODIUM)
 		end
-		if roomShown or transitionTo == "Room" then
-			LockerRoom.ensure(stage)
+		local loading = if transitionTo and ROOMS[transitionTo] then ROOMS[transitionTo] else nil
+		if loading then
+			loading.ensure(stage)
 		end
-		local podium = if roomShown then LockerRoom.spot() else stage + OWN_PODIUM
+		local room = roomName and ROOMS[roomName]
+		if room then
+			room.ensure(stage)
+		end
+		local podium = if room then room.spot() else stage + OWN_PODIUM
+		if room and room.update then
+			room.update(dt)
+		end
 		local clock = os.clock()
 		local lift = gliderBlend * (GLIDE_LIFT + 0.25 * math.sin(clock * 1.6))
 		local bank = gliderBlend * math.rad(3) * math.sin(clock * 0.9)
-		local want = CFrame.new(podium + homeOffset + Vector3.new(0, lift, 0)) * CFrame.Angles(0, yaw, 0) * CFrame.Angles(0, 0, bank)
+		-- Lean forward toward the camera while gliding, so the top of the glider faces you.
+		local pitch = gliderBlend * math.rad(-22)
+		local want = CFrame.new(podium + homeOffset + Vector3.new(0, lift, 0)) * CFrame.Angles(0, yaw, 0) * CFrame.Angles(pitch, 0, bank)
 		if not root.CFrame:FuzzyEq(want, 1e-4) then
 			character:PivotTo(want * root.CFrame:ToObjectSpace(character:GetPivot()))
 		end
@@ -2423,8 +2437,9 @@ RunService.RenderStepped:Connect(function()
 	-- Workbench: when the Locker is showing gun camos or the Gunsmith.
 	local benchWanted = stage ~= nil
 		and ((currentPage == "LOCKER" and (lockerLit == "GunSkin" or lockerLit == "Gunsmith")) or (currentPage == "STORE" and litJump == "GunSkin"))
-	local sceneWanted = if benchWanted then "Bench" elseif inLocker and stage ~= nil then "Room" else "Stage"
-	local sceneNow = if benchShown then "Bench" elseif roomShown then "Room" else "Stage"
+	local pageRoom = if currentPage == "LOCKER" then "Locker" elseif currentPage == "STORE" then "Store" else nil
+	local sceneWanted = if benchWanted then "Bench" elseif pageRoom and stage ~= nil then pageRoom else "Stage"
+	local sceneNow = if benchShown then "Bench" elseif roomName then roomName else "Stage"
 	if sceneWanted ~= sceneNow and transitionTo == nil then
 		transitionTo = sceneWanted
 		transitionTime = 0
@@ -2443,7 +2458,9 @@ RunService.RenderStepped:Connect(function()
 		else
 			benchShown = transitionTo == "Bench"
 			-- The bench is opened from the Locker, so you stay in the room behind it.
-			roomShown = transitionTo == "Room" or (transitionTo == "Bench" and inLocker)
+			roomName = if transitionTo == "Locker" or transitionTo == "Store" then transitionTo
+				elseif transitionTo == "Bench" then pageRoom
+				else nil
 			local k = 1 - math.clamp((transitionTime - half) / half, 0, 1)
 			k = 1 - (1 - k) * (1 - k)
 			push = -2.5 * k
@@ -2456,10 +2473,16 @@ RunService.RenderStepped:Connect(function()
 	-- The workshop is a closed room the sun can't reach (and phones draw fewer lamps), so lift
 	-- the ambient light while it shows. It swaps in the middle of the blur, so it isn't seen.
 	local lighting = game:GetService("Lighting")
-	if (benchShown or roomShown) and not lobbyAmbient then
+	local wantAmbient = if benchShown then Color3.fromRGB(96, 92, 88)
+		elseif roomName then (ROOMS[roomName].Ambient or Color3.fromRGB(96, 92, 88))
+		else nil
+	if wantAmbient and lobbyAmbient and lighting.Ambient ~= wantAmbient then
+		lighting.Ambient = wantAmbient
+	end
+	if wantAmbient and not lobbyAmbient then
 		lobbyAmbient = lighting.Ambient
-		lighting.Ambient = Color3.fromRGB(96, 92, 88)
-	elseif not (benchShown or roomShown) and lobbyAmbient then
+		lighting.Ambient = wantAmbient
+	elseif not wantAmbient and lobbyAmbient then
 		lighting.Ambient = lobbyAmbient
 		lobbyAmbient = nil
 	end
@@ -2521,7 +2544,7 @@ RunService.RenderStepped:Connect(function()
 		local closeDistance = 10.5
 		local closeWidth = 2 * closeDistance * tanHalf * aspect
 		local closeShift = (0.5 - (left + right) / 2) * closeWidth
-		local you = if roomShown then LockerRoom.spot() else stage + OWN_PODIUM
+		local you = if roomName then ROOMS[roomName].spot() else stage + OWN_PODIUM
 		local closeTarget = you + Vector3.new(-closeShift, 4.1, 0)
 		local closeEye = you + Vector3.new(-closeShift, 4.6, -closeDistance)
 
@@ -2537,10 +2560,12 @@ RunService.RenderStepped:Connect(function()
 		local gliderDistance = 23
 		local gliderShift = (0.5 - (left + right) / 2) * 2 * gliderDistance * tanHalf * aspect
 		-- (Looking slightly up, under the wing, with you floating in the air.)
-		closeTarget = closeTarget:Lerp(you + Vector3.new(-gliderShift, 9, 0), gliderBlend)
-		closeEye = closeEye:Lerp(you + Vector3.new(-gliderShift, 7, -gliderDistance), gliderBlend)
+		-- From above, looking down on the canopy (you lean toward the camera), so its top and
+		-- its colours show.
+		closeTarget = closeTarget:Lerp(you + Vector3.new(-gliderShift, 7, 0), gliderBlend)
+		closeEye = closeEye:Lerp(you + Vector3.new(-gliderShift, 14, -gliderDistance), gliderBlend)
 
-		local blend = if roomShown then 1 else lockerBlend
+		local blend = if roomName then 1 else lockerBlend
 		camera.CFrame = CFrame.lookAt(eye:Lerp(closeEye, blend), target:Lerp(closeTarget, blend))
 		camera.FieldOfView = FIELD_OF_VIEW
 

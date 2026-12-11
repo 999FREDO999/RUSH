@@ -1646,14 +1646,14 @@ function Cosmetics.buildGlider(gliderId: string?, camoId: string?): Model
 		-- Curved cell canopy high up on lines.
 		for i = -3, 3 do
 			local angle = i * 9
-			local at = CFrame.new(0, top + 2.4, 0) * CFrame.Angles(0, 0, math.rad(angle)) * CFrame.new(0, 3, 0)
+			local at = CFrame.new(0, top - 1.2, 0) * CFrame.Angles(0, 0, math.rad(angle)) * CFrame.new(0, 3, 0)
 			local color = if (pattern == "Split" and i > 0) or (pattern == "Tips" and math.abs(i) == 3) or (pattern ~= "Split" and pattern ~= "Tips" and i % 2 == 0) then camo.Accent else camo.Canopy
 			piece(Vector3.new(1.5, 0.35, 3.2), at, color, cloth)
 		end
 		for _, side in { -1, 1 } do
 			for _, z in { -1.2, 1.2 } do
 				local from = Vector3.new(0, 0.9, 0)
-				local to = Vector3.new(side * 4.2, top + 4.7, z)
+				local to = Vector3.new(side * 4.2, top + 1.1, z)
 				local mid = (from + to) / 2
 				piece(Vector3.new(0.05, (to - from).Magnitude, 0.05), CFrame.lookAt(mid, to) * CFrame.Angles(math.rad(90), 0, 0), camo.Frame, PLASTIC)
 			end

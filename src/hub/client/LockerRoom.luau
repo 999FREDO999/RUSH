@@ -1,13 +1,15 @@
 --!strict
--- The Locker and Store scene: a changing room only you can see (built on your device), with
--- your character alone on a single podium in front of a row of steel lockers. It sits high
+-- The Locker scene: a changing room only you can see (built on your device), with your
+-- character alone in front of a row of steel lockers. It sits high
 -- above your lobby stage (and below the Gunsmith workshop). The lobby moves your character
 -- here (on your screen only) while the Locker or Store is open.
 
 local LockerRoom = {}
 
 local LIFT = Vector3.new(0, 360, 0)
-LockerRoom.PodiumTop = 1.5 -- same height as the stage podiums
+-- No podium here: you stand on the floor. (The lobby keeps your height above the stage
+-- podium, whose top is 1.5 up, so spot() is 1.5 below the floor's surface.)
+local STAGE_PODIUM_TOP = 1.5
 
 local room: Model? = nil
 local origin = Vector3.zero
@@ -145,19 +147,14 @@ local function build(stage: Vector3)
 
 	-- Rubber mat and your podium in the middle, with the same glowing trim as the stage.
 	part(model, Vector3.new(9, 0.06, 9), o * CFrame.new(0, 0.03, 0), Color3.fromRGB(28, 28, 30), Enum.Material.Rubber)
-	for _, step in {
-		cylinder(model, origin + Vector3.new(0, 0.4, 0), 0.8, 6.2, Color3.fromRGB(44, 47, 56), PLASTIC),
-		cylinder(model, origin + Vector3.new(0, 1.1, 0), 0.8, 5.3, Color3.fromRGB(70, 74, 84), PLASTIC),
-	} do
-		step.CanCollide = true
-		step.CanQuery = true
-	end
-	local trim = cylinder(model, origin + Vector3.new(0, 0.82, 0), 0.06, 6.3, Color3.fromRGB(235, 238, 245), Enum.Material.Neon)
-	trim.Transparency = 0.45
+	-- A soft glowing ring on the floor where you stand.
+	local trim = cylinder(model, origin + Vector3.new(0, 0.07, 0), 0.02, 5.6, Color3.fromRGB(235, 238, 245), Enum.Material.Neon)
+	trim.Transparency = 0.55
 	trim.CastShadow = false
+	cylinder(model, origin + Vector3.new(0, 0.075, 0), 0.03, 5.2, Color3.fromRGB(28, 28, 30), Enum.Material.Rubber)
 
 	-- Three-point lighting on the character, like the stage.
-	local chest = origin + Vector3.new(0, 4.5, 0)
+	local chest = origin + Vector3.new(0, 3, 0)
 	local function spot(position: Vector3, aim: Vector3, color: Color3, brightness: number, range: number, angle: number, shadows: boolean)
 		local holder = part(model, Vector3.new(0.5, 0.5, 0.5), CFrame.lookAt(position, aim), Color3.new(1, 1, 1), PLASTIC)
 		holder.Transparency = 1
@@ -187,9 +184,9 @@ function LockerRoom.ensure(stage: Vector3)
 	end
 end
 
--- The middle of the podium, on the floor (the podium top is PodiumTop above it).
+-- Where the lobby puts your feet (see STAGE_PODIUM_TOP).
 function LockerRoom.spot(): Vector3
-	return origin
+	return origin - Vector3.new(0, STAGE_PODIUM_TOP, 0)
 end
 
 return LockerRoom
