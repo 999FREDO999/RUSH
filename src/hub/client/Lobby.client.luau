@@ -505,22 +505,31 @@ local function rebuildStore()
 				Parent = cardFrame,
 			})
 			local label, color = priceText(item)
+			-- Owned items get EQUIP / UNEQUIP instead of a price.
+			local isOn = isOwned and player:GetAttribute(`Equipped{entry.Category}`) == entry.Id
+			local buttonText = if not isOwned then label elseif isOn then "UNEQUIP" else "EQUIP"
 			local buyButton = create("TextButton", {
 				Position = UDim2.new(0, 10, 1, -40),
 				Size = UDim2.new(1, -20, 0, 30),
-				BackgroundColor3 = if isOwned then Color3.fromRGB(60, 62, 70) else color,
-				AutoButtonColor = not isOwned,
+				BackgroundColor3 = if not isOwned then color elseif isOn then Color3.fromRGB(60, 62, 70) else WHITE,
+				AutoButtonColor = true,
 				Font = FONT_HEAVY,
-				Text = if isOwned then "OWNED" else label,
+				Text = buttonText,
 				TextScaled = true,
-				TextColor3 = if isOwned then GREY_TEXT else DARK_TEXT,
+				TextColor3 = if isOn then WHITE else DARK_TEXT,
 				Parent = cardFrame,
 			}, { create("UICorner", { CornerRadius = UDim.new(0.5, 0) }), create("UIPadding", { PaddingTop = UDim.new(0, 6), PaddingBottom = UDim.new(0, 6) }) })
-			if not isOwned then
-				buyButton.Activated:Connect(function()
+			buyButton.Activated:Connect(function()
+				if not isOwned then
 					Remotes.get("Buy"):FireServer(entry.Category, entry.Id)
-				end)
-			end
+				elseif isOn then
+					-- Unequip: back to the free default for that slot.
+					equipRemote:FireServer(entry.Category, Cosmetics.Defaults[entry.Category])
+				else
+					equipRemote:FireServer(entry.Category, entry.Id)
+				end
+				showOff(entry.Category)
+			end)
 		end
 	end
 
@@ -639,7 +648,10 @@ player:GetAttributeChangedSignal("OwnedItems"):Connect(function()
 	rebuildStore()
 end)
 for _, category in Cosmetics.Categories do
-	player:GetAttributeChangedSignal(`Equipped{category}`):Connect(rebuildLocker)
+	player:GetAttributeChangedSignal(`Equipped{category}`):Connect(function()
+		rebuildLocker()
+		rebuildStore()
+	end)
 end
 refreshWallet()
 rebuildLocker()
@@ -753,7 +765,7 @@ local function overCharacterArea(position: Vector3): boolean
 	return position.X < viewport.X - MENU_WIDTH
 end
 UserInputService.InputBegan:Connect(function(input: InputObject, processed: boolean)
-	if processed or currentPage ~= "LOCKER" then
+	if processed or (currentPage ~= "LOCKER" and currentPage ~= "STORE") then
 		return
 	end
 	local isPointer = input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch
@@ -786,7 +798,7 @@ local heldBreaker: Model? = nil
 local heldBreakerId: string? = nil
 local function updateHeldBreaker()
 	local character = player.Character
-	local wanted = if currentPage == "LOCKER" and character then (player:GetAttribute("EquippedBreaker") :: string?) or "Classic" else nil
+	local wanted = if (currentPage == "LOCKER" or currentPage == "STORE") and character then (player:GetAttribute("EquippedBreaker") :: string?) or "Classic" else nil
 	local stillThere = heldBreaker and heldBreaker.Parent == character and heldBreaker:FindFirstChildWhichIsA("BasePart") ~= nil
 	if wanted == heldBreakerId and (stillThere or not wanted) then
 		return
@@ -816,7 +828,8 @@ RunService.RenderStepped:Connect(function()
 	-- In the Locker it moves in close to you.
 	local stage = player:GetAttribute("StagePosition") :: Vector3?
 	local camera = workspace.CurrentCamera
-	local inLocker = currentPage == "LOCKER"
+	-- The Store gets the same close-up and turning as the Locker.
+	local inLocker = currentPage == "LOCKER" or currentPage == "STORE"
 	lockerBlend += ((if inLocker then 1 else 0) - lockerBlend) * math.min(1, dt * 6)
 	if not inLocker then
 		targetYaw = 0
