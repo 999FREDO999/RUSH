@@ -48,3 +48,81 @@ if player.Character then
 	task.spawn(onCharacter, player.Character)
 end
 player.CharacterAdded:Connect(onCharacter)
+
+---------------------------------------------------------------------------
+-- The crouch pose for everyone (yours and other players'): bent hips and knees and a little
+-- lean forward, added on top of the walk/idle animation each frame. Works on both old
+-- (Motor6D) and new (AnimationConstraint) avatar joints.
+---------------------------------------------------------------------------
+
+local RunService = game:GetService("RunService")
+
+local POSE: { [string]: CFrame } = {
+	RightHip = CFrame.Angles(math.rad(65), 0, 0),
+	LeftHip = CFrame.Angles(math.rad(65), 0, 0),
+	RightKnee = CFrame.Angles(math.rad(-95), 0, 0),
+	LeftKnee = CFrame.Angles(math.rad(-95), 0, 0),
+	Waist = CFrame.Angles(math.rad(-14), 0, 0),
+}
+
+local amount: { [Model]: number } = {}
+local applied: { [Instance]: { Delta: CFrame, Result: CFrame } } = {}
+
+local function jointsOf(character: Model): { Instance }
+	local list: { Instance } = {}
+	for _, d in character:GetDescendants() do
+		if POSE[d.Name] and (d:IsA("Motor6D") or d:IsA("AnimationConstraint")) then
+			table.insert(list, d :: Instance)
+		end
+	end
+	return list
+end
+
+local jointCache: { [Model]: { Instance } } = {}
+local posed: { [Model]: boolean? } = {}
+
+RunService.PreSimulation:Connect(function(dt: number)
+	for _, p in Players:GetPlayers() do
+		local character = p.Character
+		if character then
+			local target = if character:GetAttribute("Crouching") == true then 1 else 0
+			local current = amount[character] or 0
+			current += (target - current) * math.min(1, dt * 14)
+			if target == 0 and current < 0.01 then
+				current = 0
+			end
+			amount[character] = current
+			if current > 0 or posed[character] then
+				posed[character] = if current > 0 then true else nil
+				local joints: { Instance } = jointCache[character] or {}
+				if #joints == 0 then
+					joints = jointsOf(character)
+					jointCache[character] = joints
+				end
+				for _, joint in joints do
+					local j = joint :: any
+					local base: CFrame = j.Transform
+					local last = applied[joint]
+					if last and base == last.Result then
+						base = base * last.Delta:Inverse()
+					end
+					local delta = CFrame.identity:Lerp(POSE[joint.Name], current)
+					j.Transform = base * delta
+					applied[joint] = { Delta = delta, Result = j.Transform }
+				end
+			end
+		end
+	end
+	for character in amount do
+		if character.Parent == nil then
+			amount[character] = nil
+			jointCache[character] = nil
+			posed[character] = nil
+		end
+	end
+	for joint in applied do
+		if joint.Parent == nil then
+			applied[joint] = nil
+		end
+	end
+end)
