@@ -22,11 +22,14 @@ local GunFacing = {}
 local NL = 32 -- slices along the length
 local NC = 12 -- cells across each short side
 
-local FRONT_WORDS = { "muzzle", "barrel", "flash", "firepoint", "shootpart", "nozzle", "suppressor", "silencer" }
+local FRONT_WORDS = { "muzzle", "barrel", "flash", "firepoint", "firepart", "shootpart", "nozzle", "suppressor", "silencer" }
 local BACK_WORDS = { "stock", "butt" }
+local TOP_WORDS = { "aimpart", "sight", "scope", "iron", "rail" }
+local BOTTOM_WORDS = { "mag", "trigger" }
 
 type Info = {
 	Rel: CFrame, -- the gun frame (front = -Z, up = +Y, at the box centre) relative to the model's pivot
+	Hold: CFrame?, -- for Tools: where the hand holds it (Handle * Grip), relative to the pivot
 	Length: number, -- the model's length (studs, unscaled)
 	How: string,
 }
@@ -79,13 +82,24 @@ end
 
 -- The tightest box round the parts, trying the pivot's turn and the biggest parts' turns.
 local function bestBox(parts: { BasePart }, pivot: CFrame): (CFrame, Vector3)
-	local turns = { pivot.Rotation }
-	local bySize = table.clone(parts)
-	table.sort(bySize, function(a, b)
-		return a.Size.X * a.Size.Y * a.Size.Z > b.Size.X * b.Size.Y * b.Size.Z
-	end)
-	for i = 1, math.min(3, #bySize) do
-		table.insert(turns, bySize[i].CFrame.Rotation)
+	-- Candidate turns: the world's axes, the pivot's, and every part's own (most guns are
+	-- built from parts lined up with the gun, even if a few odd pieces are tilted).
+	local turns = { CFrame.identity, pivot.Rotation }
+	for _, p in parts do
+		if #turns >= 80 then
+			break
+		end
+		local r = p.CFrame.Rotation
+		local seen = false
+		for _, t in turns do
+			if math.abs(t.XVector:Dot(r.XVector)) > 0.999 and math.abs(t.YVector:Dot(r.YVector)) > 0.999 then
+				seen = true
+				break
+			end
+		end
+		if not seen then
+			table.insert(turns, r)
+		end
 	end
 	local bestFrame, bestSize, bestVolume = pivot, Vector3.one, math.huge
 	for _, turn in turns do
@@ -383,11 +397,41 @@ local function analyse(template: Instance, melee: boolean): Info?
 			end
 		end
 	end
+	-- Names say which side is the top: sights and aim parts on top, magazine and trigger below.
+	local upSum = 0
+	for _, d in model:GetDescendants() do
+		if d:IsA("BasePart") then
+			local side = (d.Position - c):Dot(V)
+			if hasWord(d.Name, TOP_WORDS) then
+				upSum += side
+			elseif hasWord(d.Name, BOTTOM_WORDS) then
+				upSum -= side
+			end
+		end
+	end
+	if math.abs(upSum) > 0.05 * extV then
+		up = V * sign(upSum)
+	end
+
+	local front = L * muzzle
+	local hold: CFrame? = nil
+	-- A Tool says itself how it's meant to be held: its Grip, from the Handle. When that
+	-- points along the gun's length, it wins (it's how the gun's maker set it up).
+	local handle = model:FindFirstChild("Handle")
+	if template:IsA("Tool") and handle and handle:IsA("BasePart") then
+		local grip = handle.CFrame * template.Grip
+		if math.abs(grip.LookVector:Dot(L)) > 0.8 then
+			front = grip.LookVector
+			up = grip.UpVector
+			frontKnown = true
+			how = "the Tool's grip"
+			hold = grip
+		end
+	end
 	if not frontKnown then
 		how ..= " (front unsure)"
 	end
 
-	local front = L * muzzle
 	if template:GetAttribute("Flip") == true then
 		front = -front
 	end
@@ -398,17 +442,23 @@ local function analyse(template: Instance, melee: boolean): Info?
 	local right = up:Cross(back)
 	local gunFrame = CFrame.fromMatrix(c, right, up, back)
 	local rel = away:ToObjectSpace(gunFrame)
+	local holdRel: CFrame? = nil
+	if hold then
+		-- Same turn as the gun frame (so Flip / UpsideDown still apply), at the grip point.
+		holdRel = away:ToObjectSpace(gunFrame.Rotation + hold.Position)
+	end
 	model:Destroy()
 	if RunService:IsStudio() then
 		print(string.format("[RUSH] Gun model '%s': length %.2f studs, facing worked out from %s", template.Name, sL, how))
 	end
-	return { Rel = rel, Length = sL, How = how }
+	return { Rel = rel, Hold = holdRel, Length = sL, How = how }
 end
 
 -- A copy of `template`, `length` studs long along its barrel, plus the frame (in the copy's
 -- current place) where front = -Z and up = +Y, centred on the model. To place it:
 --   model:PivotTo(target * frame:ToObjectSpace(model:GetPivot()))
-function GunFacing.fit(template: Instance, length: number, melee: boolean?): (Model?, CFrame?)
+-- The third result (Tools only) is the same turn at the point the hand holds it.
+function GunFacing.fit(template: Instance, length: number, melee: boolean?): (Model?, CFrame?, CFrame?)
 	local info = cache[template]
 	if not info then
 		local ok, result = pcall(analyse, template, melee == true)
@@ -416,20 +466,26 @@ function GunFacing.fit(template: Instance, length: number, melee: boolean?): (Mo
 			warn("[RUSH] Couldn't work out how gun model '" .. template.Name .. "' faces: " .. tostring(result))
 		end
 		if not (ok and result) then
-			return nil, nil
+			return nil, nil, nil
 		end
 		info = result
 		cache[template] = info
 	end
 	local model = GunFacing.wrap(template)
 	if not model then
-		return nil, nil
+		return nil, nil, nil
 	end
 	local k = length / math.max(info.Length, 0.01)
 	model:ScaleTo(model:GetScale() * k)
 	local rel = info.Rel
-	local frame = model:GetPivot() * (rel.Rotation + rel.Position * k)
-	return model, frame
+	local pivot = model:GetPivot()
+	local frame = pivot * (rel.Rotation + rel.Position * k)
+	local hold: CFrame? = nil
+	if info.Hold then
+		local h = info.Hold :: CFrame
+		hold = pivot * (h.Rotation + h.Position * k)
+	end
+	return model, frame, hold
 end
 
 -- Forget what was worked out (e.g. after FREDO changes a model or its attributes in Studio).

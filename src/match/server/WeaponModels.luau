@@ -291,9 +291,14 @@ local GunFacing = require(ReplicatedStorage.Shared.GunFacing)
 -- up (once per model), then it's scaled to `length` and turned so the barrel points along
 -- root's front (-Z) with the top up.
 local function attachCustom(root: BasePart, template: Instance, length: number, anchored: boolean, melee: boolean): boolean
-	local model, frame = GunFacing.fit(template, length, melee)
+	local model, frame, hold = GunFacing.fit(template, length, melee)
 	if not (model and frame) then
 		return false
+	end
+	-- In the hand, a Tool model is held where its maker set the grip (our hand holds the
+	-- Handle's centre). On the floor it's centred.
+	if hold and not anchored then
+		frame = hold
 	end
 	local parts: { BasePart } = {}
 	for _, d in model:GetDescendants() do
