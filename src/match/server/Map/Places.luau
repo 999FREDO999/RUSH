@@ -6,6 +6,8 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local MapLayout = require(ReplicatedStorage.Shared.MapLayout)
 local Kit = require(script.Parent.Kit)
 local IslandTerrain = require(script.Parent.IslandTerrain)
+local OldTown = require(script.Parent.OldTown)
+local MapleGrove = require(script.Parent.MapleGrove)
 
 local Places = {}
 
@@ -327,6 +329,11 @@ end
 
 local function buildTown(place: Place)
 	local m = model(place.Name)
+	if place.Style == "Rundown" then
+		-- Old Town has its own layout now (winding streets and landmarks, see OldTown.luau).
+		OldTown.build(place, m)
+		return
+	end
 	local extent = 191
 	-- Streets: north-south ones, then east-west ones sitting a hair higher where they cross.
 	for _, v in STREET_LINES do
@@ -1070,6 +1077,11 @@ end
 
 local function buildSuburb(place: Place)
 	local m = model(place.Name)
+	if place.Style == "Posh" then
+		-- Maple Grove has its own layout now (gated estate, manor, maze, club: MapleGrove.luau).
+		MapleGrove.build(place, m)
+		return
+	end
 	-- Loop road.
 	for i = 0, 23 do
 		local a = i / 24 * math.pi * 2

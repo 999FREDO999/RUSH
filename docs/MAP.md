@@ -139,3 +139,23 @@ To see the island while editing, use the RUSH toolbar plugin (Plugins tab): **Sh
 - The map and minimap are one image (EditableImage) instead of thousands of frames; falls back to merged frames.
 - Workspace streaming: min radius 256, target 1024, Opportunistic stream-out (match.project.json). Trees, cars, props and houses are Atomic models, so they appear whole.
 - Map parts have CanTouch off.
+
+## Old Town and Maple Grove rebuilt (2026-12-12)
+
+Both places now have their own layout instead of a grid or a ring of houses.
+
+- `Map/Streets.luau`: helpers for towns on winding streets. Streets are lists of points;
+  `Streets.frontage` lines a street with buildings facing it and never puts one on a street or in
+  another building. Also ruins, burnt-out shells, ivy, climbable towers with stairs, scaffolding,
+  ladders (TrussParts), dead trees, weeds and rubble.
+- `Map/OldTown.luau` (Style "Rundown"): winding high street through a cobbled market square with a
+  climbable clock tower; St. Ashby's church with a bell tower, caved-in roof and graveyard with a
+  crypt; Ashford Mill with its chimney; the station with a stranded train; school, bus depot, fire
+  station; an army checkpoint at the east end; quiet closes of old houses, some burnt or ruined.
+- `Map/MapleGrove.luau` (Style "Posh"): gated estate with a tree-lined avenue of big villas (drives,
+  hedges, pools), the Crescent, Willow Close, a country club with pool and tennis court, Hilltop Manor
+  (vault loot on the top floor, helipad with a helicopter), a hedge maze with a prize in the middle,
+  an ornamental pond with a gazebo, and a golf green.
+
+Houses and shops still come from `Kit.building`, so free models in
+`ServerStorage > PlaceModels > <place> > Houses / Shops / Cars` replace them automatically.

@@ -682,6 +682,8 @@ local function rectsOverlap(a: Rect, b: Rect): boolean
 	return true
 end
 
+Kit.rectsOverlap = rectsOverlap
+
 local function doorZone(cframe: CFrame, d: number, doorWidth: number): Rect
 	return { CFrame = cframe * CFrame.new(0, 0, -d / 2 - 3), Size = Vector2.new(doorWidth + 2, 6) }
 end
@@ -739,6 +741,17 @@ end
 local function zoneBlocked(zone: Rect): boolean
 	for _, r in Kit.buildingRects do
 		if rectsOverlap(zone, r) then
+			return true
+		end
+	end
+	return false
+end
+
+-- Streets, squares and yards of the newer towns (Streets.luau): homes never grow onto them.
+Kit.clearZones = {} :: { Rect }
+local function onClearZone(rect: Rect): boolean
+	for _, r in Kit.clearZones do
+		if rectsOverlap(rect, r) then
 			return true
 		end
 	end
@@ -954,7 +967,7 @@ local function placeCustomHouse(m: Model, cframe: CFrame, w: number, d: number, 
 				return true
 			end
 		end
-		return false
+		return onClearZone(rect)
 	end
 	local scale = math.clamp(fit, 0.3, 3)
 	local place = cframe
@@ -1004,7 +1017,7 @@ function Kit.building(parent: Instance, cframe: CFrame, opts: BuildingOptions): 
 			local nw, nd = w * scale, d * scale
 			local shifted = cframe * CFrame.new(0, 0, (nd - d) / 2)
 			local bigger: Rect = { CFrame = shifted, Size = Vector2.new(nw - 0.5, nd - 0.5) }
-			if not zoneBlocked(bigger) then
+			if not zoneBlocked(bigger) and not onClearZone(bigger) then
 				w, d, cframe = nw, nd, shifted
 				break
 			end
@@ -1563,8 +1576,9 @@ function Kit.canPlant(x: number, z: number): boolean
 end
 
 -- A random tree. Returns false (and plants nothing) if the spot is too crowded.
-function Kit.tree(parent: Instance, position: Vector3, kind: string?): boolean
-	if not Kit.canPlant(position.X, position.Z) then
+-- force = plant even next to buildings and roads (avenue trees in a town).
+function Kit.tree(parent: Instance, position: Vector3, kind: string?, force: boolean?): boolean
+	if not force and not Kit.canPlant(position.X, position.Z) then
 		return false
 	end
 	local key = cellKey(math.floor(position.X / TREE_CELL), math.floor(position.Z / TREE_CELL))
