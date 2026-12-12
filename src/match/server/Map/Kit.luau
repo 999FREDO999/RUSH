@@ -705,7 +705,9 @@ local houseTemplates: { { Model: Model, Offset: CFrame, Size: Vector3, DoorDir: 
 -- house model is scaled so its doors are this tall, so houses come out at a size that fits
 -- the players, however big or small the model was built.
 Kit.HouseDoorHeight = 9
--- With no door part to measure, a house is made at least this tall (studs, roof included).
+-- With no door part to measure, the ground-floor walls are made this tall (one storey,
+-- like the built-in homes), or failing that the house is made at least HouseMinHeight tall.
+Kit.HouseStorey = 13
 Kit.HouseMinHeight = 26
 
 local function isDoorName(name: string): boolean
@@ -779,10 +781,29 @@ function Kit.loadHouseTemplates(folder: Instance?): number
 					end
 				end
 			end
-			local natural = if doorHeight > 0 then Kit.HouseDoorHeight / doorHeight else Kit.HouseMinHeight / math.max(size.Y, 1)
+			-- No door to measure (most free houses just call every part "Part"): measure the
+			-- walls standing on the ground instead. Their usual height is one storey, which
+			-- should come out as tall as ours (Kit.HouseStorey).
+			local wallHeight = 0
 			if doorHeight <= 0 then
-				natural = math.max(natural, 1)
+				local heights: { number } = {}
+				for _, d in copy:GetDescendants() do
+					if d:IsA("BasePart") and math.abs(d.CFrame.UpVector.Y) > 0.95 then
+						local h = worldHeight(d)
+						local thin = math.min(d.Size.X, d.Size.Y, d.Size.Z)
+						if thin < 2 and h > 4 and h < size.Y * 0.95 and d.Position.Y - h / 2 < floorY + 3 then
+							table.insert(heights, h)
+						end
+					end
+				end
+				if #heights >= 4 then
+					table.sort(heights)
+					wallHeight = heights[math.max(1, math.ceil(#heights * 0.75))]
+				end
 			end
+			local natural = if doorHeight > 0 then Kit.HouseDoorHeight / doorHeight
+				elseif wallHeight > 0 then Kit.HouseStorey / wallHeight
+				else math.max(Kit.HouseMinHeight / math.max(size.Y, 1), 1)
 			local doorDir: Vector3? = nil
 			if doorCount > 0 then
 				local v = doorSum / doorCount - box.Position
@@ -800,7 +821,7 @@ function Kit.loadHouseTemplates(folder: Instance?): number
 				Natural = math.clamp(natural, 0.3, 8),
 			})
 			print(string.format("[RUSH] House model '%s': %s, made %.1fx bigger (%.0f studs tall)", child.Name,
-				if doorHeight > 0 then string.format("door %.1f studs", doorHeight) else "no door found", math.clamp(natural, 0.3, 8), size.Y * math.clamp(natural, 0.3, 8)))
+				if doorHeight > 0 then string.format("door %.1f studs", doorHeight) elseif wallHeight > 0 then string.format("walls %.1f studs", wallHeight) else "no door or walls found", math.clamp(natural, 0.3, 8), size.Y * math.clamp(natural, 0.3, 8)))
 		end
 	end
 	return #houseTemplates
