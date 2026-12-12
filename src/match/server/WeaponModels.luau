@@ -237,8 +237,9 @@ end
 -- Optional free models (FREDO's choice): put a model named after the item id (Sparrow,
 -- Ranger, Thumper, Breaker) in ServerStorage > GunModels and it's used instead of the
 -- built-in look. Only the look changes; any scripts inside the model are removed, and
--- the game's own weapon code still does the shooting. The model is turned so its longest
--- side runs along the weapon and scaled to the weapon's length.
+-- the game's own weapon code still does the shooting. shared/GunFacing works out which end
+-- is the barrel and which side is up, so models built facing any way end up right; the
+-- attributes Flip / UpsideDown on a model turn it by hand if it still gets one wrong.
 ---------------------------------------------------------------------------
 
 local ServerStorage = game:GetService("ServerStorage")
@@ -262,14 +263,14 @@ local function customFor(itemId: string): Instance?
 	-- Exact name first (any depth), then a name containing one of the aliases.
 	for _, folder in folders do
 		for _, d in folder:GetDescendants() do
-			if (d:IsA("Model") or d:IsA("BasePart")) and string.lower(d.Name) == string.lower(itemId) then
+			if (d:IsA("Model") or d:IsA("Tool") or d:IsA("BasePart")) and string.lower(d.Name) == string.lower(itemId) then
 				return d
 			end
 		end
 	end
 	for _, folder in folders do
 		for _, d in folder:GetDescendants() do
-			if d:IsA("Model") or (d:IsA("BasePart") and not d:FindFirstAncestorOfClass("Model")) then
+			if d:IsA("Model") or d:IsA("Tool") or (d:IsA("BasePart") and not d:FindFirstAncestorOfClass("Model") and not d:FindFirstAncestorOfClass("Tool")) then
 				local cleaned = string.gsub(string.lower(d.Name), "[^%a%d]", " ")
 				local name = " " .. cleaned .. " "
 				local aliases: { string } = ALIASES[itemId] or {}
@@ -284,21 +285,14 @@ local function customFor(itemId: string): Instance?
 	return nil
 end
 
-local function attachCustom(root: BasePart, template: Instance, length: number, anchored: boolean): boolean
-	local copy = template:Clone()
-	for _, d in copy:GetDescendants() do
-		if d:IsA("LuaSourceContainer") then
-			d:Destroy()
-		end
-	end
-	local model: Model
-	if copy:IsA("Model") then
-		model = copy
-	elseif copy:IsA("BasePart") then
-		model = Instance.new("Model")
-		copy.Parent = model
-	else
-		copy:Destroy()
+local GunFacing = require(ReplicatedStorage.Shared.GunFacing)
+
+-- Fits the model onto `root`: GunFacing works out which end is the barrel and which side is
+-- up (once per model), then it's scaled to `length` and turned so the barrel points along
+-- root's front (-Z) with the top up.
+local function attachCustom(root: BasePart, template: Instance, length: number, anchored: boolean, melee: boolean): boolean
+	local model, frame = GunFacing.fit(template, length, melee)
+	if not (model and frame) then
 		return false
 	end
 	local parts: { BasePart } = {}
@@ -311,23 +305,7 @@ local function attachCustom(root: BasePart, template: Instance, length: number, 
 		model:Destroy()
 		return false
 	end
-	local _, size = model:GetBoundingBox()
-	local longest = math.max(size.X, size.Y, size.Z)
-	if longest < 0.01 then
-		model:Destroy()
-		return false
-	end
-	model:ScaleTo(model:GetScale() * length / longest)
-	local box, scaled = model:GetBoundingBox()
-	-- Turn the longest side onto the weapon's length (its Z axis).
-	local turn = if scaled.X >= scaled.Y and scaled.X >= scaled.Z then CFrame.Angles(0, math.rad(90), 0)
-		elseif scaled.Y >= scaled.Z then CFrame.Angles(math.rad(90), 0, 0)
-		else CFrame.identity
-	if template:GetAttribute("Flip") == true then
-		turn = CFrame.Angles(0, math.pi, 0) * turn
-	end
-	local offset = box:ToObjectSpace(model:GetPivot())
-	model:PivotTo(root.CFrame * turn * offset)
+	model:PivotTo(root.CFrame * frame:ToObjectSpace(model:GetPivot()))
 	for _, p in parts do
 		p.Anchored = anchored
 		p.CanCollide = false
@@ -356,7 +334,7 @@ function WeaponModels.dressHandle(handle: BasePart, itemId: string, rarityColor:
 	handle.Color = design.HandleColor
 	handle.Material = design.HandleMaterial
 	local custom = customFor(itemId)
-	if custom and attachCustom(handle, custom, math.max(design.Handle.X, design.Handle.Y, design.Handle.Z) * 1.15, false) then
+	if custom and attachCustom(handle, custom, math.max(design.Handle.X, design.Handle.Y, design.Handle.Z) * 1.15, false, itemId == "Breaker") then
 		return
 	end
 	addPieces(handle, design, rarityColor, false, 1)
@@ -380,7 +358,7 @@ function WeaponModels.dressFloorItem(part: BasePart, itemId: string, rarityColor
 		part.CFrame = part.CFrame * CFrame.Angles(0, 0, math.rad(90))
 	end
 	local custom = customFor(itemId)
-	if not (custom and attachCustom(part, custom, math.max(design.Handle.X, design.Handle.Y, design.Handle.Z) * scale * 1.15, true)) then
+	if not (custom and attachCustom(part, custom, math.max(design.Handle.X, design.Handle.Y, design.Handle.Z) * scale * 1.15, true, itemId == "Breaker")) then
 		addPieces(part, design, rarityColor, true, scale)
 	end
 
