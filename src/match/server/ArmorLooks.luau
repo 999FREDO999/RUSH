@@ -4,8 +4,7 @@
 -- (attributes EquippedHelmet / EquippedChest). The armour itself is found in the match
 -- (HelmetLevel / ChestLevel, see Combat.luau); the level changes the shape a little.
 --
--- The lobby's shared Cosmetics.wearHelmet / wearChestPlate(character, camoId, tier) build
--- the real look. Until those exist, a simple built-in helmet and plate are used.
+-- The look is built here (slim pieces), painted in the Locker camo's main colour.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -36,33 +35,116 @@ local function weldPart(model: Model, to: BasePart, size: Vector3, offset: CFram
 	p.Parent = model
 end
 
-local function fallbackHelmet(character: Model, level: number): Model?
+-- FREDO (2026-12-12): armour must be MINIMAL: thin and light on the body, barely there,
+-- so the outfit still shows. What matters is the protection, not the look. So the match
+-- builds its own slim pieces here (in the Locker camo colour), sized from the body itself
+-- (shoulder width), which also works on custom rigs whose part sizes are odd.
+
+-- Body measurements from the joints: shoulder width, torso height/depth, head size.
+local function measure(character: Model): (number, number, number, number)
+	local torso = (character:FindFirstChild("UpperTorso") or character:FindFirstChild("Torso")) :: BasePart?
+	local head = character:FindFirstChild("Head") :: BasePart?
+	local left = (character:FindFirstChild("LeftUpperArm") or character:FindFirstChild("Left Arm")) :: BasePart?
+	local right = (character:FindFirstChild("RightUpperArm") or character:FindFirstChild("Right Arm")) :: BasePart?
+	local width = 2
+	if left and right then
+		width = (right.Position - left.Position).Magnitude * 0.62
+	elseif torso then
+		width = torso.Size.X
+	end
+	if torso then
+		width = math.min(width, torso.Size.X)
+	end
+	width = math.clamp(width, 1, 4)
+	local headSize = width * 0.58
+	if head then
+		headSize = math.min(headSize, head.Size.X, head.Size.Z)
+	end
+	return width, width * 0.78, width * 0.5, math.max(headSize, 0.6)
+end
+
+local function camoColor(slot: string, camoId: string?): (Color3, Enum.Material)
+	local ok, camo = pcall(function()
+		return Cosmetics.find(slot, camoId)
+	end)
+	if ok and type(camo) == "table" and typeof(camo.Primary) == "Color3" then
+		return camo.Primary, if typeof(camo.Material) == "EnumItem" then (camo.Material :: any) else Enum.Material.SmoothPlastic
+	end
+	return OLIVE, Enum.Material.SmoothPlastic
+end
+
+-- Hair and hats would poke through the helmet: hidden while it's on.
+local function hideHeadwear(character: Model, hide: boolean)
+	for _, acc in character:GetChildren() do
+		if acc:IsA("Accessory") then
+			local t = acc.AccessoryType
+			if t == Enum.AccessoryType.Hat or t == Enum.AccessoryType.Hair then
+				for _, d in acc:GetDescendants() do
+					if d:IsA("BasePart") then
+						if hide then
+							if d:GetAttribute("RushShown") == nil then
+								d:SetAttribute("RushShown", d.Transparency)
+							end
+							d.Transparency = 1
+						elseif d:GetAttribute("RushShown") ~= nil then
+							d.Transparency = d:GetAttribute("RushShown") :: number
+							d:SetAttribute("RushShown", nil)
+						end
+					end
+				end
+			end
+		end
+	end
+end
+
+local function slimHelmet(character: Model, level: number, camoId: string?): Model?
 	local head = character:FindFirstChild("Head") :: BasePart?
 	if not head then
 		return nil
 	end
+	local _, _, _, s = measure(character)
+	local color, material = camoColor("Helmet", camoId)
 	local m = Instance.new("Model")
 	m.Name = "RushHelmet"
-	local s = head.Size
-	weldPart(m, head, Vector3.new(s.X * 1.12, s.Y * 0.75, s.Z * 1.15), CFrame.new(0, s.Y * 0.28, 0.02), OLIVE, Enum.Material.Fabric, Enum.PartType.Ball)
-	weldPart(m, head, Vector3.new(s.X * 1.2, 0.08, s.Z * 1.22), CFrame.new(0, s.Y * 0.1, 0.02), OLIVE:Lerp(Color3.new(0, 0, 0), 0.25), Enum.Material.Fabric)
-	weldPart(m, head, Vector3.new(s.X * 0.6, 0.12, 0.05), CFrame.new(0, s.Y * 0.2, -s.Z * 0.58), Items.Defs[Items.armorId("Helmet", level)].Color :: Color3, Enum.Material.SmoothPlastic)
+	local top = head.Size.Y / 2
+	-- A thin cap hugging the top of the head, a hair wider than it; rim just above the brow.
+	weldPart(m, head, Vector3.new(s * 1.06, s * 0.5, s * 1.08), CFrame.new(0, top - s * 0.22, 0.01), color, material, Enum.PartType.Ball)
+	weldPart(m, head, Vector3.new(s * 1.07, 0.06, s * 1.09), CFrame.new(0, top - s * 0.42, 0.01), color:Lerp(Color3.new(0, 0, 0), 0.3), material)
+	-- Level shown as a small strip on the front.
+	weldPart(m, head, Vector3.new(s * 0.32, 0.06, 0.03), CFrame.new(0, top - s * 0.3, -s * 0.54), Items.Defs[Items.armorId("Helmet", level)].Color :: Color3, Enum.Material.SmoothPlastic)
+	hideHeadwear(character, true)
 	m.Parent = character
 	return m
 end
 
-local function fallbackPlate(character: Model, level: number): Model?
+local function slimPlate(character: Model, level: number, camoId: string?): Model?
 	local torso = (character:FindFirstChild("UpperTorso") or character:FindFirstChild("Torso")) :: BasePart?
 	if not torso then
 		return nil
 	end
+	local width, height, depth = measure(character)
+	local color, material = camoColor("Chest", camoId)
 	local m = Instance.new("Model")
 	m.Name = "RushChestPlate"
-	local s = torso.Size
-	local thick = 0.25 + level * 0.06
-	weldPart(m, torso, Vector3.new(s.X * 0.92, s.Y * 0.8, thick), CFrame.new(0, s.Y * 0.05, -s.Z / 2 - thick / 2), OLIVE, Enum.Material.Fabric)
-	weldPart(m, torso, Vector3.new(s.X * 0.92, s.Y * 0.8, thick), CFrame.new(0, s.Y * 0.05, s.Z / 2 + thick / 2), OLIVE, Enum.Material.Fabric)
-	weldPart(m, torso, Vector3.new(s.X * 0.7, 0.14, 0.05), CFrame.new(0, s.Y * 0.25, -s.Z / 2 - thick - 0.03), Items.Defs[Items.armorId("Chest", level)].Color :: Color3, Enum.Material.SmoothPlastic)
+	local thick = 0.08 + level * 0.02 -- thin; a touch thicker per level
+	-- Centre the plates on the chest from the shoulders (works when the torso part is offset).
+	local left = (character:FindFirstChild("LeftUpperArm") or character:FindFirstChild("Left Arm")) :: BasePart?
+	local right = (character:FindFirstChild("RightUpperArm") or character:FindFirstChild("Right Arm")) :: BasePart?
+	local centre = torso.CFrame
+	if left and right then
+		local mid = torso.CFrame:PointToObjectSpace((left.Position + right.Position) / 2)
+		centre = torso.CFrame * CFrame.new(0, mid.Y - height * 0.22, 0)
+	end
+	local rel = torso.CFrame:ToObjectSpace(centre)
+	local z = math.min(depth, torso.Size.Z) / 2
+	local plate = Vector3.new(width * 0.62, height * 0.5, thick)
+	weldPart(m, torso, plate, rel * CFrame.new(0, 0, -z - thick / 2), color, material)
+	weldPart(m, torso, plate, rel * CFrame.new(0, 0, z + thick / 2), color, material)
+	-- Thin straps over the shoulders.
+	for _, side in { -1, 1 } do
+		weldPart(m, torso, Vector3.new(width * 0.1, 0.05, z * 2 + thick * 2), rel * CFrame.new(side * width * 0.22, height * 0.27, 0), color:Lerp(Color3.new(0, 0, 0), 0.3), material)
+	end
+	weldPart(m, torso, Vector3.new(width * 0.2, 0.05, 0.03), rel * CFrame.new(0, height * 0.18, -z - thick - 0.015), Items.Defs[Items.armorId("Chest", level)].Color :: Color3, Enum.Material.SmoothPlastic)
 	m.Parent = character
 	return m
 end
@@ -77,19 +159,15 @@ local function build(player: Player, character: Model, slot: string, current: Mo
 	if current and current.Parent then
 		current:Destroy()
 	end
+	if slot == "Helmet" then
+		hideHeadwear(character, false)
+	end
 	local level = (player:GetAttribute(slot .. "Level") :: number?) or 0
 	if level <= 0 then
 		return nil
 	end
 	local camo = player:GetAttribute("Equipped" .. slot) :: string?
-	local builder = if slot == "Helmet" then Cosmetics.wearHelmet else Cosmetics.wearChestPlate
-	if type(builder) == "function" then
-		local ok, model = pcall(builder, character, camo, level)
-		if ok and typeof(model) == "Instance" then
-			return model :: Model
-		end
-	end
-	return if slot == "Helmet" then fallbackHelmet(character, level) else fallbackPlate(character, level)
+	return if slot == "Helmet" then slimHelmet(character, level, camo) else slimPlate(character, level, camo)
 end
 
 -- Keeps the character's armour looks in step with what they wear, until the character goes.
