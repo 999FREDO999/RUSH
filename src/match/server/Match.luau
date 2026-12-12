@@ -521,7 +521,23 @@ local function attachGlider(player: Player, root: BasePart): Model?
 	-- above the upper torso (bar at Root + (0, 0.6, -0.45)); the plain one's bar is 0.2 up.
 	local torso = (root.Parent and (root.Parent:FindFirstChild("UpperTorso") or root.Parent:FindFirstChild("Torso"))) :: BasePart?
 	local torsoUp = if torso then root.CFrame:PointToObjectSpace(torso.Position).Y else 0.2
-	glider:PivotTo(root.CFrame * if model then CFrame.new(0, torsoUp + 1.9, 0.45) else CFrame.new(0, torsoUp + 2.3, 0.3))
+	local rootUp = if model then torsoUp + 1.9 else torsoUp + 2.3
+	-- Characters with other proportions (FREDO's Mixamo rigs): put the bar where THEIR hands
+	-- end up with arms raised, from the shoulder and the arm's length in the rig.
+	local character = root.Parent
+	local shoulder = torso and torso:FindFirstChild("RightShoulderRigAttachment") :: Attachment?
+	local hand = character and character:FindFirstChild("RightHand") :: BasePart?
+	local grip = hand and (hand:FindFirstChild("RightGripAttachment") or hand:FindFirstChild("RightWristRigAttachment")) :: Attachment?
+	if shoulder and grip then
+		local reach = (shoulder.WorldPosition - grip.WorldPosition).Magnitude
+		local shoulderUp = root.CFrame:PointToObjectSpace(shoulder.WorldPosition).Y
+		if reach > 0.8 and reach < 12 then
+			-- On the standard R15 rig this gives the same spot as before (arms raised almost straight).
+			local barUp = shoulderUp + reach
+			rootUp = if model then barUp - 0.6 else barUp - 0.2
+		end
+	end
+	glider:PivotTo(root.CFrame * if model then CFrame.new(0, rootUp, 0.45) else CFrame.new(0, rootUp, 0.3))
 	for _, d in glider:GetDescendants() do
 		if d:IsA("BasePart") then
 			d.Anchored = false

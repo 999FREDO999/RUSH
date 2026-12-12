@@ -359,7 +359,7 @@ end
 
 -- Gunshot sound at the gun's position: heard by everyone nearby, fading with distance.
 local soundTemplates = ReplicatedStorage:FindFirstChild("GunSounds")
-local function playAt(position: Vector3, id: string, volume: number, pitch: number, range: number, template: Instance?)
+local function playAt(position: Vector3, id: string, volume: number, pitch: number, range: number, template: Instance?): Sound
 	local holder = Instance.new("Part")
 	holder.Anchored = true
 	holder.CanCollide = false
@@ -384,6 +384,7 @@ local function playAt(position: Vector3, id: string, volume: number, pitch: numb
 	holder.Parent = tracerFolder
 	sound:Play()
 	Debris:AddItem(holder, 4)
+	return sound
 end
 
 local function playGunSound(from: Vector3, weaponId: string)
@@ -392,7 +393,25 @@ local function playGunSound(from: Vector3, weaponId: string)
 	if not template and (not entry or entry.Id == 0) then
 		return
 	end
-	playAt(from, if entry then Sounds.asset(entry.Id) else "", if entry then entry.Volume else 0.8, if entry then entry.Pitch else 1, 700, template)
+	local sound = playAt(from, if entry then Sounds.asset(entry.Id) else "", if entry then entry.Volume else 0.8, if entry then entry.Pitch else 1, 700, template)
+	if template or not entry then
+		return
+	end
+	local cut = entry.Cut
+	if cut then
+		-- Keep only the blast: fade the long tail out quickly.
+		task.delay(cut, function()
+			if sound.Parent then
+				TweenService:Create(sound, TweenInfo.new(0.15), { Volume = 0 }):Play()
+			end
+		end)
+	end
+	local pump = entry.Pump
+	if pump then
+		task.delay(entry.PumpDelay or 0.45, function()
+			playAt(from, Sounds.asset(pump), entry.Volume * 0.6, 1, 90, nil)
+		end)
+	end
 end
 
 -- Plays the reload sound when your gun starts reloading.

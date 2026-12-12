@@ -641,6 +641,10 @@ function MapBuilder.build(): { LootSpot }
 	Roads.build(mapFolder)
 	Wilds.build(mapFolder)
 	buildLobby()
+	local clashes = Kit.clearClashes(mapFolder)
+	if clashes > 0 then
+		print(`[RUSH] Took away {clashes} cars that were inside buildings.`)
+	end
 	IslandTerrain.clearGrassUnder(Kit.footprints)
 	IslandTerrain.clearInteriors(Kit.interiors)
 	publishMapData()

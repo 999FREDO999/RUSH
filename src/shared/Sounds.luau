@@ -12,8 +12,10 @@ local Sounds = {}
 Sounds.Guns = {
 	Sparrow = { Id = 9117396996, Volume = 0.8, Pitch = 1.0 }, -- Pistol Single Shots 1
 	Ranger = { Id = 9113180934, Volume = 0.7, Pitch = 1.0 }, -- Assault Rifle 13
-	Thumper = { Id = 9112911146, Volume = 0.95, Pitch = 1.0 }, -- 12 Gauge Shotgun 7
-} :: { [string]: { Id: number, Volume: number, Pitch: number } }
+	-- Thumper: a short, punchy pump-shotgun "pop" (FREDO). The take is long, so only the first
+	-- Cut seconds play (then a quick fade), and the pump rack follows after PumpDelay.
+	Thumper = { Id = 9112912844, Volume = 1.0, Pitch = 1.05, Cut = 0.7, Pump = 9112913049, PumpDelay = 0.45 }, -- 12 Gauge Shotgun 301 (direct) + Shotgun 1 (quick pump)
+} :: { [string]: { Id: number, Volume: number, Pitch: number, Cut: number?, Pump: number?, PumpDelay: number? } }
 
 -- Window glass smashing (Breakables.luau).
 Sounds.Glass = { Ids = { 9114591164, 9114591322, 9114591567, 9114593260 }, Volume = 0.7 } :: { Ids: { number }, Volume: number }

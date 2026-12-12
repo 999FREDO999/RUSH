@@ -53,7 +53,10 @@ MapLayout.Places = {
 
 -- Roads join places, by name. Each road is a chain of stops.
 -- A stop can also be a plain point (Vector3) to bend a road.
-MapLayout.Roads = {
+-- FREDO (2026-12-12): no roads or paths between places, on the island or on the map.
+-- Set UseRoads to true to bring the old country roads back.
+MapLayout.UseRoads = false
+local ROADS = {
 	{ "Fort Rook", "Old Town", "Mirror Lake", "Pinewood Camp" },
 	{ "Gull Point", "Maple Grove", "Old Town", "Megamart", "Harbor" },
 	{ "Maple Grove", "Haybrook Farm", "Sunny Sands" },
@@ -63,6 +66,7 @@ MapLayout.Roads = {
 	{ "Fort Rook", Vector3.new(270, 0, -684), "Volt Station" },
 	{ "Pinewood Camp", "Sunny Sands" },
 } :: { { any } }
+MapLayout.Roads = (if MapLayout.UseRoads then ROADS else {}) :: { { any } }
 
 -- Big hills (on top of the gentle rolling ground). Signal Hill sits on the first one.
 export type Hill = {

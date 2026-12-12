@@ -215,10 +215,10 @@ Items.MaxSlots = 8
 ---------------------------------------------------------------------------
 
 Items.LootCategories = {
-	{ Kind = "Weapon", Weight = 38 },
-	{ Kind = "Ammo", Weight = 32 },
+	{ Kind = "Weapon", Weight = 34 },
+	{ Kind = "Ammo", Weight = 28 },
 	{ Kind = "Bandage", Weight = 16 },
-	{ Kind = "Armor", Weight = 11 },
+	{ Kind = "Armor", Weight = 22 }, -- FREDO: armour must turn up often (was 11)
 	{ Kind = "Nothing", Weight = 6 },
 }
 

@@ -686,6 +686,56 @@ local function doorZone(cframe: CFrame, d: number, doorWidth: number): Rect
 	return { CFrame = cframe * CFrame.new(0, 0, -d / 2 - 3), Size = Vector2.new(doorWidth + 2, 6) }
 end
 
+-- Does this ground rectangle overlap any building already placed (built-in, house model,
+-- shop, or FREDO's own MyBuilds)? Flat footprints (car parks, yards) don't count.
+function Kit.clashesBuilding(rect: Rect, ignore: number?): boolean
+	for i, r in Kit.buildingRects do
+		if i ~= ignore and rectsOverlap(rect, r) then
+			return true
+		end
+	end
+	for _, f in Kit.footprints do
+		if f.Size.Y > 1 and rectsOverlap(rect, { CFrame = f.CFrame, Size = Vector2.new(f.Size.X, f.Size.Z) }) then
+			return true
+		end
+	end
+	return false
+end
+
+-- After the map is built: any car (or other parked thing) that ended up inside a building is
+-- taken away (FREDO: cars inside buildings). Uses each building's real box.
+function Kit.clearClashes(root: Instance): number
+	local boxes: { Rect } = {}
+	for _, d in root:GetDescendants() do
+		if d:IsA("Model") and (d.Name == "Building" or d.Name == "CustomHouse") then
+			local cf, size = d:GetBoundingBox()
+			if size.Y > 4 then
+				table.insert(boxes, { CFrame = cf, Size = Vector2.new(size.X - 1, size.Z - 1) })
+			end
+		end
+	end
+	for _, f in Kit.footprints do
+		if f.Size.Y > 1 then
+			table.insert(boxes, { CFrame = f.CFrame, Size = Vector2.new(f.Size.X - 1, f.Size.Z - 1) })
+		end
+	end
+	local removed = 0
+	for _, d in root:GetDescendants() do
+		if d:IsA("Model") and d.Parent and (d.Name == "Car" or d.Name == "Wreck" or d.Name == "Lorry" or d.Name == "Van") then
+			local cf, size = d:GetBoundingBox()
+			local rect: Rect = { CFrame = cf, Size = Vector2.new(size.X * 0.9, size.Z * 0.9) }
+			for _, b in boxes do
+				if rectsOverlap(rect, b) then
+					d:Destroy()
+					removed += 1
+					break
+				end
+			end
+		end
+	end
+	return removed
+end
+
 local function zoneBlocked(zone: Rect): boolean
 	for _, r in Kit.buildingRects do
 		if rectsOverlap(zone, r) then
@@ -974,6 +1024,15 @@ function Kit.building(parent: Instance, cframe: CFrame, opts: BuildingOptions): 
 		-- simply left out (an empty plot beats a house nobody can get into).
 		local rect: Rect = { CFrame = cframe, Size = Vector2.new(w - 0.5, d - 0.5) }
 		local isHome = opts.Interior == nil and opts.Furniture ~= false and not (w > 36 or d > 36)
+		-- Never stand inside another building (FREDO: buildings clashing). Homes are left out;
+		-- bigger buildings are kept but reported, so the layout can be fixed.
+		if Kit.clashesBuilding(rect) then
+			if isHome or opts.Interior == "Shop" then
+				m.Name = "SkippedBuilding"
+				return m
+			end
+			warn("[RUSH] A building overlaps another building.")
+		end
 		for _, zone in Kit.doorZones do
 			if rectsOverlap(rect, zone) then
 				if isHome then
@@ -1797,6 +1856,35 @@ function Kit.setActivePlace(name: string?)
 	Kit.activeSet = if name then Kit.placeSets[squashName(name)] else nil
 end
 
+-- FREDO's own car models have no boot lid, so they get an invisible one at the back (+Z,
+-- the way templates are turned) holding the same "Search boot" prompt as built-in cars.
+-- CarTrunks then gives them boot loot too (the lid just doesn't swing).
+function Kit.addBoot(m: Model, cframe: CFrame)
+	if m:FindFirstChild("TrunkPrompt", true) then
+		return
+	end
+	local _, size = m:GetBoundingBox()
+	local lid = Instance.new("Part")
+	lid.Name = "BootLid"
+	lid.Size = Vector3.new(math.max(size.X * 0.7, 2), 0.2, 2)
+	lid.CFrame = cframe * CFrame.new(0, math.max(size.Y * 0.55, 2.5), math.max(size.Z / 2 - 1, 1))
+	lid.Transparency = 1
+	lid.Anchored = true
+	lid.CanCollide = false
+	lid.CanQuery = false
+	lid.CanTouch = false
+	lid.Parent = m
+	local bootPrompt = Instance.new("ProximityPrompt")
+	bootPrompt.Name = "TrunkPrompt"
+	bootPrompt.ActionText = "Search boot"
+	bootPrompt.ObjectText = "Car"
+	bootPrompt.HoldDuration = 1.5
+	bootPrompt.MaxActivationDistance = 8
+	bootPrompt.RequiresLineOfSight = false
+	bootPrompt.Enabled = false
+	bootPrompt.Parent = lid
+end
+
 function Kit.car(parent: Instance, cframe: CFrame, color: Color3?, rusty: boolean?)
 	local cars = if Kit.activeSet and #Kit.activeSet.Cars > 0 then Kit.activeSet.Cars else carTemplates
 	if #cars > 0 then
@@ -1804,6 +1892,7 @@ function Kit.car(parent: Instance, cframe: CFrame, color: Color3?, rusty: boolea
 		local m = template.Model:Clone()
 		m.Name = "Car"
 		m:PivotTo(cframe * template.Offset)
+		Kit.addBoot(m, cframe)
 		m.Parent = parent
 		table.insert(Kit.toSettle, { Model = m, Ground = cframe, Feet = Kit.CarWheels })
 		return m
@@ -1967,7 +2056,12 @@ function Kit.lamp(parent: Instance, cframe: CFrame, double: boolean?)
 end
 
 -- A wooden fence from a to b (on the ground at those points).
+Kit.Fences = false -- FREDO: no small fences anywhere on the map.
+
 function Kit.fence(parent: Instance, a: Vector3, b: Vector3, color: Color3?)
+	if not Kit.Fences then
+		return
+	end
 	local c = color or Color3.fromRGB(190, 160, 120)
 	local dir = b - a
 	local len = dir.Magnitude

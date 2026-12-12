@@ -36,7 +36,7 @@ local Config = {
 		-- elimination, plus WinCoins for the winner.
 		PlayCoins = 20,
 		EliminationCoins = 20,
-		WinCoins = 150,
+		WinCoins = 750, -- FREDO: way more for a win (was 150)
 
 		-- TESTING VALUE: new players in Studio start with this many coins and Rush Points so
 		-- the Store can be tried. Real players start with 0.

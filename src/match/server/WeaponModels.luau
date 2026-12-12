@@ -287,6 +287,13 @@ end
 
 local GunFacing = require(ReplicatedStorage.Shared.GunFacing)
 
+-- How much longer than the built-in look each of FREDO's own models is made (the built-in
+-- shotgun is short, so his Spas-12 looked tiny in the hand).
+WeaponModels.CustomScale = { Thumper = 2.2 } :: { [string]: number }
+local function customLength(itemId: string, size: Vector3, scale: number): number
+	return math.max(size.X, size.Y, size.Z) * scale * 1.15 * (WeaponModels.CustomScale[itemId] or 1)
+end
+
 -- Fits the model onto `root`: GunFacing works out which end is the barrel and which side is
 -- up (once per model), then it's scaled to `length` and turned so the barrel points along
 -- root's front (-Z) with the top up.
@@ -339,7 +346,7 @@ function WeaponModels.dressHandle(handle: BasePart, itemId: string, rarityColor:
 	handle.Color = design.HandleColor
 	handle.Material = design.HandleMaterial
 	local custom = customFor(itemId)
-	if custom and attachCustom(handle, custom, math.max(design.Handle.X, design.Handle.Y, design.Handle.Z) * 1.15, false, itemId == "Breaker") then
+	if custom and attachCustom(handle, custom, customLength(itemId, design.Handle, 1), false, itemId == "Breaker") then
 		return
 	end
 	addPieces(handle, design, rarityColor, false, 1)
@@ -363,7 +370,7 @@ function WeaponModels.dressFloorItem(part: BasePart, itemId: string, rarityColor
 		part.CFrame = part.CFrame * CFrame.Angles(0, 0, math.rad(90))
 	end
 	local custom = customFor(itemId)
-	if not (custom and attachCustom(part, custom, math.max(design.Handle.X, design.Handle.Y, design.Handle.Z) * scale * 1.15, true, itemId == "Breaker")) then
+	if not (custom and attachCustom(part, custom, customLength(itemId, design.Handle, scale), true, itemId == "Breaker")) then
 		addPieces(part, design, rarityColor, true, scale)
 	end
 
