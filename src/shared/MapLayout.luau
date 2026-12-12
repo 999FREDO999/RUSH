@@ -26,18 +26,21 @@ export type Place = {
 	Position: Vector3,
 	Radius: number,
 	Tier: string,
+	-- Look of the place: "Rundown" (old, abandoned, decayed) or "Posh" (rich suburb with
+	-- big houses and better loot). nil = normal.
+	Style: string?,
 }
 
 MapLayout.Places = {
 	-- Old Town must stay first: the practice dummies stand there in Studio.
-	{ Name = "Old Town", Kind = "Town", Position = Vector3.new(-54, 0, -72), Radius = 210, Tier = "high" },
+	{ Name = "Old Town", Kind = "Town", Position = Vector3.new(-54, 0, -72), Radius = 210, Tier = "medium", Style = "Rundown" },
 	{ Name = "Harbor", Kind = "Port", Position = Vector3.new(954, 0, 270), Radius = 190, Tier = "medium" },
 	{ Name = "Haybrook Farm", Kind = "Farm", Position = Vector3.new(-684, 0, 450), Radius = 190, Tier = "medium" },
 	{ Name = "Grit Quarry", Kind = "Quarry", Position = Vector3.new(-504, -16, -540), Radius = 130, Tier = "medium" },
 	{ Name = "Signal Hill", Kind = "Tower", Position = Vector3.new(504, 72, -738), Radius = 70, Tier = "low" },
 	{ Name = "Megamart", Kind = "Mall", Position = Vector3.new(423, 0, 36), Radius = 170, Tier = "high" },
 	{ Name = "Pinewood Camp", Kind = "Camp", Position = Vector3.new(-108, 0, 774), Radius = 110, Tier = "low" },
-	{ Name = "Maple Grove", Kind = "Suburb", Position = Vector3.new(-576, 0, -81), Radius = 180, Tier = "medium" },
+	{ Name = "Maple Grove", Kind = "Suburb", Position = Vector3.new(-576, 0, -81), Radius = 180, Tier = "high", Style = "Posh" },
 	{ Name = "Fort Rook", Kind = "Fort", Position = Vector3.new(-54, 0, -900), Radius = 150, Tier = "high" },
 	{ Name = "Timber Yard", Kind = "Sawmill", Position = Vector3.new(360, 0, 684), Radius = 140, Tier = "medium" },
 	{ Name = "Sunny Sands", Kind = "Beach", Position = Vector3.new(-630, 0, 882), Radius = 150, Tier = "low" },

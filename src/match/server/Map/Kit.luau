@@ -699,7 +699,10 @@ end
 -- built-in homes (a random one on each home plot). Each is turned so its long side matches
 -- the plot, sized to fill it, and set on the ground. Loot appears on its floors, glass
 -- windows break like ours, door parts can be walked through, and scripts are removed.
-local houseTemplates: { { Model: Model, Offset: CFrame, Size: Vector3, DoorDir: Vector3?, Natural: number } } = {}
+type BuildingTemplate = { Model: Model, Offset: CFrame, Size: Vector3, DoorDir: Vector3?, Natural: number }
+local houseTemplates: { BuildingTemplate } = {}
+-- Shop / high-street buildings (ServerStorage > ShopModels): used for the shop plots.
+local shopTemplates: { BuildingTemplate } = {}
 
 -- How tall a front door should end up (studs), the same as the built-in homes' doors. Each
 -- house model is scaled so its doors are this tall, so houses come out at a size that fits
@@ -729,8 +732,9 @@ local function worldHeight(p: BasePart): number
 	return math.abs(cf.RightVector.Y) * sz.X + math.abs(cf.UpVector.Y) * sz.Y + math.abs(cf.LookVector.Y) * sz.Z
 end
 
-function Kit.loadHouseTemplates(folder: Instance?): number
-	table.clear(houseTemplates)
+local function loadBuildingTemplates(list: { BuildingTemplate }, folder: Instance?): number
+	table.clear(list)
+	local houseTemplates = list
 	for _, child in Kit.collectModels(folder) do
 		do
 			local copy = child:Clone()
@@ -827,6 +831,14 @@ function Kit.loadHouseTemplates(folder: Instance?): number
 	return #houseTemplates
 end
 
+function Kit.loadHouseTemplates(folder: Instance?): number
+	return loadBuildingTemplates(houseTemplates, folder)
+end
+
+function Kit.loadShopTemplates(folder: Instance?): number
+	return loadBuildingTemplates(shopTemplates, folder)
+end
+
 -- Loot spots on a custom house's floors: flat, walkable parts inside it (not the roof).
 local function customHouseLoot(m: Model, count: number, tier: string?)
 	local box, size = m:GetBoundingBox()
@@ -853,8 +865,9 @@ end
 -- Loot on the floors of one of FREDO's own builds (MyBuilds), same rule as his house models.
 Kit.lootOnFloors = customHouseLoot
 
-local function placeCustomHouse(m: Model, cframe: CFrame, w: number, d: number, opts: BuildingOptions): Model
-	local template = houseTemplates[rng:NextInteger(1, #houseTemplates)]
+local function placeCustomHouse(m: Model, cframe: CFrame, w: number, d: number, opts: BuildingOptions, templates: { BuildingTemplate }?): Model
+	local list = templates or houseTemplates
+	local template = list[rng:NextInteger(1, #list)]
 	local house = template.Model:Clone()
 	local size = template.Size
 	-- Turn it so its front door faces the street (-Z). Without a door: long side along the plot.
@@ -974,8 +987,14 @@ function Kit.building(parent: Instance, cframe: CFrame, opts: BuildingOptions): 
 		table.insert(Kit.buildingRects, rect)
 		table.insert(Kit.doorZones, doorZone(cframe, d, dw))
 	end
-	if isHomeSize and #houseTemplates > 0 then
-		return placeCustomHouse(m, cframe, w, d, opts)
+	local set = Kit.activeSet
+	local houses = if set and #set.Houses > 0 then set.Houses else houseTemplates
+	local shops = if set and #set.Shops > 0 then set.Shops else shopTemplates
+	if isHomeSize and #houses > 0 then
+		return placeCustomHouse(m, cframe, w, d, opts, houses)
+	end
+	if opts.Interior == "Shop" and #shops > 0 and not (w > 40 or d > 40) then
+		return placeCustomHouse(m, cframe, w, d, opts, shops)
 	end
 	local floors = opts.Floors or 1
 	local wallColor = opts.Color or Kit.pick(C.Walls)
@@ -1693,7 +1712,7 @@ Kit.toSettle = {} :: { { Model: Model, Ground: CFrame, Feet: { Vector3 } } }
 -- replace the built-in parked cars (a random one each time). They are turned to face the
 -- road, sized to a normal car and set down on the ground. Scripts inside are removed.
 -- They're scenery only (no boot loot, can't be driven).
-local carTemplates: { { Model: Model, Offset: CFrame } } = {}
+local carTemplates: { { Model: Model, Offset: CFrame } } = {} :: any
 local CAR_LENGTH = 15.5
 
 local function prepareModel(child: Model): (Model, CFrame)
@@ -1711,8 +1730,11 @@ local function prepareModel(child: Model): (Model, CFrame)
 	return copy, bottom:ToObjectSpace(copy:GetPivot())
 end
 
-function Kit.loadCarTemplates(folder: Instance?): number
-	table.clear(carTemplates)
+type CarTemplate = { Model: Model, Offset: CFrame }
+
+local function loadCarsInto(list: { CarTemplate }, folder: Instance?): number
+	table.clear(list)
+	local carTemplates = list
 	for _, child in Kit.collectModels(folder) do
 		do
 			local copy = prepareModel(child)
@@ -1730,9 +1752,55 @@ function Kit.loadCarTemplates(folder: Instance?): number
 	return #carTemplates
 end
 
+function Kit.loadCarTemplates(folder: Instance?): number
+	return loadCarsInto(carTemplates, folder)
+end
+
+---------------------------------------------------------------------------
+-- Each place its own models (FREDO): ServerStorage > PlaceModels > <place name> with
+-- sub-folders Houses, Shops and Cars. While that place is built, its own models are used
+-- instead of the shared HouseModels / ShopModels / CarModels (e.g. run-down houses in
+-- Old Town, posh ones in Maple Grove). A place without its own folder uses the shared ones.
+---------------------------------------------------------------------------
+
+type PlaceSet = { Houses: { BuildingTemplate }, Shops: { BuildingTemplate }, Cars: { CarTemplate } }
+Kit.placeSets = {} :: { [string]: PlaceSet }
+Kit.activeSet = nil :: PlaceSet?
+
+local function squashName(name: string): string
+	return (string.gsub(string.lower(name), "[^%a%d]", ""))
+end
+
+function Kit.loadPlaceModels(folder: Instance?): number
+	table.clear(Kit.placeSets)
+	if not folder then
+		return 0
+	end
+	local total = 0
+	for _, placeFolder in folder:GetChildren() do
+		if placeFolder:IsA("Folder") then
+			local set: PlaceSet = { Houses = {}, Shops = {}, Cars = {} }
+			loadBuildingTemplates(set.Houses, placeFolder:FindFirstChild("Houses"))
+			loadBuildingTemplates(set.Shops, placeFolder:FindFirstChild("Shops"))
+			loadCarsInto(set.Cars, placeFolder:FindFirstChild("Cars"))
+			Kit.placeSets[squashName(placeFolder.Name)] = set
+			local n = #set.Houses + #set.Shops + #set.Cars
+			total += n
+			print(`[RUSH] {placeFolder.Name}: {#set.Houses} houses, {#set.Shops} shops, {#set.Cars} cars of its own.`)
+		end
+	end
+	return total
+end
+
+-- Called by Places while each place is built (nil when done).
+function Kit.setActivePlace(name: string?)
+	Kit.activeSet = if name then Kit.placeSets[squashName(name)] else nil
+end
+
 function Kit.car(parent: Instance, cframe: CFrame, color: Color3?, rusty: boolean?)
-	if #carTemplates > 0 then
-		local template = Kit.pick(carTemplates)
+	local cars = if Kit.activeSet and #Kit.activeSet.Cars > 0 then Kit.activeSet.Cars else carTemplates
+	if #cars > 0 then
+		local template: CarTemplate = Kit.pick(cars)
 		local m = template.Model:Clone()
 		m.Name = "Car"
 		m:PivotTo(cframe * template.Offset)

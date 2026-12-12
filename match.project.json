@@ -47,6 +47,14 @@
       "RockModels": {
         "$className": "Folder",
         "$ignoreUnknownInstances": true
+      },
+      "ShopModels": {
+        "$className": "Folder",
+        "$ignoreUnknownInstances": true
+      },
+      "PlaceModels": {
+        "$className": "Folder",
+        "$ignoreUnknownInstances": true
       }
     },
     "Workspace": {
@@ -61,11 +69,7 @@
       },
       "MyBuilds": {
         "$className": "Folder",
-        "$ignoreUnknownInstances": true,
-        "Old Town": {
-          "$className": "Folder",
-          "$ignoreUnknownInstances": true
-        }
+        "$ignoreUnknownInstances": true
       }
     }
   }

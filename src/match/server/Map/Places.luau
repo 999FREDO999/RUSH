@@ -114,7 +114,7 @@ local function sideFrame(block: CFrame, side: string, along: number, depth: numb
 	return block * CFrame.new(depth, 0, along) * CFrame.Angles(0, math.rad(SIDE_YAW.E), 0)
 end
 
-local function pavementRing(m: Instance, block: CFrame)
+local function pavementRing(m: Instance, block: CFrame, rundown: boolean?)
 	local len = BLOCK_HALF * 2
 	for _, side in { "N", "S" } do
 		local cf = sideFrame(block, side, 0, BLOCK_HALF - PAVE_W / 2)
@@ -129,7 +129,13 @@ local function pavementRing(m: Instance, block: CFrame)
 	-- Street lamps along every side.
 	for _, side in { "N", "S", "W", "E" } do
 		for _, along in { -36, 0, 36 } do
-			Kit.lamp(m, sideFrame(block, side, along, BLOCK_HALF - 1.2))
+			if not rundown then
+				Kit.lamp(m, sideFrame(block, side, along, BLOCK_HALF - 1.2))
+			elseif rng:NextNumber() < 0.55 then
+				-- Old Town: half the lamps are gone, the rest lean where cars hit them.
+				local lean = CFrame.Angles(math.rad(rng:NextNumber(-12, 12)), 0, math.rad(rng:NextNumber(-12, 12)))
+				Kit.lamp(m, sideFrame(block, side, along, BLOCK_HALF - 1.2) * lean)
+			end
 		end
 	end
 end
@@ -255,6 +261,70 @@ local function gasStation(m: Instance, block: CFrame, tier: string)
 	addSpot((canopy * CFrame.new(7, 1.8, 4)).Position, tier)
 end
 
+-- Old Town is old and abandoned (FREDO): rubble and broken kerbs in the streets, burnt-out
+-- wrecks and barricades to hide behind, weeds pushing up along the kerbs. All of it sits on
+-- the streets (never inside buildings), so it also gives cover in street fights.
+local RUBBLE = { Color3.fromRGB(120, 116, 108), Color3.fromRGB(96, 84, 74), Color3.fromRGB(132, 92, 72), Color3.fromRGB(80, 78, 74) }
+local WEEDS = { Color3.fromRGB(78, 92, 54), Color3.fromRGB(96, 104, 60), Color3.fromRGB(70, 80, 50) }
+
+local function decayTown(m: Instance, place: Place)
+	local function streetSpot(): (number, number, number)
+		-- A random point on one of the streets: (x, z, yaw along the street).
+		local v = STREET_LINES[rng:NextInteger(1, #STREET_LINES)]
+		local d = rng:NextNumber(-175, 175)
+		local across = rng:NextNumber(-8.5, 8.5)
+		if rng:NextNumber() < 0.5 then
+			return v + across, d, 0
+		end
+		return d, v + across, 90
+	end
+	-- Rubble heaps: a few broken blocks leaning on each other.
+	for _ = 1, 46 do
+		local x, z, yaw = streetSpot()
+		local base = at(place, x, z, yaw + rng:NextNumber(-40, 40))
+		for _ = 1, rng:NextInteger(3, 6) do
+			local s = Vector3.new(rng:NextNumber(0.8, 3.2), rng:NextNumber(0.5, 1.6), rng:NextNumber(0.8, 2.6))
+			local p = box(m, base * CFrame.new(rng:NextNumber(-2.2, 2.2), 0.4 + s.Y / 2 - 0.3, rng:NextNumber(-2.2, 2.2))
+				* CFrame.Angles(rng:NextNumber(-0.4, 0.4), rng:NextNumber(0, math.pi), rng:NextNumber(-0.4, 0.4)), s, Kit.pick(RUBBLE), if rng:NextNumber() < 0.5 then M.Concrete else M.Brick)
+			if s.Magnitude < 2.2 then
+				Kit.ghost(p)
+			end
+		end
+	end
+	-- Burnt-out wrecks across the road, at odd angles: good cover.
+	for _ = 1, 9 do
+		local x, z, yaw = streetSpot()
+		local wreck = Kit.car(m, at(place, x, z, yaw + rng:NextNumber(-55, 55)) * CFrame.new(0, 0.3, 0), Color3.fromRGB(46, 40, 36), true)
+		for _, d in wreck:GetDescendants() do
+			if d:IsA("BasePart") and d.Transparency < 0.5 and d.Material ~= M.Glass then
+				d.Color = d.Color:Lerp(Color3.fromRGB(38, 34, 30), 0.7)
+				d.Material = if d.Material == M.Glass then d.Material else M.CorrodedMetal
+			elseif d:IsA("BasePart") and d.Material == M.Glass then
+				d.Transparency = 1 -- windows long gone
+			end
+		end
+	end
+	-- Barricades at some junctions: crates, barrels and tyres.
+	for i, v in STREET_LINES do
+		local w = STREET_LINES[(i % #STREET_LINES) + 1]
+		local base = at(place, v, w + (if rng:NextNumber() < 0.5 then 16 else -16), rng:NextNumber(-20, 20))
+		Kit.crate(m, base * CFrame.new(-3, 0, 0) * Kit.anyYaw(), 4)
+		Kit.crate(m, base * CFrame.new(1, 0, 0.5) * Kit.anyYaw(), 4)
+		Kit.barrel(m, base * CFrame.new(4, 0, -1), Color3.fromRGB(90, 60, 40))
+		Kit.tyrePile(m, base * CFrame.new(0, 0, 3))
+	end
+	-- Weeds along the kerbs.
+	for _ = 1, 160 do
+		local v = STREET_LINES[rng:NextInteger(1, #STREET_LINES)]
+		local d = rng:NextNumber(-178, 178)
+		local side = if rng:NextNumber() < 0.5 then 1 else -1
+		local edge = v + side * rng:NextNumber(6.2, 7.4)
+		local x, z = if rng:NextNumber() < 0.5 then edge else d, if rng:NextNumber() < 0.5 then d else edge
+		local s = rng:NextNumber(0.6, 1.5)
+		Kit.ghost(box(m, at(place, x, z, rng:NextNumber(0, 90)) * CFrame.new(0, 0.35 + s * 0.3, 0), Vector3.new(s * 1.6, s * 0.6, s * 1.4), Kit.pick(WEEDS), M.LeafyGrass))
+	end
+end
+
 local function buildTown(place: Place)
 	local m = model(place.Name)
 	local extent = 191
@@ -280,11 +350,11 @@ local function buildTown(place: Place)
 			end
 			if not nearJunction and rng:NextNumber() < 0.22 then
 				local s = if rng:NextNumber() < 0.5 then 1 else -1
-				Kit.car(m, at(place, v + s * 4.2, d, if s > 0 then 0 else 180) * CFrame.new(0, 0.3, 0))
+				Kit.car(m, at(place, v + s * 4.2, d, if s > 0 then 0 else 180) * CFrame.new(0, 0.3, 0), nil, place.Style == "Rundown")
 			end
 			if not nearJunction and rng:NextNumber() < 0.22 then
 				local s = if rng:NextNumber() < 0.5 then 1 else -1
-				Kit.car(m, at(place, d, v + s * 4.2, if s > 0 then -90 else 90) * CFrame.new(0, 0.34, 0))
+				Kit.car(m, at(place, d, v + s * 4.2, if s > 0 then -90 else 90) * CFrame.new(0, 0.34, 0), nil, place.Style == "Rundown")
 			end
 		end
 	end
@@ -299,7 +369,7 @@ local function buildTown(place: Place)
 		for _, bz in { -120, 0, 120 } do
 			local block = at(place, bx, bz)
 			local kind = kinds[`{bx},{bz}`] or "Houses"
-			pavementRing(m, block)
+			pavementRing(m, block, place.Style == "Rundown")
 			if kind == "Square" then
 				townSquare(m, block, place.Tier)
 			elseif kind == "Shops" then
@@ -310,6 +380,9 @@ local function buildTown(place: Place)
 				houseRow(m, block, place.Tier)
 			end
 		end
+	end
+	if place.Style == "Rundown" then
+		decayTown(m, place)
 	end
 end
 
@@ -1008,16 +1081,27 @@ local function buildSuburb(place: Place)
 		local a = i / 12 * math.pi * 2 + 0.13
 		local x, z = math.cos(a) * 125, math.sin(a) * 125
 		local cf = at(place, x, z, faceToward(x, z, 0, 0))
+		local posh = place.Style == "Posh"
 		Kit.building(m, cf, {
-			Size = Vector3.new(rng:NextInteger(28, 32), 12, rng:NextInteger(26, 30)),
-			Floors = if i % 3 == 0 then 1 else 2,
-			Loot = 2,
+			Size = if posh then Vector3.new(rng:NextInteger(33, 36), 13, rng:NextInteger(30, 34)) else Vector3.new(rng:NextInteger(28, 32), 12, rng:NextInteger(26, 30)),
+			Floors = if posh then 2 elseif i % 3 == 0 then 1 else 2,
+			Loot = if posh then 3 else 2,
 			Tier = place.Tier,
 		})
-		-- Garden: fence at the back, a tree, a car on the drive.
+		-- Garden: fence (a clipped hedge for the posh houses) at the back, a tree, a car on the drive.
 		local back1 = (cf * CFrame.new(-18, 0, 24)).Position
 		local back2 = (cf * CFrame.new(18, 0, 24)).Position
-		Kit.fence(m, back1, back2, Color3.fromRGB(245, 245, 245))
+		if posh then
+			for k = 0, 6 do
+				Kit.bush(m, back1:Lerp(back2, k / 6) + Vector3.new(0, 0, 0), 0.9)
+			end
+			-- Paved drive with a second car, and a gate light either side of the path.
+			box(m, cf * CFrame.new(21, 0.2, -18), Vector3.new(8, 0.25, 16), Color3.fromRGB(150, 146, 138), M.Pavement)
+			Kit.car(m, cf * CFrame.new(21, 0, -13))
+			Kit.lamp(m, cf * CFrame.new(-10, 0, -24))
+		else
+			Kit.fence(m, back1, back2, Color3.fromRGB(245, 245, 245))
+		end
 		Kit.tree(m, (cf * CFrame.new(rng:NextNumber(-14, 14), 0, 36)).Position, "Oak")
 		Kit.car(m, cf * CFrame.new(21, 0, -21))
 		Kit.bush(m, (cf * CFrame.new(-10, 0, -18)).Position)
@@ -1471,7 +1555,7 @@ local BUILDERS: { [string]: (Place) -> () } = {
 
 -- FREDO builds some places by hand: a Folder (or Model) inside Workspace > MyBuilds named
 -- after a place (e.g. "Old Town", spaces and capitals don't matter) switches the game's own
--- buildings off there. The ground is still levelled and the roads still run to it.
+-- buildings off there, as soon as something is put in it. The ground is still levelled and the roads still run to it.
 local function squash(name: string): string
 	return (string.gsub(string.lower(name), "[^%a%d]", ""))
 end
@@ -1483,7 +1567,8 @@ function Places.handBuilt(placeName: string): Instance?
 	end
 	local wanted = squash(placeName)
 	for _, child in mine:GetChildren() do
-		if (child:IsA("Folder") or child:IsA("Model")) and squash(child.Name) == wanted then
+		-- Only once something is in it: an empty folder leaves the game's town in place.
+		if (child:IsA("Folder") or child:IsA("Model")) and squash(child.Name) == wanted and child:FindFirstChildWhichIsA("PVInstance", true) then
 			return child
 		end
 	end
@@ -1493,6 +1578,7 @@ end
 function Places.buildAll()
 	for _, place in MapLayout.Places do
 		local builder = BUILDERS[place.Kind]
+		Kit.setActivePlace(place.Name)
 		if Places.handBuilt(place.Name) then
 			print(`[RUSH] {place.Name} is built by hand (MyBuilds > {place.Name}), so the game adds no buildings there.`)
 		elseif builder then
@@ -1501,6 +1587,7 @@ function Places.buildAll()
 			warn(`[RUSH] No builder for place kind "{place.Kind}" ({place.Name}).`)
 		end
 	end
+	Kit.setActivePlace(nil)
 end
 
 return Places

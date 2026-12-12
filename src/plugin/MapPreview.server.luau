@@ -25,7 +25,111 @@ local hideButton = toolbar:CreateButton("Hide island", "Remove the island previe
 showButton.ClickableWhenViewportHidden = true
 hideButton.ClickableWhenViewportHidden = true
 
+local importButton = toolbar:CreateButton("Get free models", "Load the free Creator Store models picked for RUSH into the ServerStorage model folders", "rbxasset://textures/StudioToolbox/AssetPreview/more.png")
+importButton.ClickableWhenViewportHidden = true
+
 local busy = false
+
+-- Loads the FREE models listed in FreeModels into ServerStorage folders. Checks each one is
+-- free first, deletes every script inside, and skips ones already loaded. Your own house
+-- models move to PlaceModels > Old Town > Houses (not deleted).
+local function importFreeModels()
+	if busy then
+		return
+	end
+	busy = true
+	local InsertService = game:GetService("InsertService")
+	local MarketplaceService = game:GetService("MarketplaceService")
+	local ChangeHistoryService = game:GetService("ChangeHistoryService")
+	local list = require(script.Parent.FreeModels:Clone())
+	local recording = ChangeHistoryService:TryBeginRecording("RUSH free models")
+	local added, skipped, failed = 0, 0, 0
+	local function folderAt(path: string): Instance
+		local at: Instance = ServerStorage
+		for name in string.gmatch(path, "[^/]+") do
+			local nextFolder = at:FindFirstChild(name)
+			if not nextFolder then
+				nextFolder = Instance.new("Folder")
+				nextFolder.Name = name
+				nextFolder.Parent = at
+			end
+			at = nextFolder
+		end
+		return at
+	end
+	-- FREDO's own abandoned houses are exactly Old Town's run-down look: they move from the
+	-- shared HouseModels into PlaceModels > Old Town > Houses (nothing is deleted).
+	local shared = ServerStorage:FindFirstChild("HouseModels")
+	if shared then
+		local oldTown = folderAt("PlaceModels/Old Town/Houses")
+		for _, child in shared:GetChildren() do
+			if child:GetAttribute("StoreAssetId") == nil then
+				child.Parent = oldTown
+				print(`[RUSH] Moved your house "{child.Name}" to PlaceModels > Old Town > Houses.`)
+			end
+		end
+	end
+	for folderName, ids in list do
+		local folder = folderAt(folderName)
+		local have = {}
+		for _, child in folder:GetChildren() do
+			local id = child:GetAttribute("StoreAssetId")
+			if id then
+				have[id] = true
+			end
+		end
+		for _, id in ids do
+			if have[id] then
+				skipped += 1
+				continue
+			end
+			local okInfo, info = pcall(function()
+				return MarketplaceService:GetProductInfo(id, Enum.InfoType.Asset)
+			end)
+			local free = okInfo and info and info.IsPublicDomain == true and (info.PriceInRobux == nil or info.PriceInRobux == 0)
+			if not free then
+				warn(`[RUSH] Skipped {id}: not confirmed free.`)
+				failed += 1
+				continue
+			end
+			local okLoad, container = pcall(function()
+				return InsertService:LoadAsset(id)
+			end)
+			if not okLoad or not container then
+				warn(`[RUSH] Couldn't load {id} ({info.Name}): {container}`)
+				failed += 1
+				continue
+			end
+			local scripts = 0
+			for _, d in container:GetDescendants() do
+				if d:IsA("LuaSourceContainer") then
+					d:Destroy()
+					scripts += 1
+				end
+			end
+			-- LoadAsset wraps the asset in a Model; keep one model per asset.
+			local children = container:GetChildren()
+			local result: Instance
+			if #children == 1 and (children[1]:IsA("Model") or children[1]:IsA("BasePart")) then
+				result = children[1]
+				container:Destroy()
+			else
+				result = container
+			end
+			result.Name = info.Name
+			result:SetAttribute("StoreAssetId", id)
+			result:SetAttribute("StoreCreator", info.Creator and info.Creator.Name or "")
+			result.Parent = folder
+			added += 1
+			print(`[RUSH] {folderName}: added "{info.Name}" ({id}), {scripts} scripts removed.`)
+		end
+	end
+	if recording then
+		ChangeHistoryService:FinishRecording(recording, Enum.FinishRecordingOperation.Commit)
+	end
+	busy = false
+	print(`[RUSH] Free models: {added} added, {skipped} already there, {failed} skipped. Press Ctrl+S to keep them.`)
+end
 
 local function hide()
 	local old = workspace:FindFirstChild(PREVIEW)
@@ -71,6 +175,12 @@ local function show()
 		Kit.loadTreeTemplates(ServerStorage:FindFirstChild("TreeModels"))
 		if Kit.loadHouseTemplates then
 			Kit.loadHouseTemplates(ServerStorage:FindFirstChild("HouseModels"))
+		end
+		if Kit.loadPlaceModels then
+			Kit.loadPlaceModels(ServerStorage:FindFirstChild("PlaceModels"))
+		end
+		if Kit.loadShopTemplates then
+			Kit.loadShopTemplates(ServerStorage:FindFirstChild("ShopModels"))
 		end
 		if Kit.loadRockTemplates then
 			Kit.loadRockTemplates(ServerStorage:FindFirstChild("RockModels"))
@@ -126,6 +236,10 @@ end
 showButton.Click:Connect(function()
 	showButton:SetActive(false)
 	show()
+end)
+importButton.Click:Connect(function()
+	importButton:SetActive(false)
+	importFreeModels()
 end)
 hideButton.Click:Connect(function()
 	hideButton:SetActive(false)
