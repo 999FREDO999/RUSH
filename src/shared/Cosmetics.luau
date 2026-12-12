@@ -73,6 +73,7 @@ local SKIN = Color3.fromRGB(214, 172, 136)
 local FABRIC = Enum.Material.Fabric
 local METAL = Enum.Material.Metal
 local PLASTIC = Enum.Material.SmoothPlastic
+local stableFinish: (Enum.Material) -> Enum.Material -- set further down, next to paintWeapon
 
 -- Muted, grounded colours to fit the art direction.
 Cosmetics.Outfits = {
@@ -506,7 +507,8 @@ Cosmetics.ChestCamos = camoList("Standard Issue", Color3.fromRGB(80, 84, 68), Co
 export type Glider = {
 	Id: string,
 	Name: string,
-	Shape: string, -- "Delta", "Parafoil", "Kite", "Swept", "Bat" or "Phoenix"
+	Shape: string, -- "Delta", "Parafoil", "Kite", "Swept", "Bat", "Phoenix", "Dart", "Manta", "Biplane" or "Canopy"
+	Size: number?, -- 1 = normal; smaller or bigger gliders scale round the control bar
 	Rarity: string?,
 	Price: number?,
 	PricePoints: number?,
@@ -532,6 +534,12 @@ Cosmetics.Gliders = {
 	{ Id = "Swept", Name = "Swept Wing", Shape = "Swept", Rarity = "Rare" },
 	{ Id = "Batwing", Name = "Batwing", Shape = "Bat", Rarity = "Epic" },
 	{ Id = "Phoenix", Name = "Phoenix", Shape = "Phoenix", Rarity = "Legendary" },
+	-- Different sizes and shapes (FREDO: "they don't have to be the same shape").
+	{ Id = "Dart", Name = "Dart", Shape = "Dart", Rarity = "Uncommon", Size = 0.8 },
+	{ Id = "Manta", Name = "Manta Ray", Shape = "Manta", Rarity = "Rare", Size = 1.2 },
+	{ Id = "Biplane", Name = "Twin Deck", Shape = "Biplane", Rarity = "Rare" },
+	{ Id = "Brolly", Name = "Storm Brolly", Shape = "Canopy", Rarity = "Epic", Size = 0.9 },
+	{ Id = "Condor", Name = "Condor", Shape = "Swept", Rarity = "Epic", Size = 1.45 },
 } :: { Glider }
 
 Cosmetics.GliderCamos = {
@@ -1477,19 +1485,6 @@ end
 -- Armour and gliders (shared: the lobby previews them, the match puts them on players).
 ---------------------------------------------------------------------------
 
--- Paints armour pieces with a camo: the main shell keeps the main colour, the trim (straps,
--- rails, pads) takes the second colour. Dark details and glass lenses keep their colours.
-local function paintArmor(folder: Model, camo: ArmorCamo, main: Color3)
-	for _, part in folder:GetDescendants() do
-		if part:IsA("BasePart") and part.Material ~= Enum.Material.Glass and part.Color ~= DARK then
-			if part.Color ~= main then
-				part.Color = camo.Secondary or main
-			end
-			part.Material = camo.Material or part.Material
-		end
-	end
-end
-
 -- Hides or shows outfit gear that would clash with armour (helmets were removed from outfits,
 -- but hats and plate carriers would poke through).
 local function hideOutfitGear(character: Model, kinds: { [string]: boolean }, hidden: boolean)
@@ -1541,20 +1536,73 @@ local CHEST_CLASH = { PlateCarrier = true, ChestRig = true, Vest = true }
 -- Puts a helmet on the character, painted with a helmet camo (camoId nil = Standard).
 -- tier 1 = light helmet, 2 = combat helmet (default), 3 = combat helmet with night vision.
 -- Calling it again replaces the old one. Returns the helmet model ("RushHelmet").
+-- Armour looks are MINIMAL (FREDO, 2026-12-12): thin and light, barely there, so the
+-- character still shows. Same slim pieces as the match (src/match/server/ArmorLooks.luau),
+-- sized from the body itself (shoulder width), which also works on custom rigs.
+local ARMOR_TIER_COLORS = { Color3.fromRGB(120, 130, 110), Color3.fromRGB(90, 140, 210), Color3.fromRGB(176, 90, 240) }
+local function armorMeasure(character: Model): (number, number, number, number)
+	local torso = (character:FindFirstChild("UpperTorso") or character:FindFirstChild("Torso")) :: BasePart?
+	local head = character:FindFirstChild("Head") :: BasePart?
+	local left = (character:FindFirstChild("LeftUpperArm") or character:FindFirstChild("Left Arm")) :: BasePart?
+	local right = (character:FindFirstChild("RightUpperArm") or character:FindFirstChild("Right Arm")) :: BasePart?
+	local width = 2
+	if left and right then
+		width = (right.Position - left.Position).Magnitude * 0.62
+	elseif torso then
+		width = torso.Size.X
+	end
+	if torso then
+		width = math.min(width, torso.Size.X)
+	end
+	width = math.clamp(width, 1, 4)
+	local headSize = width * 0.58
+	if head then
+		headSize = math.min(headSize, head.Size.X, head.Size.Z)
+	end
+	return width, width * 0.78, width * 0.5, math.max(headSize, 0.6)
+end
+local function armorPiece(model: Model, to: BasePart, size: Vector3, offset: CFrame, color: Color3, material: Enum.Material, shape: Enum.PartType?)
+	local p = Instance.new("Part")
+	p.Size = size
+	p.Color = color
+	p.Material = material
+	if shape then
+		p.Shape = shape
+	end
+	p.TopSurface = Enum.SurfaceType.Smooth
+	p.BottomSurface = Enum.SurfaceType.Smooth
+	p.CanCollide = false
+	p.CanQuery = false
+	p.CanTouch = false
+	p.Massless = true
+	p.CFrame = to.CFrame * offset
+	local weld = Instance.new("WeldConstraint")
+	weld.Part0 = to
+	weld.Part1 = p
+	weld.Parent = p
+	p.Parent = model
+end
+
 function Cosmetics.wearHelmet(character: Model, camoId: string?, tier: number?): Model?
 	Cosmetics.removeHelmet(character)
+	local head = character:FindFirstChild("Head") :: BasePart?
+	if not head then
+		return nil
+	end
 	local camo = (Cosmetics.find("Helmet", camoId) or Cosmetics.HelmetCamos[1]) :: ArmorCamo
-	local main = camo.Primary or Color3.fromRGB(84, 88, 70)
+	local color = camo.Primary or Color3.fromRGB(84, 88, 70)
+	local material = stableFinish(camo.Material or PLASTIC)
+	local _, _, _, size = armorMeasure(character)
 	local folder = Instance.new("Model")
 	folder.Name = "RushHelmet"
-	folder.Parent = character
-	local level = tier or 2
-	if level <= 1 then
-		buildGear(character, folder, { Kind = "Helmet", Color = main, Material = camo.Material })
-	else
-		buildGear(character, folder, { Kind = "TacHelmet", Color = main, Material = camo.Material, Accent = if level >= 3 then Color3.fromRGB(80, 170, 120) else nil })
+	local top = head.Size.Y / 2
+	-- A thin cap hugging the top of the head, a hair wider than it; rim just above the brow.
+	armorPiece(folder, head, Vector3.new(size * 1.06, size * 0.5, size * 1.08), CFrame.new(0, top - size * 0.22, 0.01), color, material, Enum.PartType.Ball)
+	armorPiece(folder, head, Vector3.new(size * 1.07, 0.06, size * 1.09), CFrame.new(0, top - size * 0.42, 0.01), (camo.Secondary or color:Lerp(Color3.new(0, 0, 0), 0.3)), material)
+	if tier then
+		armorPiece(folder, head, Vector3.new(size * 0.32, 0.06, 0.03), CFrame.new(0, top - size * 0.3, -size * 0.54), ARMOR_TIER_COLORS[math.clamp(tier, 1, 3)], PLASTIC)
 	end
-	paintArmor(folder, camo, main)
+	folder.Parent = character
 	hideOutfitGear(character, HEAD_CLASH, true)
 	hideHeadAccessories(character, true)
 	return folder
@@ -1574,22 +1622,38 @@ end
 -- Returns the model ("RushChestPlate").
 function Cosmetics.wearChestPlate(character: Model, camoId: string?, tier: number?): Model?
 	Cosmetics.removeChestPlate(character)
+	local torso = (character:FindFirstChild("UpperTorso") or character:FindFirstChild("Torso")) :: BasePart?
+	if not torso then
+		return nil
+	end
 	local camo = (Cosmetics.find("Chest", camoId) or Cosmetics.ChestCamos[1]) :: ArmorCamo
-	local main = camo.Primary or Color3.fromRGB(80, 84, 68)
+	local color = camo.Primary or Color3.fromRGB(80, 84, 68)
+	local material = stableFinish(camo.Material or PLASTIC)
+	local width, height, depth = armorMeasure(character)
 	local folder = Instance.new("Model")
 	folder.Name = "RushChestPlate"
-	folder.Parent = character
-	local level = tier or 2
-	if level <= 1 then
-		buildGear(character, folder, { Kind = "Vest", Color = main, Material = camo.Material })
-	else
-		buildGear(character, folder, { Kind = "PlateCarrier", Color = main, Material = camo.Material })
-		if level >= 3 then
-			buildGear(character, folder, { Kind = "ShoulderPads", Color = main, Material = camo.Material })
-		end
+	local thick = 0.08 + (tier or 2) * 0.02 -- thin; a touch thicker per level
+	-- Centre the plates on the chest from the shoulders (works when the torso part is offset).
+	local left = (character:FindFirstChild("LeftUpperArm") or character:FindFirstChild("Left Arm")) :: BasePart?
+	local right = (character:FindFirstChild("RightUpperArm") or character:FindFirstChild("Right Arm")) :: BasePart?
+	local centre = torso.CFrame
+	if left and right then
+		local mid = torso.CFrame:PointToObjectSpace((left.Position + right.Position) / 2)
+		centre = torso.CFrame * CFrame.new(0, mid.Y - height * 0.22, 0)
 	end
-	paintArmor(folder, camo, main)
-	hideOutfitGear(character, CHEST_CLASH, true)
+	local rel = torso.CFrame:ToObjectSpace(centre)
+	local z = math.min(depth, torso.Size.Z) / 2
+	local plate = Vector3.new(width * 0.62, height * 0.5, thick)
+	armorPiece(folder, torso, plate, rel * CFrame.new(0, 0, -z - thick / 2), color, material)
+	armorPiece(folder, torso, plate, rel * CFrame.new(0, 0, z + thick / 2), color, material)
+	-- Thin straps over the shoulders.
+	for _, side in { -1, 1 } do
+		armorPiece(folder, torso, Vector3.new(width * 0.1, 0.05, z * 2 + thick * 2), rel * CFrame.new(side * width * 0.22, height * 0.27, 0), (camo.Secondary or color:Lerp(Color3.new(0, 0, 0), 0.3)), material)
+	end
+	if tier then
+		armorPiece(folder, torso, Vector3.new(width * 0.2, 0.05, 0.03), rel * CFrame.new(0, height * 0.18, -z - thick - 0.015), ARMOR_TIER_COLORS[math.clamp(tier, 1, 3)], PLASTIC)
+	end
+	folder.Parent = character
 	return folder
 end
 
@@ -1684,7 +1748,37 @@ function Cosmetics.buildGlider(gliderId: string?, camoId: string?): Model
 	end
 	local shape = glider.Shape
 	local top = 4.2
-	if shape == "Parafoil" then
+	if shape == "Canopy" then
+		-- A round umbrella canopy: panels in a ring tilted down from the top, ribs and a shaft.
+		local panels = 10
+		for i = 0, panels - 1 do
+			local angle = i / panels * math.pi * 2
+			local at = CFrame.new(0, top + 0.6, 0) * CFrame.Angles(0, angle, 0) * CFrame.new(0, -0.5, -1.9) * CFrame.Angles(math.rad(-28), 0, 0)
+			local color = if (pattern == "Split" and i < panels / 2) or (pattern ~= "Split" and i % 2 == 0) then camo.Accent else camo.Canopy
+			piece(Vector3.new(2.25, 0.12, 3.9), at, color, cloth)
+		end
+		piece(Vector3.new(0.6, 0.6, 0.6), CFrame.new(0, top + 0.9, 0), camo.Frame, METAL, Enum.PartType.Ball)
+		piece(Vector3.new(0.12, top, 0.12), CFrame.new(0, 0.6 + top / 2, -0.45), camo.Frame, METAL)
+	elseif shape == "Biplane" then
+		-- Two stacked wings joined by struts.
+		for _, level in { top - 0.6, top + 1.2 } do
+			for _, side in { -1, 1 } do
+				wing(side, 4.4, 1.7, 6, 1, level)
+			end
+		end
+		for _, side in { -1, 1 } do
+			for _, x in { 1.6, 3.6 } do
+				piece(Vector3.new(0.1, 1.8, 0.1), CFrame.new(side * x, top + 0.3, -0.3), camo.Frame, METAL)
+			end
+		end
+		piece(Vector3.new(0.16, 0.16, 2.6), CFrame.new(0, top - 0.6, 0.3), camo.Frame, METAL)
+		for _, side in { -1, 1 } do
+			local from = Vector3.new(side * 0.9, 0.6, -0.45)
+			local to = Vector3.new(0, top - 0.6, -0.3)
+			local mid = (from + to) / 2
+			piece(Vector3.new(0.12, (to - from).Magnitude, 0.12), CFrame.lookAt(mid, to) * CFrame.Angles(math.rad(90), 0, 0), camo.Frame, METAL)
+		end
+	elseif shape == "Parafoil" then
 		-- Curved cell canopy high up on lines.
 		for i = -3, 3 do
 			local angle = i * 9
@@ -1710,6 +1804,10 @@ function Cosmetics.buildGlider(gliderId: string?, camoId: string?): Model
 			span, chord, sweep, dihedral = 5, 2.4, 18, 10
 		elseif shape == "Phoenix" then
 			span, chord, sweep, dihedral = 5.2, 2.2, 30, 12
+		elseif shape == "Dart" then
+			span, chord, sweep, dihedral = 3.2, 3, 55, 2
+		elseif shape == "Manta" then
+			span, chord, sweep, dihedral = 6.4, 3.4, 22, -4
 		end
 		for _, side in { -1, 1 } do
 			local center = wing(side, span, chord, sweep, dihedral, top)
@@ -1725,6 +1823,12 @@ function Cosmetics.buildGlider(gliderId: string?, camoId: string?): Model
 				end
 			elseif shape == "Kite" then
 				piece(Vector3.new(0.1, 1.4, 0.1), center * CFrame.new(side * span * 0.45, -0.7, 0), camo.Frame, METAL)
+			elseif shape == "Manta" then
+				-- Curled wing tips.
+				piece(Vector3.new(0.9, 0.12, chord * 0.7), center * CFrame.new(side * (span / 2 + 0.3), 0.35, 0) * CFrame.Angles(0, 0, math.rad(side * 40)), camo.Accent, cloth)
+			elseif shape == "Dart" then
+				-- Little tail fins.
+				piece(Vector3.new(0.1, 0.9, 1.1), center * CFrame.new(side * span * 0.4, 0.45, chord * 0.35), camo.Accent, cloth)
 			end
 		end
 		-- Keel down the middle, then the A-frame down to the control bar in front of the hands.
@@ -1738,6 +1842,18 @@ function Cosmetics.buildGlider(gliderId: string?, camoId: string?): Model
 	end
 	-- Control bar the hands hold.
 	piece(Vector3.new(2, 0.14, 0.14), CFrame.new(0, 0.6, -0.45), camo.Frame, METAL)
+	-- Smaller or bigger gliders grow round the bar, so the hands stay on it.
+	local scale = glider.Size or 1
+	if scale ~= 1 then
+		local bar = CFrame.new(0, 0.6, -0.45)
+		for _, part in model:GetChildren() do
+			if part:IsA("BasePart") and part ~= root then
+				local relative = bar:ToObjectSpace(part.CFrame)
+				part.Size *= scale
+				part.CFrame = bar * (relative - relative.Position + relative.Position * scale)
+			end
+		end
+	end
 	return model
 end
 
@@ -1798,7 +1914,7 @@ function Cosmetics.holdBreaker(character: Model, skinId: string?): Model?
 		return { At = at, Size = size, Color = color, Material = material }
 	end
 	local pieces = {
-		piece(CFrame.new(), Vector3.new(0.3, 0.3, 2.6), skin.Color, skin.Material),
+		piece(CFrame.new(), Vector3.new(0.3, 0.3, 2.6), skin.Color, stableFinish(skin.Material)),
 		piece(CFrame.new(0, 0, 0.6), Vector3.new(0.36, 0.36, 1), Color3.fromRGB(40, 40, 40), FABRIC),
 		piece(CFrame.new(0, 0.25, -1.4), Vector3.new(0.34, 0.8, 0.34), STEEL, METAL),
 		piece(CFrame.new(0, 0.55, -1.2) * CFrame.Angles(math.rad(40), 0, 0), Vector3.new(0.3, 0.5, 0.3), STEEL, METAL),
@@ -1842,7 +1958,7 @@ function Cosmetics.breakerTrim(skin: BreakerSkin): { { At: CFrame, Size: Vector3
 	local light = skin.Color:Lerp(Color3.new(1, 1, 1), 0.3)
 	local trim = {}
 	for _, z in { -1.0, -0.6, -0.2 } do
-		table.insert(trim, { At = CFrame.new(0, 0, z), Size = Vector3.new(0.32, 0.32, 0.06), Color = dark, Material = skin.Material })
+		table.insert(trim, { At = CFrame.new(0, 0, z), Size = Vector3.new(0.32, 0.32, 0.06), Color = dark, Material = stableFinish(skin.Material) })
 	end
 	local edge = if skin.Material == Enum.Material.Neon or skin.Material == Enum.Material.Glass then skin.Material else Enum.Material.SmoothPlastic
 	table.insert(trim, { At = CFrame.new(0, 0.15, -0.5), Size = Vector3.new(0.1, 0.02, 1.2), Color = light, Material = edge })
@@ -1860,7 +1976,7 @@ function Cosmetics.holdGun(character: Model, skinId: string?): Model?
 	local skin = (Cosmetics.find("GunSkin", skinId) or Cosmetics.GunSkins[1]) :: GunSkin
 	local main = skin.Primary or Color3.fromRGB(46, 48, 52)
 	local second = skin.Secondary or skin.Primary or Color3.fromRGB(88, 92, 98)
-	local material = skin.Material or PLASTIC
+	local material = stableFinish(skin.Material or PLASTIC)
 	local dark = Color3.fromRGB(28, 28, 30)
 	local model = Instance.new("Model")
 	model.Name = "LockerGun"
@@ -1913,6 +2029,27 @@ function Cosmetics.holdGun(character: Model, skinId: string?): Model?
 	return model
 end
 
+-- Camo finishes whose texture Roblox drops and brings back as the graphics quality changes
+-- (FREDO saw effect camos flicker between textured and plain, e.g. Gilded on the Gunsmith
+-- bench). They get a finish that looks the same at every quality level instead.
+local FLICKERY: { [Enum.Material]: Enum.Material } = {
+	[Enum.Material.Foil] = Enum.Material.Metal,
+	[Enum.Material.DiamondPlate] = Enum.Material.Metal,
+	[Enum.Material.CorrodedMetal] = Enum.Material.Metal,
+	[Enum.Material.Ice] = Enum.Material.Glass,
+	[Enum.Material.Basalt] = Enum.Material.SmoothPlastic,
+	[Enum.Material.Marble] = Enum.Material.SmoothPlastic,
+	[Enum.Material.Slate] = Enum.Material.SmoothPlastic,
+	[Enum.Material.WoodPlanks] = Enum.Material.Wood,
+}
+stableFinish = function(material: Enum.Material): Enum.Material
+	return FLICKERY[material] or material
+end
+
+Cosmetics.stableFinish = function(material: Enum.Material): Enum.Material
+	return stableFinish(material)
+end
+
 -- Paints a weapon with camo colours. The rarity stripe, glass, glow, fabric and tiny details
 -- keep their colours; the main part (the biggest, unless one is given) takes `primary` and
 -- the other bigger parts `secondary`. Painted parts lose their own textures (MeshPart
@@ -1946,7 +2083,7 @@ function Cosmetics.paintWeapon(root: Instance, primary: Color3, secondary: Color
 	for _, part in painted do
 		part.Color = if part == main then primary else secondary or primary
 		if material then
-			part.Material = material
+			part.Material = stableFinish(material)
 		end
 		if part:IsA("MeshPart") then
 			part.TextureID = ""

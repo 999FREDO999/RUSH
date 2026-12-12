@@ -40,6 +40,31 @@ local function equip(player: Player, category: any, id: any)
 	changed(player)
 end
 
+-- Puts an owned emote in one of the six emote slots (nil or "" empties it). An emote can
+-- only sit in one slot, so it moves out of any other.
+local function setEmoteSlot(player: Player, slot: any, id: any)
+	local data = PlayerData.get(player)
+	if not data or type(slot) ~= "number" or slot ~= math.floor(slot) or slot < 1 or slot > #data.EmoteSlots then
+		return
+	end
+	if id == nil then
+		id = ""
+	end
+	if type(id) ~= "string" or (id ~= "" and not Cosmetics.owns(data.Owned, "Emote", id)) then
+		return
+	end
+	for i, other in data.EmoteSlots do
+		if other == id and id ~= "" then
+			data.EmoteSlots[i] = ""
+		end
+	end
+	data.EmoteSlots[slot] = id
+	if slot == 1 and id ~= "" then
+		data.Equipped.Emote = id
+	end
+	changed(player)
+end
+
 -- withPoints: pay with Rush Points (items priced in both, like Legendary ones, let the
 -- player choose; items with only one price use that one).
 local function buy(player: Player, category: any, id: any, withPoints: any)
@@ -83,7 +108,7 @@ local function buy(player: Player, category: any, id: any, withPoints: any)
 	busy[player] = nil
 end
 
--- Item of the Week: buys every piece of this week's set you don't own yet, for the set price.
+-- Feature of the Week: buys every piece of this week's set you don't own yet, for the set price.
 local function buySet(player: Player, setId: any)
 	local data = PlayerData.get(player)
 	if not data or busy[player] or type(setId) ~= "string" then
@@ -285,7 +310,7 @@ local function buyPoints(player: Player, packIndex: any)
 	promptPack(player, if type(packIndex) == "number" then Config.Economy.PointPacks[packIndex] else nil)
 end
 
--- Item of the Week for Robux: one Developer Product that always gives the current week's set.
+-- Feature of the Week for Robux: one Developer Product that always gives the current week's set.
 local function buySetRobux(player: Player, setId: any)
 	local set = Cosmetics.weeklySet(workspace:GetServerTimeNow())
 	if not set or set.Id ~= setId then
@@ -385,6 +410,7 @@ end
 
 function Shop.init()
 	Remotes.get("Equip").OnServerEvent:Connect(equip)
+	Remotes.get("SetEmoteSlot").OnServerEvent:Connect(setEmoteSlot)
 	Remotes.get("Buy").OnServerEvent:Connect(buy)
 	Remotes.get("BuySet").OnServerEvent:Connect(function(player, setId: any, withRobux: any)
 		if withRobux == true then

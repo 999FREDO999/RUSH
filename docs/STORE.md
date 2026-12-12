@@ -16,7 +16,7 @@ Saving needs **Home > Game Settings > Security > Enable Studio Access to API Ser
 
 ## Selling Rush Points and coins (after publishing)
 1. Go to the Creator Dashboard, then your experience, then **Monetization > Developer Products**.
-2. Make one product per pack: six in `Config.Economy.PointPacks` (100 to 6000 RP) and six in `Config.Economy.CoinPacks` (400 to 25000 coins), plus one for the Item of the Week set (`Config.Economy.WeeklySetPack`, R$ 399; the same product always gives that week's set), 13 in all. Set each one's Robux price.
+2. Make one product per pack: six in `Config.Economy.PointPacks` (100 to 6000 RP) and six in `Config.Economy.CoinPacks` (400 to 25000 coins), plus one for the Feature of the Week set (`Config.Economy.WeeklySetPack`, R$ 399; the same product always gives that week's set), 13 in all. Set each one's Robux price.
 3. Put each product's ID in its `ProductId`. Claude can do this step for you.
 
 Until then, the Robux buttons say the packs aren't set up yet.

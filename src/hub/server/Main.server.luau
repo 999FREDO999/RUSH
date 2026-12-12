@@ -15,6 +15,7 @@ local Config = require(ReplicatedStorage.Shared.Config)
 
 local LobbyLighting = require(script.Parent.LobbyLighting)
 local LobbyStage = require(script.Parent.LobbyStage)
+local PlayerSettings = require(script.Parent.PlayerSettings)
 local Queue = require(script.Parent.Queue)
 local Shop = require(script.Parent.Shop)
 
@@ -22,5 +23,6 @@ print(`[{Config.GameName}] Lobby server starting (v{Config.Version}).`)
 
 LobbyLighting.apply()
 Shop.init()
+PlayerSettings.init()
 LobbyStage.init(Shop.loadPlayer)
 Queue.start()

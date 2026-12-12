@@ -31,7 +31,10 @@ export type Data = {
 	Builds: { [string]: { [string]: string } }, -- Gunsmith: Gun = { Slot = attachment Id }
 	Mastery: { [string]: number }, -- Gunsmith: Gun = mastery points
 	GunUnlocks: { [string]: boolean }, -- Gunsmith: "Gun:Attachment" = bought with coins
+	EmoteSlots: { string }, -- the six emotes on your emote wheel ("" = empty)
 }
+
+local EMOTE_SLOTS = 6
 
 local STORE_NAME = "RushPlayers_v1"
 
@@ -54,7 +57,7 @@ local function default(): Data
 	for category, id in Cosmetics.Defaults :: { [string]: string } do
 		equipped[category] = id
 	end
-	return { Coins = 0, Points = 0, XP = 0, Lockpicks = 0, Owned = {}, Equipped = equipped, Favourites = {}, Receipts = {}, Builds = {}, Mastery = {}, GunUnlocks = {} }
+	return { Coins = 0, Points = 0, XP = 0, Lockpicks = 0, Owned = {}, Equipped = equipped, Favourites = {}, Receipts = {}, Builds = {}, Mastery = {}, GunUnlocks = {}, EmoteSlots = { Cosmetics.Defaults.Emote, "", "", "", "", "" } }
 end
 
 -- Turns whatever was saved into a full, valid Data table.
@@ -119,6 +122,12 @@ local function clean(raw: any): Data
 			end
 		end
 	end
+	if type(raw.EmoteSlots) == "table" then
+		for i = 1, EMOTE_SLOTS do
+			local id = raw.EmoteSlots[i]
+			data.EmoteSlots[i] = if type(id) == "string" and (id == "" or Cosmetics.owns(data.Owned, "Emote", id)) then id else ""
+		end
+	end
 	if type(raw.Equipped) == "table" then
 		for _, category in Cosmetics.Categories do
 			local id = raw.Equipped[category]
@@ -163,6 +172,7 @@ function PlayerData.publish(player: Player)
 	player:SetAttribute("GunBuilds", HttpService:JSONEncode(data.Builds))
 	player:SetAttribute("GunMastery", HttpService:JSONEncode(data.Mastery))
 	player:SetAttribute("GunUnlocks", HttpService:JSONEncode(data.GunUnlocks))
+	player:SetAttribute("EmoteSlots", HttpService:JSONEncode(data.EmoteSlots))
 	for _, category in Cosmetics.Categories do
 		player:SetAttribute(`Equipped{category}`, data.Equipped[category])
 	end

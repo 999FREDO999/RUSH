@@ -3,7 +3,7 @@
 -- black marble, a rain-streaked window wall looking out over a city skyline, a lit-up RUSH
 -- STORE sign, sweeping ceiling spotlights, and displays that show what's actually on sale:
 -- today's gun camos on the wall, today's helmet camos turning on glass plinths, today's
--- glider hanging from the ceiling, and the Item of the Week in its own lit case.
+-- glider hanging from the ceiling, and the Feature of the Week in its own lit case.
 -- It sits high above your lobby stage (above the Locker room and the Gunsmith workshop).
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -15,7 +15,11 @@ local StoreRoom = {}
 
 local LIFT = Vector3.new(0, 540, 0)
 local STAGE_PODIUM_TOP = 1.5 -- you stand on the floor here (see LockerRoom)
-StoreRoom.Ambient = Color3.fromRGB(70, 70, 86) -- cool and moody
+StoreRoom.Ambient = Color3.fromRGB(46, 46, 58) -- cool and moody (FREDO found it too bright)
+StoreRoom.Lighting = {
+	Lighting = { ExposureCompensation = -0.35, EnvironmentDiffuseScale = 0.35 },
+	RushBloom = { Intensity = 0.6, Threshold = 1.4 },
+}
 
 local YELLOW = Color3.fromRGB(226, 180, 78)
 local METAL = Enum.Material.Metal
@@ -275,7 +279,7 @@ local function displayGun(parent: Model, gunId: string, at: CFrame, skinId: stri
 	local skin = (Cosmetics.find("GunSkin", skinId) or Cosmetics.GunSkins[1]) :: any
 	local main = skin.Primary or Color3.fromRGB(46, 48, 52)
 	local second = skin.Secondary or main
-	local material = skin.Material or PLASTIC
+	local material = Cosmetics.stableFinish(skin.Material or PLASTIC)
 	local custom = GunLooks.place(gunId, 3, at)
 	if custom then
 		if skin.Primary then
@@ -319,8 +323,107 @@ local function plinth(parent: Model, at: CFrame, label: string, color: Color3)
 	sign(plate, Enum.NormalId.Front, label, color, Enum.Font.BuilderSansBold)
 end
 
+local buildShowcase: (Model, CFrame, number) -> ()
+
 local function rarityColor(item: any): Color3
 	return Cosmetics.RarityColors[item and item.Rarity] or Color3.fromRGB(200, 200, 210)
+end
+
+-- The showcase behind you: every item in today's Store in its own lit glass case, two rows
+-- of them along the window, always on show. Each item turns slowly on its stand.
+local SHOWCASE_ORDER = { "Outfit", "Backpack", "Helmet", "Chest", "GunSkin", "Breaker", "Glider", "GliderCamo", "Emote" }
+local function showcaseItem(parent: Model, category: string, id: string, center: CFrame): { BasePart }
+	local before: { [Instance]: boolean } = {}
+	for _, d in parent:GetDescendants() do
+		before[d] = true
+	end
+	local item = Cosmetics.find(category, id) :: any
+	if category == "GunSkin" then
+		displayGun(parent, "Ranger", center * CFrame.Angles(0, math.rad(90), 0), id)
+	elseif category == "Helmet" then
+		displayHelmet(parent, center * CFrame.new(0, -0.35, 0), id)
+	elseif category == "Chest" and item then
+		local main = item.Primary or Color3.fromRGB(80, 84, 68)
+		local second = item.Secondary or main
+		part(parent, Vector3.new(1.5, 1.8, 0.22), center, main, item.Material or PLASTIC)
+		for _, side in { -1, 1 } do
+			part(parent, Vector3.new(0.22, 0.7, 0.26), center * CFrame.new(side * 0.5, 1.15, 0), second, PLASTIC)
+		end
+		part(parent, Vector3.new(1.55, 0.2, 0.26), center * CFrame.new(0, -0.5, 0), second, PLASTIC)
+	elseif category == "Breaker" and item then
+		local custom = GunLooks.place("Breaker", 2.2, center * CFrame.Angles(math.rad(90), 0, 0))
+		if custom then
+			if item ~= Cosmetics.BreakerSkins[1] then
+				Cosmetics.paintWeapon(custom, item.Color, item.Color:Lerp(Color3.new(0, 0, 0), 0.35), item.Material)
+			end
+			custom.Parent = parent
+		else
+			part(parent, Vector3.new(0.18, 2.2, 0.18), center, Color3.fromRGB(60, 60, 64), METAL)
+			part(parent, Vector3.new(0.9, 0.35, 0.3), center * CFrame.new(0, 0.95, 0), item.Color, item.Material or METAL)
+		end
+	elseif (category == "Glider" or category == "GliderCamo") and item then
+		local glider = Cosmetics.buildGlider(if category == "Glider" then id else nil, if category == "GliderCamo" then id else nil)
+		pcall(function()
+			glider:ScaleTo(0.28)
+		end)
+		glider:PivotTo(center * CFrame.Angles(math.rad(-20), 0, 0))
+		glider.Parent = parent
+	elseif category == "Backpack" and item and item.Gear then
+		part(parent, Vector3.new(1.2, 1.5, 0.7), center, item.Gear.Color, item.Gear.Material or Enum.Material.Fabric)
+		part(parent, Vector3.new(1, 0.5, 0.35), center * CFrame.new(0, -0.3, -0.5), item.Gear.Color:Lerp(Color3.new(0, 0, 0), 0.2), Enum.Material.Fabric)
+	else
+		-- Characters and emotes: a lit card with the name and colours.
+		local card = part(parent, Vector3.new(1.6, 2, 0.08), center, Color3.fromRGB(18, 18, 22), PLASTIC)
+		sign(card, Enum.NormalId.Front, if item then string.upper(item.Name) else "", rarityColor(item))
+		sign(card, Enum.NormalId.Back, if item then string.upper(item.Name) else "", rarityColor(item))
+	end
+	local parts: { BasePart } = {}
+	for _, d in parent:GetDescendants() do
+		if not before[d] and d:IsA("BasePart") then
+			d.Anchored = true
+			d.CanCollide = false
+			table.insert(parts, d)
+		end
+	end
+	return parts
+end
+
+buildShowcase = function(model: Model, o: CFrame, rotation: number)
+	local entries: { { Category: string, Id: string } } = {}
+	local all = Cosmetics.shopItems(rotation)
+	for _, category in SHOWCASE_ORDER do
+		for _, entry in all do
+			if entry.Category == category then
+				table.insert(entries, entry)
+			end
+		end
+	end
+	local perRow = math.max(1, math.ceil(#entries / 2))
+	local spacing = 2.9
+	for index, entry in entries do
+		local row = (index - 1) // perRow
+		local column = (index - 1) % perRow
+		local x = (column - (perRow - 1) / 2) * spacing
+		local base = o * CFrame.new(x, row * 3.3, 10.6)
+		local item = Cosmetics.find(entry.Category, entry.Id)
+		local color = rarityColor(item)
+		-- Dark plinth, a glowing rarity strip, the glass, and a name plate.
+		part(model, Vector3.new(2.6, 0.9, 2), base * CFrame.new(0, 0.45, 0), Color3.fromRGB(16, 16, 20), PLASTIC)
+		local strip = part(model, Vector3.new(2.62, 0.08, 2.02), base * CFrame.new(0, 0.92, 0), color, NEON)
+		strip.Transparency = 0.25
+		local glass = part(model, Vector3.new(2.5, 2.3, 1.9), base * CFrame.new(0, 2.1, 0), Color3.fromRGB(200, 220, 240), GLASS)
+		glass.Transparency = 0.88
+		local cap = part(model, Vector3.new(2.6, 0.12, 2), base * CFrame.new(0, 3.3, 0), Color3.fromRGB(20, 20, 24), METAL)
+		light("Spot", cap, color:Lerp(Color3.new(1, 1, 1), 0.5), 1.1, 5, 70, Enum.NormalId.Bottom)
+		local plate = part(model, Vector3.new(2.2, 0.32, 0.05), base * CFrame.new(0, 0.5, -1.03), Color3.fromRGB(10, 10, 12), PLASTIC)
+		sign(plate, Enum.NormalId.Front, if item then string.upper(item.Name) else "", color, Enum.Font.BuilderSansBold)
+		local center = base * CFrame.new(0, 2.05, 0) * CFrame.Angles(0, math.pi, 0)
+		local rest: { [BasePart]: CFrame } = {}
+		for _, p in showcaseItem(model, entry.Category, entry.Id, center) do
+			rest[p] = center:ToObjectSpace(p.CFrame)
+		end
+		table.insert(spinners, { Parts = rest, Center = center, Speed = 0.35 + (index % 5) * 0.05 })
+	end
 end
 
 local function buildDisplays(rotation: number)
@@ -388,7 +491,7 @@ local function buildDisplays(rotation: number)
 	end
 	table.insert(swingers, { Parts = hanging, Pivot = pivot })
 
-	-- Item of the Week: a gold-lit glass case, front left, with the set's helmet and gun.
+	-- Feature of the Week: a gold-lit glass case, front left, with the set's helmet and gun.
 	local set = Cosmetics.weeklySet(workspace:GetServerTimeNow())
 	if set then
 		local case = o * CFrame.new(10, 0, -7)
@@ -399,7 +502,7 @@ local function buildDisplays(rotation: number)
 		local cover = part(model, Vector3.new(4.3, 2.4, 2.3), case * CFrame.new(0, 3.9, 0), Color3.fromRGB(230, 220, 190), GLASS)
 		cover.Transparency = 0.86
 		local plate = part(model, Vector3.new(4, 0.6, 0.05), case * CFrame.new(0, 1.9, -1.23), Color3.fromRGB(10, 10, 12), PLASTIC)
-		sign(plate, Enum.NormalId.Front, `ITEM OF THE WEEK · {string.upper(set.Name)}`, YELLOW)
+		sign(plate, Enum.NormalId.Front, `FEATURE OF THE WEEK · {string.upper(set.Name)}`, YELLOW)
 		local center = case * CFrame.new(-1, 3.5, 0)
 		local rest: { [BasePart]: CFrame } = {}
 		for _, p in displayHelmet(model, center, set.Items.Helmet) do
@@ -408,6 +511,8 @@ local function buildDisplays(rotation: number)
 		table.insert(spinners, { Parts = rest, Center = center, Speed = 0.6 })
 		displayGun(model, "Ranger", case * CFrame.new(1, 3.4, 0) * CFrame.Angles(0, math.rad(90), math.rad(12)), set.Items.GunSkin)
 	end
+
+	buildShowcase(model, o, rotation)
 
 	model.Parent = room
 	displays = model

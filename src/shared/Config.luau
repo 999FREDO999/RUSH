@@ -63,7 +63,7 @@ local Config = {
 			{ Coins = 25000, Robux = 799, ProductId = 0 },
 		},
 
-		-- Item of the Week for Robux: one Developer Product that always gives that week's whole
+		-- Feature of the Week for Robux: one Developer Product that always gives that week's whole
 		-- set (it can also be bought with coins in the Store).
 		WeeklySetPack = { Robux = 399, ProductId = 0 },
 

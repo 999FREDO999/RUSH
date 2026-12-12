@@ -350,7 +350,7 @@ local function buildGun(gunId: string, skinId: string?, build: { [string]: strin
 	local skin = (Cosmetics.find("GunSkin", skinId) or Cosmetics.GunSkins[1]) :: any
 	local main = skin.Primary or Color3.fromRGB(46, 48, 52)
 	local second = skin.Secondary or skin.Primary or Color3.fromRGB(88, 92, 98)
-	local material = skin.Material or PLASTIC
+	local material = Cosmetics.stableFinish(skin.Material or PLASTIC)
 
 	local model = Instance.new("Model")
 	model.Name = "BenchGun"

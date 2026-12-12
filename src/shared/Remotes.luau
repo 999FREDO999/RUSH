@@ -24,6 +24,7 @@ local NAMES = {
 	"BuyAttachment", -- (gun: string, id: string) Gunsmith: unlock an attachment early with coins
 	"BuyAttachments", -- (gun: string, ids: { string }) Gunsmith: buy every previewed attachment at once
 	"BuySet", -- (setId: string, withRobux: boolean?) buy every piece of this week's set you don't own, at the set price
+	"SetEmoteSlot", -- (slot: number 1-6, id: string?) Locker: put an owned emote in one of your six emote slots
 
 	-- Server -> client
 	"Tracer", -- (from: Vector3, hits: {Vector3}) draw bullet lines
