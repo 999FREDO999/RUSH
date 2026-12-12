@@ -1049,9 +1049,9 @@ buildDetailedGear = function(character: Model, folder: Model, gear: Gear, isR15:
 		-- High-cut helmet: shell, side rails, front shroud, rear battery pouch. Night vision if Accent.
 		local s, lift = headFit(head)
 		local up = CFrame.new(0, lift, 0)
-		addPart(folder, head, Vector3.new(s * 1.08, s * 0.8, s * 1.12), up * CFrame.new(0, s * 0.2, s * 0.06), gear, true)
+		addPart(folder, head, Vector3.new(s * 1.13, s * 0.9, s * 1.17), up * CFrame.new(0, s * 0.2, s * 0.06), gear, true)
 		for _, side in { -1, 1 } do
-			addPart(folder, head, Vector3.new(0.06, s * 0.1, s * 0.56), up * CFrame.new(side * s * 0.54, s * 0.16, s * 0.04), trim)
+			addPart(folder, head, Vector3.new(0.07, s * 0.12, s * 0.58), up * CFrame.new(side * s * 0.565, s * 0.16, s * 0.05), trim)
 		end
 		addPart(folder, head, Vector3.new(s * 0.26, s * 0.16, 0.08), up * CFrame.new(0, s * 0.4, -s * 0.47) * CFrame.Angles(math.rad(-24), 0, 0), trim)
 		addPart(folder, head, Vector3.new(s * 0.32, s * 0.18, 0.12), up * CFrame.new(0, s * 0.3, s * 0.62) * CFrame.Angles(math.rad(18), 0, 0), trim)
@@ -1284,14 +1284,14 @@ local function buildGear(character: Model, folder: Model, gear: Gear)
 		local s, lift = headFit(head)
 		local up = CFrame.new(0, lift, 0)
 		if kind == "Helmet" then
-			addPart(folder, head, Vector3.new(s * 1.08, s * 0.82, s * 1.12), up * CFrame.new(0, s * 0.19, s * 0.06), gear, true)
-			addPart(folder, head, Vector3.new(s * 1.11, s * 0.06, s * 1.15), up * CFrame.new(0, s * 0.1, s * 0.06), trim, true)
+			addPart(folder, head, Vector3.new(s * 1.13, s * 0.92, s * 1.17), up * CFrame.new(0, s * 0.19, s * 0.06), gear, true)
+			addPart(folder, head, Vector3.new(s * 1.16, s * 0.07, s * 1.2), up * CFrame.new(0, s * 0.1, s * 0.06), trim, true)
 		elseif kind == "Cap" then
-			addPart(folder, head, Vector3.new(s * 1.04, s * 0.62, s * 1.08), up * CFrame.new(0, s * 0.28, s * 0.04), gear, true)
+			addPart(folder, head, Vector3.new(s * 1.1, s * 0.74, s * 1.14), up * CFrame.new(0, s * 0.26, s * 0.04), gear, true)
 			addPart(folder, head, Vector3.new(s * 0.82, 0.06, s * 0.46), up * CFrame.new(0, s * 0.17, -s * 0.6) * CFrame.Angles(math.rad(-8), 0, 0), trim)
 		elseif kind == "Beanie" then
-			addPart(folder, head, Vector3.new(s * 1.06, s * 0.8, s * 1.1), up * CFrame.new(0, s * 0.22, s * 0.04), gear, true)
-			addPart(folder, head, Vector3.new(s * 1.08, s * 0.14, s * 1.12), up * CFrame.new(0, s * 0.1, s * 0.04), trim, true)
+			addPart(folder, head, Vector3.new(s * 1.12, s * 0.9, s * 1.15), up * CFrame.new(0, s * 0.22, s * 0.04), gear, true)
+			addPart(folder, head, Vector3.new(s * 1.15, s * 0.16, s * 1.18), up * CFrame.new(0, s * 0.1, s * 0.04), trim, true)
 		else -- Visor
 			addPart(folder, head, Vector3.new(s * 0.92, s * 0.2, 0.1), up * CFrame.new(0, s * 0.14, -s * 0.52), gear)
 		end
@@ -1452,8 +1452,9 @@ function Cosmetics.applyOutfit(player: Player, humanoid: Humanoid, outfitId: str
 			description.Pants = 0
 			description.GraphicTShirt = 0
 			if hasHeadwear(outfit) then
-				-- Hats would poke through helmets and caps; hair stays.
+				-- Hats and hair would poke through helmets and caps.
 				description.HatAccessory = ""
+				description.HairAccessory = ""
 			end
 			if hasFaceGear(outfit) then
 				-- Glasses and face accessories would clip through masks and goggles.
@@ -1513,6 +1514,28 @@ local function hideOutfitGear(character: Model, kinds: { [string]: boolean }, hi
 end
 
 local HEAD_CLASH = { Cap = true, Beanie = true, Brimmed = true, Helmet = true }
+
+-- Hides (or brings back) the avatar's own hair and hats so they don't poke through a helmet.
+local function hideHeadAccessories(character: Model, hidden: boolean)
+	for _, accessory in character:GetChildren() do
+		if accessory:IsA("Accessory") and (accessory.AccessoryType == Enum.AccessoryType.Hair or accessory.AccessoryType == Enum.AccessoryType.Hat) then
+			for _, part in accessory:GetDescendants() do
+				if part:IsA("BasePart") then
+					if hidden then
+						if part:GetAttribute("RushTransparency") == nil then
+							part:SetAttribute("RushTransparency", part.Transparency)
+						end
+						part.Transparency = 1
+					else
+						local before = part:GetAttribute("RushTransparency")
+						part.Transparency = if type(before) == "number" then before else 0
+						part:SetAttribute("RushTransparency", nil)
+					end
+				end
+			end
+		end
+	end
+end
 local CHEST_CLASH = { PlateCarrier = true, ChestRig = true, Vest = true }
 
 -- Puts a helmet on the character, painted with a helmet camo (camoId nil = Standard).
@@ -1533,6 +1556,7 @@ function Cosmetics.wearHelmet(character: Model, camoId: string?, tier: number?):
 	end
 	paintArmor(folder, camo, main)
 	hideOutfitGear(character, HEAD_CLASH, true)
+	hideHeadAccessories(character, true)
 	return folder
 end
 
@@ -1541,6 +1565,7 @@ function Cosmetics.removeHelmet(character: Model)
 	if old then
 		old:Destroy()
 		hideOutfitGear(character, HEAD_CLASH, false)
+		hideHeadAccessories(character, false)
 	end
 end
 

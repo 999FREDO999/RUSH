@@ -260,8 +260,12 @@ local function makePage(name: string): Frame
 end
 
 local currentPage = "HOME"
+local onLockerShown: (() -> ())? = nil -- set by the Locker page: opening the tab shows the tile grid
 
 local function showPage(name: string)
+	if name == "LOCKER" and currentPage ~= "LOCKER" and onLockerShown then
+		onLockerShown()
+	end
 	currentPage = name
 	for pageName, page in pages do
 		page.Visible = pageName == name
@@ -487,117 +491,110 @@ end
 
 -- Only what you own shows here: free items plus what you bought in the Store.
 -- Your picks are saved and go with you into every match.
+-- The Locker opens on a grid of tiles, one per slot (what you're wearing shows on each).
+-- Tap a tile to see just that slot's items; BACK returns to the tiles. This keeps each list
+-- short however many items the game gets.
 lockerScroll:Destroy()
 lockerScroll = scrollPage(lockerPage)
-lockerScroll.Position = UDim2.fromOffset(0, 130)
-lockerScroll.Size = UDim2.new(1, 0, 1, -130)
+lockerScroll.Position = UDim2.fromOffset(0, 86)
+lockerScroll.Size = UDim2.new(1, 0, 1, -86)
+lockerScroll.Visible = false
 
--- Locker section buttons (like the Store's) and a sort button.
-local LOCKER_JUMPS = {
+local LOCKER_TILES = {
 	{ "OUTFITS", "Outfit" },
 	{ "BACKPACKS", "Backpack" },
 	{ "EMOTES", "Emote" },
 	{ "HELMETS", "Helmet" },
-	{ "CHEST", "Chest" },
+	{ "CHEST PLATES", "Chest" },
 	{ "GLIDERS", "Glider" },
 	{ "MELEE", "Breaker" },
-	{ "GUNS", "GunSkin" },
+	{ "GUN CAMOS", "GunSkin" },
 	{ "GUNSMITH", "Gunsmith" },
 }
--- Things on your character first, then armour and gliders, the melee show-off, then the gun bench.
-local LOCKER_ORDER = { "Outfit", "Backpack", "Emote", "Helmet", "Chest", "Glider", "GliderCamo", "Breaker", "GunSkin" }
-local lockerAnchors: { [string]: GuiObject } = {}
-local lockerJumpButtons: { [string]: TextButton } = {}
-local lockerLit = ""
-local lockerForced: string? = nil
-local lockerForcedAt = 0
+-- The item lists shown inside each tile (gliders show shapes and their camos).
+local LOCKER_SECTIONS: { [string]: { string } } = {
+	Outfit = { "Outfit" },
+	Backpack = { "Backpack" },
+	Emote = { "Emote" },
+	Helmet = { "Helmet" },
+	Chest = { "Chest" },
+	Glider = { "Glider", "GliderCamo" },
+	Breaker = { "Breaker" },
+	GunSkin = { "GunSkin" },
+	Gunsmith = {},
+}
+local lockerLit = "" -- the open tile ("" = the tile grid); drives the scene (bench, glider, melee)
+local lockerOpen: string? = nil
 local SORTS = { "EQUIPPED FIRST", "FAVOURITES FIRST", "RAREST FIRST", "A TO Z", "STORE ITEMS FIRST" }
 local sortIndex = 1
 local rebuildLocker: () -> ()
 
-local lockerJumpBar = create("Frame", {
-	Position = UDim2.fromOffset(0, -38),
-	Size = UDim2.new(1, 0, 0, 122),
+local lockerHome = scrollPage(lockerPage)
+local lockerHeader = create("Frame", {
+	Size = UDim2.new(1, 0, 0, 40),
 	BackgroundTransparency = 1,
+	Visible = false,
 	Parent = lockerPage,
+})
+local backButton = create("TextButton", {
+	Size = UDim2.new(0, 120, 1, 0),
+	BackgroundColor3 = WHITE,
+	AutoButtonColor = true,
+	Font = FONT_HEAVY,
+	Text = "‹  BACK",
+	TextScaled = true,
+	TextColor3 = DARK_TEXT,
+	Parent = lockerHeader,
 }, {
-	create("UIGridLayout", {
-		CellSize = UDim2.new(1 / 3, -5, 0, 38),
-		CellPadding = UDim2.fromOffset(6, 4),
-		SortOrder = Enum.SortOrder.LayoutOrder,
-	}),
+	create("UICorner", { CornerRadius = UDim.new(0.5, 0) }),
+	create("UITextSizeConstraint", { MaxTextSize = 20 }),
+	create("UIPadding", { PaddingTop = UDim.new(0, 8), PaddingBottom = UDim.new(0, 8) }),
+})
+local lockerTitle = text({
+	Position = UDim2.fromOffset(134, 0),
+	Size = UDim2.new(1, -134, 1, 0),
+	Font = FONT_HEAVY,
+	Text = "",
+	TextXAlignment = Enum.TextXAlignment.Left,
+	Parent = lockerHeader,
 })
 
 local function lockerSetLit(current: string)
-	if current == lockerLit then
-		return
-	end
 	lockerLit = current
-	for key, button in lockerJumpButtons do
-		local on = key == current
-		button.BackgroundColor3 = if on then WHITE else PANEL
-		button.BackgroundTransparency = if on then 0 else 0.25
-		button.TextColor3 = if on then DARK_TEXT else WHITE
-	end
 end
 
-local function lockerHighlight()
-	if lockerForced and math.abs(lockerScroll.CanvasPosition.Y - lockerForcedAt) <= 4 then
-		lockerSetLit(lockerForced)
-		return
-	end
-	lockerForced = nil
-	-- A section counts once its heading is in the top 40% of the list.
-	local line = lockerScroll.AbsolutePosition.Y + math.max(60, lockerScroll.AbsoluteWindowSize.Y * 0.4)
-	local current = LOCKER_JUMPS[1][2]
-	for _, jump in LOCKER_JUMPS do
-		local anchor = lockerAnchors[jump[2]]
-		if anchor and anchor.Parent and anchor.AbsolutePosition.Y <= line then
-			current = jump[2]
+local function openLocker(key: string?)
+	lockerOpen = key
+	lockerLit = key or ""
+	lockerHome.Visible = key == nil
+	lockerHeader.Visible = key ~= nil
+	lockerScroll.Visible = key ~= nil
+	if key then
+		for _, tile in LOCKER_TILES do
+			if tile[2] == key then
+				lockerTitle.Text = tile[1]
+			end
 		end
+		lockerScroll.CanvasPosition = Vector2.zero
+	else
+		previewCamo = nil
 	end
-	local maxScroll = math.max(0, lockerScroll.AbsoluteCanvasSize.Y - lockerScroll.AbsoluteWindowSize.Y)
-	if maxScroll > 0 and lockerScroll.CanvasPosition.Y >= maxScroll - 2 then
-		current = LOCKER_JUMPS[#LOCKER_JUMPS][2]
+	rebuildLocker()
+	if key and key ~= "Gunsmith" then
+		showOff(key)
 	end
-	lockerSetLit(current)
 end
-lockerScroll:GetPropertyChangedSignal("CanvasPosition"):Connect(lockerHighlight)
-
-for order, jump in LOCKER_JUMPS do
-	local button = create("TextButton", {
-		BackgroundColor3 = PANEL,
-		BackgroundTransparency = 0.25,
-		AutoButtonColor = false,
-		Font = FONT_HEAVY,
-		Text = jump[1],
-		TextScaled = true,
-		TextColor3 = WHITE,
-		LayoutOrder = order,
-		Parent = lockerJumpBar,
-	}, {
-		create("UICorner", { CornerRadius = UDim.new(0.5, 0) }),
-		create("UIStroke", { Color = WHITE, Transparency = 0.85, Thickness = 1, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }),
-		create("UITextSizeConstraint", { MaxTextSize = 20 }),
-		create("UIPadding", { PaddingTop = UDim.new(0, 6), PaddingBottom = UDim.new(0, 6), PaddingLeft = UDim.new(0, 4), PaddingRight = UDim.new(0, 4) }),
-	})
-	lockerJumpButtons[jump[2]] = button
-	button.Activated:Connect(function()
-		local anchor = lockerAnchors[jump[2]]
-		if anchor then
-			local y = anchor.AbsolutePosition.Y - lockerScroll.AbsolutePosition.Y + lockerScroll.CanvasPosition.Y - 6
-			local maxScroll = math.max(0, lockerScroll.AbsoluteCanvasSize.Y - lockerScroll.AbsoluteWindowSize.Y)
-			y = math.clamp(y, 0, maxScroll)
-			lockerForced = jump[2]
-			lockerForcedAt = y
-			lockerScroll.CanvasPosition = Vector2.new(0, y)
-			lockerHighlight()
-		end
-	end)
+backButton.Activated:Connect(function()
+	openLocker(nil)
+end)
+onLockerShown = function()
+	if lockerOpen then
+		openLocker(nil)
+	end
 end
 
 local sortButton = create("TextButton", {
-	Position = UDim2.fromOffset(0, 90),
+	Position = UDim2.fromOffset(0, 48),
 	Size = UDim2.new(1, 0, 0, 32),
 	BackgroundColor3 = PANEL,
 	BackgroundTransparency = 0.25,
@@ -612,6 +609,10 @@ local sortButton = create("TextButton", {
 	create("UITextSizeConstraint", { MaxTextSize = 18 }),
 	create("UIPadding", { PaddingTop = UDim.new(0, 6), PaddingBottom = UDim.new(0, 6) }),
 })
+lockerHeader:GetPropertyChangedSignal("Visible"):Connect(function()
+	sortButton.Visible = lockerHeader.Visible
+end)
+sortButton.Visible = false
 local function refreshSortButton()
 	sortButton.Text = `SORT: {SORTS[sortIndex]}`
 end
@@ -1199,6 +1200,90 @@ for _, name in { "GunBuilds", "GunMastery", "GunUnlocks" } do
 	player:GetAttributeChangedSignal(name):Connect(rebuildGunsmith)
 end
 
+-- The Locker's tile grid: one big tile per slot showing what you're wearing in it.
+local function buildLockerTiles(owned: { [string]: boolean })
+	local cards = create("Frame", {
+		Size = UDim2.new(1, 0, 0, 0),
+		AutomaticSize = Enum.AutomaticSize.Y,
+		BackgroundTransparency = 1,
+		LayoutOrder = 1,
+		Parent = lockerHome,
+	}, {
+		create("UIGridLayout", { CellSize = UDim2.new(0.5, -5, 0, 112), CellPadding = UDim2.fromOffset(10, 10), SortOrder = Enum.SortOrder.LayoutOrder }),
+	})
+	for order, tile in LOCKER_TILES do
+		local key = tile[2]
+		local button = create("TextButton", {
+			BackgroundColor3 = Color3.fromRGB(34, 36, 48),
+			Text = "",
+			AutoButtonColor = true,
+			LayoutOrder = order,
+			Parent = cards,
+		}, {
+			corner(12),
+			create("UIStroke", { ApplyStrokeMode = Enum.ApplyStrokeMode.Border, Color = Color3.fromRGB(70, 72, 88), Thickness = 1 }),
+		})
+		text({ Position = UDim2.fromOffset(12, 8), Size = UDim2.new(1, -24, 0, 24), Font = FONT_HEAVY, Text = tile[1], TextColor3 = PURPLE, TextXAlignment = Enum.TextXAlignment.Left, Parent = button })
+		local detail, count = "", ""
+		local colors: { Color3 } = {}
+		if key == "Gunsmith" then
+			detail = "Attachments for your guns"
+			colors = { Color3.fromRGB(70, 74, 80), Color3.fromRGB(120, 124, 130), YELLOW }
+		else
+			local item = Cosmetics.find(key, player:GetAttribute(`Equipped{key}`) :: string?) or Cosmetics.find(key, Cosmetics.Defaults[key])
+			if item then
+				detail = item.Name
+				colors = Cosmetics.swatch(key, item)
+			end
+			if key == "Glider" then
+				local camo = Cosmetics.find("GliderCamo", player:GetAttribute("EquippedGliderCamo") :: string?) or Cosmetics.find("GliderCamo", Cosmetics.Defaults.GliderCamo)
+				if camo then
+					detail = `{detail} · {camo.Name}`
+					colors = Cosmetics.swatch("GliderCamo", camo)
+				end
+			end
+			local have, total = 0, 0
+			for _, category in LOCKER_SECTIONS[key] do
+				for _, entry in Cosmetics.list(category) do
+					total += 1
+					if Cosmetics.owns(owned, category, entry.Id) then
+						have += 1
+					end
+				end
+			end
+			count = `{have} / {total}`
+		end
+		local strip = create("Frame", {
+			Position = UDim2.fromOffset(12, 38),
+			Size = UDim2.new(1, -24, 0, 30),
+			BackgroundTransparency = 1,
+			Parent = button,
+		})
+		swatchRow(strip, colors, 30)
+		local row = strip:FindFirstChildWhichIsA("Frame")
+		if row then
+			row.Position = UDim2.new()
+			row.Size = UDim2.fromScale(1, 1)
+		end
+		text({ Position = UDim2.new(0, 12, 1, -36), Size = UDim2.new(1, -84, 0, 26), Text = detail, TextXAlignment = Enum.TextXAlignment.Left, Parent = button })
+		text({ AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -12, 1, -34), Size = UDim2.fromOffset(64, 22), Text = count, TextColor3 = GREY_TEXT, TextXAlignment = Enum.TextXAlignment.Right, Parent = button })
+		button.Activated:Connect(function()
+			openLocker(key)
+		end)
+	end
+	text({
+		Size = UDim2.new(1, 0, 0, 40),
+		TextScaled = false,
+		TextSize = 15,
+		TextWrapped = true,
+		Text = "Tap a slot to change it. Your picks are saved and go with you into every match.",
+		TextColor3 = GREY_TEXT,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		LayoutOrder = 2,
+		Parent = lockerHome,
+	})
+end
+
 rebuildLocker = function()
 	for _, child in lockerScroll:GetChildren() do
 		if not child:IsA("UIComponent") and not child:IsA("UIListLayout") then
@@ -1207,9 +1292,22 @@ rebuildLocker = function()
 	end
 	local owned = ownedSet()
 	local favourites = favouriteSet()
-	table.clear(lockerAnchors)
-	for index, category in LOCKER_ORDER do
-		lockerAnchors[category] = heading(lockerScroll, Cosmetics.StoreSectionNames[category], index * 2)
+	for _, child in lockerHome:GetChildren() do
+		if not child:IsA("UIComponent") and not child:IsA("UIListLayout") then
+			child:Destroy()
+		end
+	end
+	buildLockerTiles(owned)
+	local open = lockerOpen
+	if not open then
+		lockerSpacer = nil
+		return
+	end
+	local sections: { string } = LOCKER_SECTIONS[open] or {}
+	for index, category in sections do
+		if #sections > 1 then
+			heading(lockerScroll, Cosmetics.StoreSectionNames[category], index * 2)
+		end
 		local cards = grid(lockerScroll, index * 2 + 1, Vector2.new(110, 110))
 		local equipped = player:GetAttribute(`Equipped{category}`)
 		local mine = {}
@@ -1265,7 +1363,7 @@ rebuildLocker = function()
 			end
 		end
 	end
-	lockerAnchors.Gunsmith = heading(lockerScroll, "GUNSMITH", 50)
+	if open == "Gunsmith" then
 	gunsmithBox = create("Frame", {
 		Size = UDim2.new(1, 0, 0, 0),
 		AutomaticSize = Enum.AutomaticSize.Y,
@@ -1274,6 +1372,7 @@ rebuildLocker = function()
 		Parent = lockerScroll,
 	}, { create("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 8) }) })
 	rebuildGunsmith()
+	end
 	text({
 		Size = UDim2.new(1, 0, 0, 58),
 		TextScaled = false,
@@ -1285,15 +1384,8 @@ rebuildLocker = function()
 		LayoutOrder = 100,
 		Parent = lockerScroll,
 	})
-	-- Room at the end so the last sections can scroll up to the top too.
-	lockerSpacer = create("Frame", {
-		Size = UDim2.new(1, 0, 0, math.max(0, lockerScroll.AbsoluteWindowSize.Y - 220)),
-		BackgroundTransparency = 1,
-		LayoutOrder = 9999,
-		Parent = lockerScroll,
-	})
-	lockerLit = ""
-	task.defer(lockerHighlight)
+	lockerSpacer = nil
+	lockerLit = open
 end
 
 ---------------------------------------------------------------------------
@@ -1303,8 +1395,16 @@ end
 local storePage = makePage("STORE")
 local storeScroll = scrollPage(storePage)
 -- Leave room at the top for the section buttons.
-storeScroll.Position = UDim2.fromOffset(0, 92)
-storeScroll.Size = UDim2.new(1, 0, 1, -92)
+storeScroll.Position = UDim2.fromOffset(0, 96)
+storeScroll.Size = UDim2.new(1, 0, 1, -96)
+-- The Item of the Week has its own page, picked with the gold tab above the Store.
+local weeklyScroll = scrollPage(storePage)
+weeklyScroll.Position = UDim2.fromOffset(0, 8)
+weeklyScroll.Size = UDim2.new(1, 0, 1, -8)
+weeklyScroll.Visible = false
+weeklyScroll.BackgroundColor3 = Color3.fromRGB(30, 24, 12)
+create("UIStroke", { Color = Color3.fromRGB(226, 180, 78), Thickness = 2, Transparency = 0.2, ApplyStrokeMode = Enum.ApplyStrokeMode.Border, Parent = weeklyScroll })
+local storeMode = "Daily"
 local rotationLabel: TextLabel
 local weeklyLabel: TextLabel? = nil
 local shownRotation = -1
@@ -1327,19 +1427,18 @@ local STORE_SLOT = { Weekly = -20, Outfit = 10, Backpack = 20, Emote = 30, Helme
 
 -- Section buttons above the Store: tap one to jump to it.
 local jumpBar = create("Frame", {
-	Position = UDim2.fromOffset(0, -38),
-	Size = UDim2.new(1, 0, 0, 122),
+	Position = UDim2.fromOffset(0, 8),
+	Size = UDim2.new(1, 0, 0, 80),
 	BackgroundTransparency = 1,
 	Parent = storePage,
 }, {
 	create("UIGridLayout", {
-		CellSize = UDim2.new(1 / 4, -5, 0, 38),
+		CellSize = UDim2.new(1 / 6, -5, 0, 38),
 		CellPadding = UDim2.fromOffset(6, 4),
 		SortOrder = Enum.SortOrder.LayoutOrder,
 	}),
 })
 local JUMPS = {
-	{ "THIS WEEK", "Weekly" },
 	{ "OUTFITS", "Outfit" },
 	{ "BACKPACKS", "Backpack" },
 	{ "EMOTES", "Emote" },
@@ -1409,6 +1508,9 @@ local function setLit(current: string)
 	end
 end
 highlightJump = function()
+	if storeMode == "Weekly" then
+		return
+	end
 	if forcedJump and math.abs(storeScroll.CanvasPosition.Y - forcedAt) <= 4 then
 		setLit(forcedJump)
 		return
@@ -1434,9 +1536,10 @@ end
 storeScroll:GetPropertyChangedSignal("CanvasPosition"):Connect(highlightJump)
 focusSection = function(category: string)
 	if currentPage == "LOCKER" then
-		lockerForced = category
-		lockerForcedAt = lockerScroll.CanvasPosition.Y
-		lockerSetLit(category)
+		-- Inside a tile the scene already matches it; on the tile grid nothing changes.
+		if lockerOpen then
+			lockerSetLit(lockerOpen)
+		end
 	elseif currentPage == "STORE" then
 		forcedJump = category
 		forcedAt = storeScroll.CanvasPosition.Y
@@ -1444,6 +1547,62 @@ focusSection = function(category: string)
 	end
 end
 storeScroll:GetPropertyChangedSignal("AbsoluteCanvasSize"):Connect(highlightJump)
+
+-- Two tabs above the Store: the gold ITEM OF THE WEEK page and the daily items.
+local storeModeBar = create("Frame", {
+	Position = UDim2.fromOffset(0, -40),
+	Size = UDim2.new(1, 0, 0, 40),
+	BackgroundTransparency = 1,
+	Parent = storePage,
+}, {
+	create("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, 8), SortOrder = Enum.SortOrder.LayoutOrder }),
+})
+local modeButtons: { [string]: TextButton } = {}
+local function setStoreMode(mode: string)
+	storeMode = mode
+	weeklyScroll.Visible = mode == "Weekly"
+	storeScroll.Visible = mode == "Daily"
+	jumpBar.Visible = mode == "Daily"
+	for key, button in modeButtons do
+		local on = key == mode
+		local gold = key == "Weekly"
+		button.BackgroundColor3 = if on then (if gold then COIN else WHITE) else PANEL
+		button.BackgroundTransparency = if on then 0 else 0.25
+		button.TextColor3 = if on then DARK_TEXT elseif gold then COIN else WHITE
+	end
+	if mode == "Weekly" then
+		weeklyScroll.CanvasPosition = Vector2.zero
+		litJump = ""
+		setLit("Weekly")
+	else
+		litJump = "Weekly"
+		forcedJump = nil
+		highlightJump()
+	end
+end
+for order, mode in { { "★  ITEM OF THE WEEK", "Weekly" }, { "DAILY STORE", "Daily" } } do
+	local button = create("TextButton", {
+		Size = UDim2.new(0.5, -4, 1, 0),
+		BackgroundColor3 = PANEL,
+		AutoButtonColor = false,
+		Font = FONT_HEAVY,
+		Text = mode[1],
+		TextScaled = true,
+		TextColor3 = WHITE,
+		LayoutOrder = order,
+		Parent = storeModeBar,
+	}, {
+		create("UICorner", { CornerRadius = UDim.new(0.5, 0) }),
+		create("UIStroke", { Color = if mode[2] == "Weekly" then COIN else WHITE, Transparency = if mode[2] == "Weekly" then 0.2 else 0.85, Thickness = if mode[2] == "Weekly" then 2 else 1, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }),
+		create("UITextSizeConstraint", { MaxTextSize = 20 }),
+		create("UIPadding", { PaddingTop = UDim.new(0, 8), PaddingBottom = UDim.new(0, 8) }),
+	})
+	modeButtons[mode[2]] = button
+	button.Activated:Connect(function()
+		setStoreMode(mode[2])
+	end)
+end
+task.defer(setStoreMode, "Daily")
 
 -- Trying on an outfit or backpack you don't own yet: the server dresses your character
 -- on your stage (only until you leave the Store). Camos are tried on your device.
@@ -1670,9 +1829,11 @@ storeScroll:GetPropertyChangedSignal("AbsoluteWindowSize"):Connect(function()
 end)
 
 local function rebuildStore()
-	for _, child in storeScroll:GetChildren() do
-		if not child:IsA("UIComponent") and not child:IsA("UIListLayout") then
-			child:Destroy()
+	for _, scroll in { storeScroll, weeklyScroll } do
+		for _, child in scroll:GetChildren() do
+			if not child:IsA("UIComponent") and not child:IsA("UIListLayout") then
+				child:Destroy()
+			end
 		end
 	end
 	table.clear(sectionAnchors)
@@ -1696,32 +1857,40 @@ local function rebuildStore()
 	local set = Cosmetics.weeklySet(workspace:GetServerTimeNow())
 	weeklyLabel = nil
 	if set then
-		local order = STORE_SLOT.Weekly
-		local title = heading(storeScroll, `ITEM OF THE WEEK: {string.upper(set.Name)} SET`, order)
-		title.TextColor3 = COIN
-		sectionAnchors.Weekly = title
-		smallNote(storeScroll, `{set.Blurb} A matching outfit, helmet camo, chest plate camo, gun camo and emote. Only here this week.`, order + 1)
-		weeklyLabel = text({
-			Size = UDim2.new(1, 0, 0, 18),
-			TextScaled = false,
-			TextSize = 14,
-			Text = "",
-			TextColor3 = GREY_TEXT,
-			TextXAlignment = Enum.TextXAlignment.Left,
-			LayoutOrder = order + 2,
-			Parent = storeScroll,
+		-- A gold banner, the set's name in big letters, the countdown, then the pieces.
+		local banner = create("Frame", {
+			Size = UDim2.new(1, 0, 0, 132),
+			BackgroundColor3 = COIN,
+			LayoutOrder = 1,
+			Parent = weeklyScroll,
+		}, {
+			corner(14),
+			create("UIGradient", {
+				Color = ColorSequence.new(Color3.fromRGB(255, 214, 120), Color3.fromRGB(150, 96, 30)),
+				Rotation = 20,
+			}),
 		})
-		local cards = grid(storeScroll, order + 3, Vector2.new(165, 172))
+		text({ Position = UDim2.fromOffset(18, 12), Size = UDim2.new(1, -36, 0, 22), Font = FONT_HEAVY, Text = "★  ITEM OF THE WEEK", TextColor3 = DARK_TEXT, TextXAlignment = Enum.TextXAlignment.Left, Parent = banner })
+		text({ Position = UDim2.fromOffset(18, 36), Size = UDim2.new(1, -36, 0, 54), Font = FONT_HEAVY, Text = `{string.upper(set.Name)} SET`, TextColor3 = WHITE, TextStrokeTransparency = 0.6, TextXAlignment = Enum.TextXAlignment.Left, Parent = banner })
+		weeklyLabel = text({ Position = UDim2.fromOffset(18, 96), Size = UDim2.new(1, -36, 0, 22), Font = FONT_HEAVY, Text = "", TextColor3 = DARK_TEXT, TextXAlignment = Enum.TextXAlignment.Left, Parent = banner })
+		smallNote(weeklyScroll, `{set.Blurb} A matching outfit, helmet camo, chest plate camo, gun camo and emote. Only here this week. Tap a piece to try it on.`, 2)
+		local cards = grid(weeklyScroll, 3, Vector2.new(165, 172))
 		for index, piece in Cosmetics.setItems(set) do
 			storeCard(cards, index, piece.Category, piece.Item, owned)
 		end
 		local setPrice = Cosmetics.setPrice(set, owned)
 		if setPrice then
-			-- The whole set: with coins, or with Robux.
-			local row = grid(storeScroll, order + 4, Vector2.new(165, 46))
+			heading(weeklyScroll, "BUY THE WHOLE SET (SAVE 20%)", 4).TextColor3 = COIN
+			local row = create("Frame", {
+				Size = UDim2.new(1, 0, 0, 52),
+				BackgroundTransparency = 1,
+				LayoutOrder = 5,
+				Parent = weeklyScroll,
+			}, { create("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, 10) }) })
 			local coinButton = pillButton(row, {
+				Size = UDim2.new(0.5, -5, 1, 0),
 				BackgroundColor3 = COIN,
-				Text = `SET · {setPrice} coins`,
+				Text = `{setPrice} coins`,
 				TextColor3 = DARK_TEXT,
 				LayoutOrder = 1,
 			})
@@ -1732,8 +1901,9 @@ local function rebuildStore()
 				end)
 			end)
 			local robuxButton = pillButton(row, {
+				Size = UDim2.new(0.5, -5, 1, 0),
 				BackgroundColor3 = Color3.fromRGB(96, 200, 120),
-				Text = `SET · R$ {Config.Economy.WeeklySetPack.Robux}`,
+				Text = `R$ {Config.Economy.WeeklySetPack.Robux}`,
 				TextColor3 = DARK_TEXT,
 				LayoutOrder = 2,
 			})
@@ -1742,14 +1912,16 @@ local function rebuildStore()
 				Remotes.get("BuySet"):FireServer(set.Id, true)
 			end)
 		else
-			pillButton(storeScroll, {
+			pillButton(weeklyScroll, {
 				Size = UDim2.new(1, 0, 0, 46),
 				BackgroundColor3 = Color3.fromRGB(60, 62, 72),
 				Text = "YOU OWN THE WHOLE SET",
 				TextColor3 = GREY_TEXT,
-				LayoutOrder = order + 4,
+				LayoutOrder = 5,
 			})
 		end
+	else
+		smallNote(weeklyScroll, "No set this week. Check back on Monday.", 1)
 	end
 
 	-- One section per slot, with today's items for it.
@@ -1833,7 +2005,7 @@ local function rebuildStore()
 		LayoutOrder = 9999,
 		Parent = storeScroll,
 	})
-	litJump = ""
+	litJump = if storeMode == "Weekly" then "Weekly" else ""
 	task.defer(highlightJump)
 end
 
