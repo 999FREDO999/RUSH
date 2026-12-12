@@ -253,7 +253,7 @@ end
 function Streets.weeds(town: Town, parent: Instance, position: Vector3, size: number?)
 	local r = town.Rng
 	local s = size or r:NextNumber(0.8, 1.6)
-	for _ = 1, 3 do
+	for _ = 1, 2 do
 		local h = r:NextNumber(1, 2.6) * s
 		Kit.ghost(box(parent, CFrame.new(position + Vector3.new(r:NextNumber(-1, 1) * s, h / 2, r:NextNumber(-1, 1) * s)) * CFrame.Angles(0, r:NextNumber(0, math.pi), math.rad(r:NextNumber(-10, 10))), Vector3.new(s * 1.2, h, s * 0.9), Color3.fromRGB(88, 100, 58):Lerp(Color3.fromRGB(130, 124, 76), r:NextNumber()), M.LeafyGrass)).CastShadow = false
 	end

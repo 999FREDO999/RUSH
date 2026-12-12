@@ -708,13 +708,13 @@ local function decay(town: Town)
 		Kit.tyrePile(m, base * CFrame.new(0, 0, 3))
 	end
 	-- Weeds along the kerbs, litter blowing about.
-	for _ = 1, 150 do
+	for _ = 1, 90 do
 		local seg = segs[r:NextInteger(1, #segs)]
 		local side = if r:NextNumber() < 0.5 then 1 else -1
 		local cf = seg.CFrame * CFrame.new(side * (seg.Width / 2 - r:NextNumber(0.3, 1.2)), 0.3, r:NextNumber(-seg.Length / 2, seg.Length / 2))
 		Streets.weeds(town, m, cf.Position, r:NextNumber(0.5, 1.1))
 	end
-	for _ = 1, 50 do
+	for _ = 1, 25 do
 		local cf = onStreet(1)
 		Kit.ghost(box(m, cf * CFrame.new(0, 0.05, 0) * Kit.anyYaw(), V(r:NextNumber(0.6, 1.4), 0.04, r:NextNumber(0.8, 1.6)), Color3.fromRGB(200, 196, 180):Lerp(Color3.fromRGB(150, 140, 120), r:NextNumber()), M.SmoothPlastic)).CastShadow = false
 	end
@@ -745,13 +745,13 @@ local function wasteland(town: Town)
 			if px * px + pz * pz < 192 * 192 then
 				local cf = Streets.at(town, px, pz)
 				local roll = r:NextNumber()
-				if roll < 0.5 and Streets.isFree(town, cf, 5, 5) then
+				if roll < 0.3 and Streets.isFree(town, cf, 5, 5) then
 					Streets.weeds(town, m, cf.Position, r:NextNumber(0.9, 1.8))
-				elseif roll < 0.56 and Streets.isFree(town, cf, 8, 8) then
+				elseif roll < 0.36 and Streets.isFree(town, cf, 8, 8) then
 					Streets.deadTree(town, m, cf.Position)
-				elseif roll < 0.6 and Streets.isFree(town, cf, 8, 8) then
+				elseif roll < 0.4 and Streets.isFree(town, cf, 8, 8) then
 					Streets.rubble(town, m, cf * Kit.anyYaw(), 2.5, 5)
-				elseif roll < 0.615 then
+				elseif roll < 0.415 then
 					local van = cf * Kit.anyYaw()
 					if Streets.isFree(town, van, 9, 18) then
 						-- A caravan left to rot, door hanging open, loot inside.
