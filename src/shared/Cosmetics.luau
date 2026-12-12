@@ -986,6 +986,17 @@ end
 
 local buildDetailedGear: (Model, Model, Gear, boolean, BasePart?, BasePart?, Gear) -> ()
 
+-- Head gear sizing that works on any rig. The skull size `s` comes from the head's narrower
+-- horizontal side (a tall head box, a classic 2-wide R6 head or a big custom mesh would otherwise
+-- blow gear up), clamped to sane limits. `lift` moves gear designed around a head s tall so it sits
+-- on the real head's top instead of its centre.
+local function headFit(head: BasePart): (number, number)
+	local size = head.Size
+	local s = math.clamp(math.min(size.X, size.Z, math.max(size.Y, 1)), 0.9, 1.8)
+	local lift = math.clamp(size.Y / 2 - s / 2, -0.3, 0.6)
+	return s, lift
+end
+
 local function addPart(folder: Model, attachTo: BasePart, size: Vector3, offset: CFrame, gear: Gear, round: boolean?): Part
 	local part = Instance.new("Part")
 	part.Name = gear.Kind
@@ -1036,55 +1047,60 @@ buildDetailedGear = function(character: Model, folder: Model, gear: Gear, isR15:
 
 	if head and kind == "TacHelmet" then
 		-- High-cut helmet: shell, side rails, front shroud, rear battery pouch. Night vision if Accent.
-		local s = math.max(head.Size.Y, 1.15)
-		addPart(folder, head, Vector3.new(s * 1.16, s * 0.74, s * 1.2), CFrame.new(0, s * 0.33, 0.03), gear, true)
+		local s, lift = headFit(head)
+		local up = CFrame.new(0, lift, 0)
+		addPart(folder, head, Vector3.new(s * 1.08, s * 0.8, s * 1.12), up * CFrame.new(0, s * 0.2, s * 0.06), gear, true)
 		for _, side in { -1, 1 } do
-			addPart(folder, head, Vector3.new(0.08, s * 0.14, s * 0.62), CFrame.new(side * s * 0.57, s * 0.2, 0.02), trim)
+			addPart(folder, head, Vector3.new(0.06, s * 0.1, s * 0.56), up * CFrame.new(side * s * 0.54, s * 0.16, s * 0.04), trim)
 		end
-		addPart(folder, head, Vector3.new(s * 0.3, s * 0.2, 0.1), CFrame.new(0, s * 0.42, -s * 0.6) * CFrame.Angles(math.rad(-18), 0, 0), trim)
-		addPart(folder, head, Vector3.new(s * 0.36, s * 0.22, 0.16), CFrame.new(0, s * 0.38, s * 0.62) * CFrame.Angles(math.rad(14), 0, 0), trim)
+		addPart(folder, head, Vector3.new(s * 0.26, s * 0.16, 0.08), up * CFrame.new(0, s * 0.4, -s * 0.47) * CFrame.Angles(math.rad(-24), 0, 0), trim)
+		addPart(folder, head, Vector3.new(s * 0.32, s * 0.18, 0.12), up * CFrame.new(0, s * 0.3, s * 0.62) * CFrame.Angles(math.rad(18), 0, 0), trim)
 		if gear.Accent then
 			local lens = tone(gear.Accent, Enum.Material.Glass)
 			for _, side in { -1, 1 } do
 				-- Tubes flipped up, lenses glinting.
-				local at = CFrame.new(side * s * 0.11, s * 0.62, -s * 0.66) * CFrame.Angles(math.rad(70), 0, 0) * CFrame.Angles(0, math.rad(90), 0)
+				local at = up * CFrame.new(side * s * 0.1, s * 0.52, -s * 0.56) * CFrame.Angles(math.rad(70), 0, 0) * CFrame.Angles(0, math.rad(90), 0)
 				addCylinder(folder, head, 0.36, 0.17, at, dark)
 				addCylinder(folder, head, 0.04, 0.15, at * CFrame.new(0.19, 0, 0), lens)
 			end
-			addPart(folder, head, Vector3.new(s * 0.4, 0.1, 0.12), CFrame.new(0, s * 0.53, -s * 0.66), dark)
+			addPart(folder, head, Vector3.new(s * 0.34, 0.08, 0.1), up * CFrame.new(0, s * 0.44, -s * 0.54), dark)
 		end
 	elseif head and (kind == "Headset" or kind == "Headphones") then
-		local s = math.max(head.Size.Y, 1.15)
+		local s, lift = headFit(head)
+		local up = CFrame.new(0, lift, 0)
 		local cups = if kind == "Headphones" and gear.Accent then accent else gear
 		for _, side in { -1, 1 } do
-			addCylinder(folder, head, 0.18, s * 0.42, CFrame.new(side * s * 0.56, -s * 0.02, 0.02), cups)
+			addCylinder(folder, head, 0.18, s * 0.42, up * CFrame.new(side * s * 0.56, -s * 0.02, 0.02), cups)
 		end
 		-- Band over the top (hidden under helmets).
-		addPart(folder, head, Vector3.new(s * 1.12, 0.09, 0.16), CFrame.new(0, s * 0.54, 0.02), gear)
+		addPart(folder, head, Vector3.new(s * 1.12, 0.09, 0.16), up * CFrame.new(0, s * 0.54, 0.02), gear)
 		if kind == "Headset" then
 			-- Boom mic from the left cup to the mouth.
-			addPart(folder, head, Vector3.new(0.05, 0.05, s * 0.48), CFrame.new(-s * 0.5, -s * 0.2, -s * 0.24) * CFrame.Angles(0, math.rad(-28), 0), dark)
-			addPart(folder, head, Vector3.new(0.12, 0.12, 0.12), CFrame.new(-s * 0.36, -s * 0.22, -s * 0.48), dark, true)
+			addPart(folder, head, Vector3.new(0.05, 0.05, s * 0.48), up * CFrame.new(-s * 0.5, -s * 0.2, -s * 0.24) * CFrame.Angles(0, math.rad(-28), 0), dark)
+			addPart(folder, head, Vector3.new(0.12, 0.12, 0.12), up * CFrame.new(-s * 0.36, -s * 0.22, -s * 0.48), dark, true)
 		end
 	elseif head and kind == "Goggles" then
-		local s = math.max(head.Size.Y, 1.15)
-		addPart(folder, head, Vector3.new(s * 1.1, s * 0.12, s * 1.12), CFrame.new(0, s * 0.1, 0.02), trim, true)
-		addPart(folder, head, Vector3.new(s * 0.78, s * 0.28, 0.1), CFrame.new(0, s * 0.1, -s * 0.53), gear)
+		local s, lift = headFit(head)
+		local up = CFrame.new(0, lift, 0)
+		addPart(folder, head, Vector3.new(s * 1.1, s * 0.12, s * 1.12), up * CFrame.new(0, s * 0.1, 0.02), trim, true)
+		addPart(folder, head, Vector3.new(s * 0.78, s * 0.28, 0.1), up * CFrame.new(0, s * 0.1, -s * 0.53), gear)
 		local lens = tone(gear.Accent or Color3.fromRGB(70, 80, 90), Enum.Material.Glass)
 		for _, side in { -1, 1 } do
-			addPart(folder, head, Vector3.new(s * 0.3, s * 0.2, 0.06), CFrame.new(side * s * 0.18, s * 0.1, -s * 0.585), lens)
+			addPart(folder, head, Vector3.new(s * 0.3, s * 0.2, 0.06), up * CFrame.new(side * s * 0.18, s * 0.1, -s * 0.585), lens)
 		end
 	elseif head and kind == "Mask" then
 		-- Neck gaiter pulled up to the nose.
-		local s = math.max(head.Size.Y, 1.15)
-		addPart(folder, head, Vector3.new(s * 1.06, s * 0.62, s * 1.1), CFrame.new(0, -s * 0.2, 0.01), gear, true)
+		local s, lift = headFit(head)
+		local up = CFrame.new(0, lift, 0)
+		addPart(folder, head, Vector3.new(s * 1.06, s * 0.62, s * 1.1), up * CFrame.new(0, -s * 0.2, 0.01), gear, true)
 	elseif head and kind == "Brimmed" then
 		-- Wide-brim hat with a band.
-		local s = math.max(head.Size.Y, 1.15)
+		local s, lift = headFit(head)
+		local up = CFrame.new(0, lift, 0)
 		local flat = CFrame.Angles(0, 0, math.rad(90))
-		addCylinder(folder, head, 0.08, s * 1.75, CFrame.new(0, s * 0.3, 0.02) * flat, gear)
-		addCylinder(folder, head, s * 0.46, s * 1.02, CFrame.new(0, s * 0.54, 0.02) * flat, gear)
-		addCylinder(folder, head, s * 0.12, s * 1.04, CFrame.new(0, s * 0.37, 0.02) * flat, accent)
+		addCylinder(folder, head, 0.08, s * 1.7, up * CFrame.new(0, s * 0.22, 0.02) * flat, gear)
+		addCylinder(folder, head, s * 0.46, s * 1.02, up * CFrame.new(0, s * 0.44, 0.02) * flat, gear)
+		addCylinder(folder, head, s * 0.12, s * 1.04, up * CFrame.new(0, s * 0.27, 0.02) * flat, accent)
 	elseif torso and (kind == "PlateCarrier" or kind == "ChestRig") then
 		local t = torso.Size
 		local front, back = -(t.Z * 0.5 + 0.1), t.Z * 0.5 + 0.1
@@ -1229,7 +1245,7 @@ buildDetailedGear = function(character: Model, folder: Model, gear: Gear, isR15:
 		local rng = Random.new(7)
 		local spots: { { part: BasePart?, size: Vector3, min: Vector3, max: Vector3 } } = {}
 		if head then
-			local s = math.max(head.Size.Y, 1.15)
+			local s = headFit(head)
 			table.insert(spots, { part = head, size = Vector3.new(s, s, s), min = Vector3.new(-0.5, 0.25, -0.2), max = Vector3.new(0.5, 0.55, 0.55) })
 		end
 		if torso then
@@ -1265,18 +1281,19 @@ local function buildGear(character: Model, folder: Model, gear: Gear)
 	local trim: Gear = { Kind = kind, Color = gear.Color:Lerp(Color3.new(0, 0, 0), 0.35), Material = gear.Material }
 
 	if head and (kind == "Helmet" or kind == "Cap" or kind == "Beanie" or kind == "Visor") then
-		local s = math.max(head.Size.Y, 1.15)
+		local s, lift = headFit(head)
+		local up = CFrame.new(0, lift, 0)
 		if kind == "Helmet" then
-			addPart(folder, head, Vector3.new(s * 1.14, s * 0.78, s * 1.18), CFrame.new(0, s * 0.3, 0.02), gear, true)
-			addPart(folder, head, Vector3.new(s * 1.06, s * 0.08, s * 1.1), CFrame.new(0, s * 0.08, 0.02), trim, true)
+			addPart(folder, head, Vector3.new(s * 1.08, s * 0.82, s * 1.12), up * CFrame.new(0, s * 0.19, s * 0.06), gear, true)
+			addPart(folder, head, Vector3.new(s * 1.11, s * 0.06, s * 1.15), up * CFrame.new(0, s * 0.1, s * 0.06), trim, true)
 		elseif kind == "Cap" then
-			addPart(folder, head, Vector3.new(s * 1.08, s * 0.6, s * 1.1), CFrame.new(0, s * 0.36, 0.03), gear, true)
-			addPart(folder, head, Vector3.new(s * 0.86, 0.06, s * 0.5), CFrame.new(0, s * 0.27, -s * 0.62) * CFrame.Angles(math.rad(-8), 0, 0), trim)
+			addPart(folder, head, Vector3.new(s * 1.04, s * 0.62, s * 1.08), up * CFrame.new(0, s * 0.28, s * 0.04), gear, true)
+			addPart(folder, head, Vector3.new(s * 0.82, 0.06, s * 0.46), up * CFrame.new(0, s * 0.17, -s * 0.6) * CFrame.Angles(math.rad(-8), 0, 0), trim)
 		elseif kind == "Beanie" then
-			addPart(folder, head, Vector3.new(s * 1.1, s * 0.82, s * 1.12), CFrame.new(0, s * 0.3, 0.02), gear, true)
-			addPart(folder, head, Vector3.new(s * 1.12, s * 0.16, s * 1.14), CFrame.new(0, s * 0.12, 0.02), trim, true)
+			addPart(folder, head, Vector3.new(s * 1.06, s * 0.8, s * 1.1), up * CFrame.new(0, s * 0.22, s * 0.04), gear, true)
+			addPart(folder, head, Vector3.new(s * 1.08, s * 0.14, s * 1.12), up * CFrame.new(0, s * 0.1, s * 0.04), trim, true)
 		else -- Visor
-			addPart(folder, head, Vector3.new(s * 0.92, s * 0.2, 0.1), CFrame.new(0, s * 0.14, -s * 0.52), gear)
+			addPart(folder, head, Vector3.new(s * 0.92, s * 0.2, 0.1), up * CFrame.new(0, s * 0.14, -s * 0.52), gear)
 		end
 	elseif torso and kind == "Vest" then
 		local t = torso.Size
