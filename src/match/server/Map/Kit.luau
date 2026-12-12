@@ -699,7 +699,33 @@ end
 -- built-in homes (a random one on each home plot). Each is turned so its long side matches
 -- the plot, sized to fill it, and set on the ground. Loot appears on its floors, glass
 -- windows break like ours, door parts can be walked through, and scripts are removed.
-local houseTemplates: { { Model: Model, Offset: CFrame, Size: Vector3 } } = {}
+local houseTemplates: { { Model: Model, Offset: CFrame, Size: Vector3, DoorDir: Vector3?, Natural: number } } = {}
+
+-- How tall a front door should end up (studs), the same as the built-in homes' doors. Each
+-- house model is scaled so its doors are this tall, so houses come out at a size that fits
+-- the players, however big or small the model was built.
+Kit.HouseDoorHeight = 9
+-- With no door part to measure, a house is made at least this tall (studs, roof included).
+Kit.HouseMinHeight = 26
+
+local function isDoorName(name: string): boolean
+	local n = string.lower(name)
+	if not string.find(n, "door", 1, true) then
+		return false
+	end
+	for _, skip in { "frame", "knob", "handle", "bell", "mat", "hinge", "stop", "garage", "trim", "lock" } do
+		if string.find(n, skip, 1, true) then
+			return false
+		end
+	end
+	return true
+end
+
+-- Height of a part from bottom to top in the world.
+local function worldHeight(p: BasePart): number
+	local cf, sz = p.CFrame, p.Size
+	return math.abs(cf.RightVector.Y) * sz.X + math.abs(cf.UpVector.Y) * sz.Y + math.abs(cf.LookVector.Y) * sz.Z
+end
 
 function Kit.loadHouseTemplates(folder: Instance?): number
 	table.clear(houseTemplates)
@@ -707,6 +733,7 @@ function Kit.loadHouseTemplates(folder: Instance?): number
 		do
 			local copy = child:Clone()
 			Kit.cleanTemplate(copy)
+			local doors: { BasePart } = {}
 			for _, d in copy:GetDescendants() do
 				if d:IsA("LuaSourceContainer") then
 					d:Destroy()
@@ -724,8 +751,56 @@ function Kit.loadHouseTemplates(folder: Instance?): number
 				end
 			end
 			local box, size = copy:GetBoundingBox()
+			-- Doors: a part (or a model's parts) named like a door, not its frame or handle.
+			for _, d in copy:GetDescendants() do
+				if d:IsA("BasePart") and (isDoorName(d.Name) or (d.Parent and d.Parent:IsA("Model") and d.Parent ~= copy and isDoorName(d.Parent.Name))) then
+					table.insert(doors, d)
+				end
+			end
+			local doorHeight = 0
+			local doorSum, doorCount = Vector3.zero, 0
+			local floorY = box.Position.Y - size.Y / 2
+			for _, d in doors do
+				local h = worldHeight(d)
+				local bottom = d.Position.Y - h / 2
+				-- Only doors on the ground floor and of a sensible size count.
+				if h > size.Y * 0.04 and h < size.Y * 0.7 and bottom < floorY + size.Y * 0.25 then
+					doorHeight = math.max(doorHeight, h)
+					doorSum += d.Position
+					doorCount += 1
+				end
+			end
+			-- A door "part" made of several pieces stacks up: measure the door model instead.
+			for _, d in copy:GetDescendants() do
+				if d:IsA("Model") and isDoorName(d.Name) then
+					local _, ds = d:GetBoundingBox()
+					if ds.Y > size.Y * 0.04 and ds.Y < size.Y * 0.7 then
+						doorHeight = math.max(doorHeight, ds.Y)
+					end
+				end
+			end
+			local natural = if doorHeight > 0 then Kit.HouseDoorHeight / doorHeight else Kit.HouseMinHeight / math.max(size.Y, 1)
+			if doorHeight <= 0 then
+				natural = math.max(natural, 1)
+			end
+			local doorDir: Vector3? = nil
+			if doorCount > 0 then
+				local v = doorSum / doorCount - box.Position
+				v = Vector3.new(v.X, 0, v.Z)
+				if v.Magnitude > 0.5 then
+					doorDir = v.Unit
+				end
+			end
 			local bottom = CFrame.new(box.Position - Vector3.new(0, size.Y / 2, 0))
-			table.insert(houseTemplates, { Model = copy, Offset = bottom:ToObjectSpace(copy:GetPivot()), Size = size })
+			table.insert(houseTemplates, {
+				Model = copy,
+				Offset = bottom:ToObjectSpace(copy:GetPivot()),
+				Size = size,
+				DoorDir = doorDir,
+				Natural = math.clamp(natural, 0.3, 8),
+			})
+			print(string.format("[RUSH] House model '%s': %s, made %.1fx bigger (%.0f studs tall)", child.Name,
+				if doorHeight > 0 then string.format("door %.1f studs", doorHeight) else "no door found", math.clamp(natural, 0.3, 8), size.Y * math.clamp(natural, 0.3, 8)))
 		end
 	end
 	return #houseTemplates
@@ -758,21 +833,71 @@ local function placeCustomHouse(m: Model, cframe: CFrame, w: number, d: number, 
 	local template = houseTemplates[rng:NextInteger(1, #houseTemplates)]
 	local house = template.Model:Clone()
 	local size = template.Size
+	-- Turn it so its front door faces the street (-Z). Without a door: long side along the plot.
 	local turn = CFrame.new()
-	if (size.X > size.Z) ~= (w > d) then
+	if template.DoorDir then
+		local best = -math.huge
+		for q = 0, 3 do
+			local t = CFrame.Angles(0, q * math.pi / 2, 0)
+			local facing = -(t:VectorToWorldSpace(template.DoorDir :: Vector3)).Z
+			if facing > best + 0.01 then
+				best, turn = facing, t
+			end
+		end
+		if math.abs(turn.LookVector.X) > 0.5 then
+			size = Vector3.new(size.Z, size.Y, size.X)
+		end
+	elseif (size.X > size.Z) ~= (w > d) then
 		turn = CFrame.Angles(0, math.rad(90), 0)
 		size = Vector3.new(size.Z, size.Y, size.X)
 	end
-	local scale = math.clamp(math.min(w / size.X, d / size.Z), 0.5, 3)
+	-- Scale it to real size (doors as tall as ours). It may then be bigger than the plot: it
+	-- grows back and to the sides, front kept on the street line, as far as the neighbours
+	-- allow. If there's no room at all it's fitted to the plot as before.
+	local fit = math.min(w / size.X, d / size.Z)
+	local ownRect, ownDoor = #Kit.buildingRects, #Kit.doorZones
+	local function blocked(rect: Rect): boolean
+		for i, r in Kit.buildingRects do
+			if i ~= ownRect and rectsOverlap(rect, r) then
+				return true
+			end
+		end
+		for i, z in Kit.doorZones do
+			if i ~= ownDoor and rectsOverlap(rect, z) then
+				return true
+			end
+		end
+		return false
+	end
+	local scale = math.clamp(fit, 0.3, 3)
+	local place = cframe
+	local want = template.Natural
+	if want > fit then
+		local try = want
+		while try > fit * 1.02 do
+			local nw, nd = size.X * try, size.Z * try
+			local shifted = cframe * CFrame.new(0, 0, (nd - d) / 2)
+			local rect: Rect = { CFrame = shifted, Size = Vector2.new(nw - 0.5, nd - 0.5) }
+			if not blocked(rect) then
+				scale, place = try, shifted
+				Kit.buildingRects[ownRect] = rect
+				Kit.doorZones[ownDoor] = doorZone(shifted, nd, opts.DoorWidth or 6)
+				break
+			end
+			try *= 0.92
+		end
+	else
+		scale = math.max(want, 0.3)
+	end
 	house:ScaleTo(house:GetScale() * scale)
 	local offset = CFrame.new(template.Offset.Position * scale) * template.Offset.Rotation
-	house:PivotTo(cframe * turn * offset)
+	house:PivotTo(place * turn * offset)
 	house.Name = "CustomHouse"
 	house.Parent = m
 	m.Name = "Building"
 	local height = size.Y * scale
-	Kit.addFootprint(cframe, Vector3.new(size.X * scale, height, size.Z * scale))
-	table.insert(Kit.interiors, { CFrame = cframe * CFrame.new(0, height / 2, 0), Size = Vector3.new(size.X * scale - 0.4, height, size.Z * scale - 0.4) })
+	Kit.addFootprint(place, Vector3.new(size.X * scale, height, size.Z * scale))
+	table.insert(Kit.interiors, { CFrame = place * CFrame.new(0, height / 2, 0), Size = Vector3.new(size.X * scale - 0.4, height, size.Z * scale - 0.4) })
 	customHouseLoot(house, math.ceil((opts.Loot or 2) * 1.4) * math.max(1, opts.Floors or 1), opts.Tier)
 	return m
 end
