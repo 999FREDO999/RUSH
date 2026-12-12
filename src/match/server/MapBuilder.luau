@@ -528,7 +528,45 @@ local function registerMyBuilds()
 			spots += 1
 		end
 	end
-	for _, child in folder:GetChildren() do
+	-- Folders are just for tidying: what's inside them counts as if it were at the top.
+	local things_: { Instance } = {}
+	local function collect(parent: Instance)
+		for _, child in parent:GetChildren() do
+			if child:IsA("Folder") then
+				collect(child)
+			else
+				table.insert(things_, child)
+			end
+		end
+	end
+	collect(folder)
+	-- Places FREDO builds by hand: if he put no LootSpot parts there, loot appears on the
+	-- floors of his builds by itself (more for bigger builds).
+	for _, place in MapLayout.Places do
+		local own = Places.handBuilt(place.Name)
+		if own then
+			local hasSpots = false
+			for _, d in own:GetDescendants() do
+				if d:IsA("BasePart") and d.Name == "LootSpot" then
+					hasSpots = true
+					break
+				end
+			end
+			if not hasSpots then
+				local before = #Kit.spots
+				local models: { Instance } = if own:IsA("Model") then { own :: Instance } else own:GetDescendants()
+				for _, m in models do
+					if m:IsA("Model") and (m == own or not (m.Parent and m.Parent:IsA("Model"))) then
+						local _, size = m:GetBoundingBox()
+						local count = math.clamp(math.floor(size.X * size.Z / 250), 2, 12)
+						Kit.lootOnFloors(m, count, place.Tier)
+					end
+				end
+				print(`[RUSH] {place.Name}: {#Kit.spots - before} loot spots put on the floors of your builds.`)
+			end
+		end
+	end
+	for _, child in things_ do
 		local ok, cframe, size = pcall(function()
 			if child:IsA("Model") then
 				return child:GetBoundingBox()

@@ -1469,10 +1469,33 @@ local BUILDERS: { [string]: (Place) -> () } = {
 	Armory = buildArmory,
 }
 
+-- FREDO builds some places by hand: a Folder (or Model) inside Workspace > MyBuilds named
+-- after a place (e.g. "Old Town", spaces and capitals don't matter) switches the game's own
+-- buildings off there. The ground is still levelled and the roads still run to it.
+local function squash(name: string): string
+	return (string.gsub(string.lower(name), "[^%a%d]", ""))
+end
+
+function Places.handBuilt(placeName: string): Instance?
+	local mine = workspace:FindFirstChild("MyBuilds")
+	if not mine then
+		return nil
+	end
+	local wanted = squash(placeName)
+	for _, child in mine:GetChildren() do
+		if (child:IsA("Folder") or child:IsA("Model")) and squash(child.Name) == wanted then
+			return child
+		end
+	end
+	return nil
+end
+
 function Places.buildAll()
 	for _, place in MapLayout.Places do
 		local builder = BUILDERS[place.Kind]
-		if builder then
+		if Places.handBuilt(place.Name) then
+			print(`[RUSH] {place.Name} is built by hand (MyBuilds > {place.Name}), so the game adds no buildings there.`)
+		elseif builder then
 			builder(place)
 		else
 			warn(`[RUSH] No builder for place kind "{place.Kind}" ({place.Name}).`)

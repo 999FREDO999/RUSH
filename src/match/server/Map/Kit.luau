@@ -829,6 +829,9 @@ local function customHouseLoot(m: Model, count: number, tier: string?)
 	end
 end
 
+-- Loot on the floors of one of FREDO's own builds (MyBuilds), same rule as his house models.
+Kit.lootOnFloors = customHouseLoot
+
 local function placeCustomHouse(m: Model, cframe: CFrame, w: number, d: number, opts: BuildingOptions): Model
 	local template = houseTemplates[rng:NextInteger(1, #houseTemplates)]
 	local house = template.Model:Clone()
