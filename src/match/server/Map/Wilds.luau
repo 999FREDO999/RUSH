@@ -292,6 +292,9 @@ end
 -- Cars left by the side of the roads, some on their side. Good cover when crossing.
 local function roadCars(parent: Instance, count: number)
 	local segments = IslandTerrain.roadSegments()
+	if #segments == 0 then
+		return -- no roads between places (MapLayout.UseRoads = false)
+	end
 	for _ = 1, count do
 		local s = segments[rng:NextInteger(1, #segments)]
 		local t = rng:NextNumber(0.15, 0.85)
