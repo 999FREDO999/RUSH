@@ -149,6 +149,21 @@ local function slimPlate(character: Model, level: number, camoId: string?): Mode
 	return m
 end
 
+-- FREDO: players can hide their own armour (SETTINGS > Show my armour, also in the lobby
+-- Locker). It's the "ShowArmor" field ("On"/"Off") of the saved settings JSON
+-- (DataStore RushSettings_v1, player attribute "RushSettings"). Hidden armour still protects.
+local HttpService = game:GetService("HttpService")
+local function armourShown(player: Player): boolean
+	local raw = player:GetAttribute("RushSettings")
+	if type(raw) ~= "string" or raw == "" then
+		return true
+	end
+	local ok, data = pcall(function()
+		return HttpService:JSONDecode(raw)
+	end)
+	return not (ok and type(data) == "table" and data.ShowArmor == "Off")
+end
+
 local function build(player: Player, character: Model, slot: string, current: Model?): Model?
 	-- Take the old piece off with the lobby's remover when there is one (it also brings
 	-- back outfit gear the armour was hiding).
@@ -163,7 +178,7 @@ local function build(player: Player, character: Model, slot: string, current: Mo
 		hideHeadwear(character, false)
 	end
 	local level = (player:GetAttribute(slot .. "Level") :: number?) or 0
-	if level <= 0 then
+	if level <= 0 or not armourShown(player) then
 		return nil
 	end
 	local camo = player:GetAttribute("Equipped" .. slot) :: string?
@@ -174,15 +189,27 @@ end
 function ArmorLooks.watch(player: Player, character: Model)
 	local worn: { [string]: Model? } = {}
 	local shown: { [string]: number } = {}
+	local visible = armourShown(player)
 	local function refresh(slot: string)
 		local level = (player:GetAttribute(slot .. "Level") :: number?) or 0
-		if shown[slot] == level and (level == 0 or (worn[slot] and (worn[slot] :: Model).Parent)) then
+		local wantLook = level > 0 and visible
+		if shown[slot] == level and (not wantLook or (worn[slot] and (worn[slot] :: Model).Parent)) and (wantLook or worn[slot] == nil) then
 			return
 		end
 		shown[slot] = level
 		worn[slot] = build(player, character, slot, worn[slot])
 	end
 	local connections = {}
+	table.insert(connections, player:GetAttributeChangedSignal("RushSettings"):Connect(function()
+		local now = armourShown(player)
+		if now ~= visible then
+			visible = now
+			for _, slot in { "Helmet", "Chest" } do
+				shown[slot] = -1
+				refresh(slot)
+			end
+		end
+	end))
 	for _, slot in { "Helmet", "Chest" } do
 		refresh(slot)
 		table.insert(connections, player:GetAttributeChangedSignal(slot .. "Level"):Connect(function()

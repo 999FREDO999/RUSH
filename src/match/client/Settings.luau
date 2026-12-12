@@ -22,6 +22,7 @@ Settings.Defaults = {
 	AimMode = "Hold", -- "Hold" right click to aim, or "Toggle"
 	GunView = "Auto", -- with a gun out: "Auto" (keep first person if you were in it), "Shoulder" or "First"
 	Wheel = "Zoom", -- mouse wheel: "Zoom" the camera, or "Items" to switch toolbar slots
+	ShowArmor = "On", -- "Off" hides your helmet and chest plate (you still have their protection)
 	Keys = {
 		LeanLeft = "Z",
 		LeanRight = "X",
