@@ -61,7 +61,11 @@
       },
       "MyBuilds": {
         "$className": "Folder",
-        "$ignoreUnknownInstances": true
+        "$ignoreUnknownInstances": true,
+        "Old Town": {
+          "$className": "Folder",
+          "$ignoreUnknownInstances": true
+        }
       }
     }
   }
