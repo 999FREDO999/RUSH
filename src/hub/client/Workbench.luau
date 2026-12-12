@@ -379,31 +379,88 @@ local function buildGun(gunId: string, skinId: string?, build: { [string]: strin
 	-- replaces the built-in body, and only the attachments that change the look are added on.
 	local fMin = if shape.Stock then shape.Stock[1] else shape.Body[1]
 	local fMax = shape.Barrel[1] + shape.Barrel[2]
+	-- Where the foregrip goes (moved onto FREDO's model below when there is one).
+	local gripF, gripU = shape.Foregrip[1], shape.Foregrip[2]
 	local custom = GunLooks.place(gunId, fMax - fMin, at((fMin + fMax) / 2, shape.Body[3]) * CFrame.Angles(0, math.rad(90), 0))
 	if custom then
 		if skin.Primary then
 			Cosmetics.paintWeapon(custom, main, second, material)
 		end
+		-- Measure the real model (f along the gun, u up) so the attachments land on IT, not on
+		-- where the built-in gun's parts would be.
+		local boxes: { { F0: number, F1: number, U0: number, U1: number } } = {}
+		local fLo, fHi, uLo, uHi = math.huge, -math.huge, math.huge, -math.huge
 		for _, d in custom:GetDescendants() do
 			if d:IsA("BasePart") then
 				d.Parent = model
+				if d.Transparency < 0.95 then
+					local local0 = center:ToObjectSpace(d.CFrame)
+					local half = d.Size / 2
+					local f0, f1, u0, u1 = math.huge, -math.huge, math.huge, -math.huge
+					for _, sx in { -1, 1 } do
+						for _, sy in { -1, 1 } do
+							for _, sz in { -1, 1 } do
+								local corner = local0 * Vector3.new(sx * half.X, sy * half.Y, sz * half.Z)
+								f0, f1 = math.min(f0, -corner.X), math.max(f1, -corner.X)
+								u0, u1 = math.min(u0, corner.Y), math.max(u1, corner.Y)
+							end
+						end
+					end
+					table.insert(boxes, { F0 = f0, F1 = f1, U0 = u0, U1 = u1 })
+					fLo, fHi, uLo, uHi = math.min(fLo, f0), math.max(fHi, f1), math.min(uLo, u0), math.max(uHi, u1)
+				end
 			end
 		end
 		custom:Destroy()
-		local u, diameter = shape.Barrel[3], shape.Barrel[4]
-		if build.Barrel == "LongBarrel" then
-			tube("Barrel", fMax, 0.85, u, diameter * 1.7, Color3.fromRGB(44, 46, 50), METAL)
-		elseif build.Barrel == "ShortBarrel" then
-			box("Barrel", fMax, fMax + 0.22, u, diameter * 1.9, Color3.fromRGB(52, 54, 58), METAL, diameter * 1.9)
+		if #boxes == 0 then
+			fLo, fHi, uLo, uHi = fMin, fMax, -0.5, 0.5
 		end
-		local mf, mu, mw = shape.Mag[1], shape.Mag[2], shape.Mag[3]
+		local gunLength = math.max(fHi - fLo, 0.1)
+		-- Where along the real gun a built-in position falls (same fraction of the length).
+		local function mapF(f: number): number
+			return fLo + (f - fMin) / (fMax - fMin) * gunLength
+		end
+		-- The lowest point of the model around f (within `reach`), only counting parts whose
+		-- top is above `above` (so the mag well isn't mistaken for the handguard, etc.).
+		local function bottomAt(f: number, reach: number, above: number?): number?
+			local lowest: number? = nil
+			for _, b in boxes do
+				if b.F1 >= f - reach and b.F0 <= f + reach and (above == nil or b.U1 > above) then
+					lowest = math.min(lowest or math.huge, b.U0)
+				end
+			end
+			return lowest
+		end
+		-- Muzzle height: the middle of the parts at the very front.
+		local muzzleU, count = 0, 0
+		for _, b in boxes do
+			if b.F1 >= fHi - gunLength * 0.06 then
+				muzzleU += (b.U0 + b.U1) / 2
+				count += 1
+			end
+		end
+		muzzleU = if count > 0 then muzzleU / count else (uLo + uHi) / 2
+		local diameter = math.clamp(shape.Barrel[4] * gunLength / (fMax - fMin), 0.06, 0.25)
+		if build.Barrel == "LongBarrel" then
+			tube("Barrel", fHi, 0.85 * gunLength / (fMax - fMin), muzzleU, diameter * 1.7, Color3.fromRGB(44, 46, 50), METAL)
+		elseif build.Barrel == "ShortBarrel" then
+			box("Barrel", fHi, fHi + 0.22, muzzleU, diameter * 1.9, Color3.fromRGB(52, 54, 58), METAL, diameter * 1.9)
+		end
+		-- The mag: the lowest point near where the mag sits (or the grip, on a pistol).
+		local mf = mapF(shape.Mag[1])
+		local mw = shape.Mag[3]
+		local magBottom = bottomAt(mf, gunLength * 0.08) or uLo
 		if build.Magazine == "ExtendedMag" then
-			local p = part(model, Vector3.new(mw * 0.9, 0.4, thick * 0.75), at(mf, mu - shape.Mag[4] - 0.15), Color3.fromRGB(40, 40, 44), METAL)
+			local p = part(model, Vector3.new(mw * 0.9, 0.4, thick * 0.75), at(mf, magBottom - 0.18), Color3.fromRGB(40, 40, 44), METAL)
 			p:SetAttribute("Slot", "Magazine")
 		elseif build.Magazine == "QuickMag" then
-			local p = part(model, Vector3.new(0.1, 0.22, 0.08), at(mf + 0.04, mu - shape.Mag[4] - 0.08), Color3.fromRGB(150, 96, 60), PLASTIC)
+			local p = part(model, Vector3.new(0.1, 0.22, 0.08), at(mf + 0.04, magBottom - 0.1), Color3.fromRGB(150, 96, 60), PLASTIC)
 			p:SetAttribute("Slot", "Magazine")
 		end
+		-- The foregrip hangs under the handguard: the underside of the gun at that point,
+		-- counting only parts that reach up to the barrel line.
+		gripF = mapF(shape.Foregrip[1])
+		gripU = (bottomAt(gripF, gunLength * 0.04, muzzleU - 0.05) or shape.Foregrip[2]) + 0.02
 	else
 		-- Body, stock, handguard, sight.
 		box(nil, shape.Body[1], shape.Body[2], shape.Body[3], shape.Body[4], main, material)
@@ -465,7 +522,7 @@ local function buildGun(gunId: string, skinId: string?, build: { [string]: strin
 	end -- built-in look
 
 	-- Foregrip (GRIP slot).
-	local gf, gu = shape.Foregrip[1], shape.Foregrip[2]
+	local gf, gu = gripF, gripU
 	if build.Grip == "SteadyGrip" then
 		local p = part(model, Vector3.new(0.55, 0.18, 0.18), at(gf, gu - 0.27) * CFrame.Angles(0, 0, math.rad(90)), DARK, PLASTIC, Enum.PartType.Cylinder)
 		p:SetAttribute("Slot", "Grip")

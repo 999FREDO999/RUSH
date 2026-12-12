@@ -199,7 +199,27 @@ local function findMotor(character: Model, joint: string): Joint?
 		end
 		return nil
 	end
-	return look(spec[1], spec[2]) or look(spec[3], spec[4])
+	local found = look(spec[1], spec[2]) or look(spec[3], spec[4])
+	if found then
+		return found
+	end
+	-- Re-rigged skins (Mixamo characters) can name their joints differently: fall back to
+	-- any joint that moves the right body part, or that has the name without spaces/case.
+	local part = character:FindFirstChild(spec[1])
+	local wantName = string.lower((string.gsub(spec[2], "%s", "")))
+	for _, item in character:GetDescendants() do
+		if item:IsA("Motor6D") then
+			if (part and item.Part1 == part) or string.lower((string.gsub(item.Name, "[%s_]", ""))) == wantName then
+				return item
+			end
+		elseif item:IsA("AnimationConstraint") then
+			local attachment = item.Attachment1
+			if (part and attachment and attachment.Parent == part) or string.lower((string.gsub(item.Name, "[%s_]", ""))) == wantName then
+				return item
+			end
+		end
+	end
+	return nil
 end
 
 local function findRoot(character: Model): Joint?
@@ -235,6 +255,24 @@ local active: { [Model]: Active } = {}
 
 local function state(character: Model): Active
 	local entry = active[character]
+	if entry then
+		-- A skin swap rebuilds the joints: find them again if ours were removed.
+		local stale = next(entry.Joints) == nil
+		for _, joint in entry.Joints do
+			if not joint:IsDescendantOf(character) then
+				stale = true
+				break
+			end
+		end
+		if stale then
+			local keep = entry
+			active[character] = nil
+			local fresh = state(character)
+			fresh.Emote, fresh.Started, fresh.OnDone = keep.Emote, keep.Started, keep.OnDone
+			fresh.HoldPose, fresh.HoldWeight, fresh.HoldAbsolute = keep.HoldPose, keep.HoldWeight, keep.HoldAbsolute
+			return fresh
+		end
+	end
 	if not entry then
 		local joints = {}
 		for name in JOINTS do

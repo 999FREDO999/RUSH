@@ -262,8 +262,8 @@ local function makePage(name: string): Frame
 	local page = create("Frame", {
 		Name = name,
 		AnchorPoint = Vector2.new(1, 0),
-		Position = UDim2.new(1, -28, 0, 20),
-		Size = UDim2.new(0, 380, 1, -44),
+		Position = UDim2.new(1, -28, 0, 44),
+		Size = UDim2.new(0, 380, 1, -68),
 		BackgroundTransparency = 1,
 		Visible = false,
 		Parent = gui,
@@ -318,7 +318,8 @@ for index, name in { "SETTINGS", "HOME", "LOCKER", "STORE" } do
 		end
 	end)
 	button.Activated:Connect(function()
-		showPage(name)
+		-- Pressing the open tab again takes you back HOME.
+		showPage(if currentPage == name and name ~= "HOME" then "HOME" else name)
 	end)
 end
 
@@ -1047,7 +1048,7 @@ lockerScroll.Visible = false
 
 -- The loadout cards, in two rows of four (emotes have their own six slots under them).
 local LOCKER_TILES = {
-	{ "CHARACTER", "Outfit" },
+	{ "SKIN", "Outfit" },
 	{ "BACKPACK", "Backpack" },
 	{ "HELMET", "Helmet" },
 	{ "CHEST PLATE", "Chest" },
@@ -2002,7 +2003,7 @@ do
 			create("UIStroke", { Color = BLUE_LIGHT, Thickness = 1 }),
 			create("UIPadding", { PaddingLeft = UDim.new(0, 12), PaddingRight = UDim.new(0, 12) }),
 		})
-		lockerHeaderTag = italic({ Size = UDim2.fromScale(0, 1), AutomaticSize = Enum.AutomaticSize.X, Text = "CHARACTER", TextSize = 17, Parent = tag })
+		lockerHeaderTag = italic({ Size = UDim2.fromScale(0, 1), AutomaticSize = Enum.AutomaticSize.X, Text = "SKIN", TextSize = 17, Parent = tag })
 		lockerHeaderName = italic({ Position = UDim2.fromOffset(0, 0), Size = UDim2.new(1, 0, 1, 0), Text = "", TextSize = 32, TextXAlignment = Enum.TextXAlignment.Left, TextStrokeTransparency = 0.6, TextStrokeColor3 = BLUE_DEEP, Parent = header })
 		-- The name sits just right of the tag.
 		local function placeName()
@@ -2011,7 +2012,7 @@ do
 		end
 		tag:GetPropertyChangedSignal("AbsoluteSize"):Connect(placeName)
 		task.defer(placeName)
-		setLockerHeader("CHARACTER", equippedName("Outfit"))
+		setLockerHeader("SKIN", equippedName("Outfit"))
 
 		local CARD = Vector2.new(146, 186)
 		for row = 0, 1 do
@@ -2261,7 +2262,7 @@ do
 	local sectionAnchors: { [string]: GuiObject } = {}
 
 	local SECTION_INFO = {
-		Outfit = "Body colours and gear. Worn in the lobby and in matches.",
+		Outfit = "Who you play as. Worn in the lobby and in matches.",
 		Backpack = "Sits on your back in the lobby and in matches.",
 		Breaker = "Paints your Breaker, the melee you always carry. Tap the colours to try one.",
 		GunSkin = "Paints every gun you pick up in a match. Tap the colours to try one.",
@@ -2289,7 +2290,7 @@ do
 		}),
 	})
 	local JUMPS = {
-		{ "OUTFITS", "Outfit" },
+		{ "SKINS", "Outfit" },
 		{ "BACKPACKS", "Backpack" },
 		{ "EMOTES", "Emote" },
 		{ "HELMETS", "Helmet" },
@@ -2916,7 +2917,54 @@ do
 			create("UICorner", { CornerRadius = UDim.new(0.5, 0) }),
 			create("UIStroke", { Color = Color3.new(1, 1, 1), Transparency = 0.4, Thickness = 2 }),
 		})
-		italic({ Size = UDim2.fromScale(1, 1), Text = iconText, TextSize = if #iconText > 1 then 12 else 16, TextColor3 = DARK_TEXT, Parent = icon })
+		-- A minted look: a light-to-deep gold face, an inner rim, and a shine that sweeps across
+		-- every few seconds.
+		create("UIGradient", {
+			Rotation = 60,
+			Color = ColorSequence.new({
+				ColorSequenceKeypoint.new(0, iconColor:Lerp(Color3.new(1, 1, 1), 0.55)),
+				ColorSequenceKeypoint.new(0.45, iconColor),
+				ColorSequenceKeypoint.new(1, iconColor:Lerp(Color3.new(0, 0, 0), 0.35)),
+			}),
+			Parent = icon,
+		})
+		create("Frame", {
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.fromScale(0.5, 0.5),
+			Size = UDim2.new(1, -7, 1, -7),
+			BackgroundTransparency = 1,
+			Parent = icon,
+		}, {
+			create("UICorner", { CornerRadius = UDim.new(0.5, 0) }),
+			create("UIStroke", { Color = iconColor:Lerp(Color3.new(0, 0, 0), 0.4), Transparency = 0.2, Thickness = 1.5 }),
+		})
+		local shine = create("Frame", {
+			Size = UDim2.fromScale(1, 1),
+			BackgroundColor3 = Color3.new(1, 1, 1),
+			BorderSizePixel = 0,
+			ZIndex = 3,
+			Parent = icon,
+		}, { create("UICorner", { CornerRadius = UDim.new(0.5, 0) }) })
+		local shineGradient = create("UIGradient", {
+			Rotation = 35,
+			Transparency = NumberSequence.new({
+				NumberSequenceKeypoint.new(0, 1),
+				NumberSequenceKeypoint.new(0.42, 1),
+				NumberSequenceKeypoint.new(0.5, 0.15),
+				NumberSequenceKeypoint.new(0.58, 1),
+				NumberSequenceKeypoint.new(1, 1),
+			}),
+			Offset = Vector2.new(-1, 0),
+			Parent = shine,
+		}) :: UIGradient
+		task.spawn(function()
+			while shine.Parent do
+				shineGradient.Offset = Vector2.new(-1, 0)
+				TweenService:Create(shineGradient, TweenInfo.new(0.7, Enum.EasingStyle.Quad, Enum.EasingDirection.InOut), { Offset = Vector2.new(1, 0) }):Play()
+				task.wait(3.5 + order * 0.4)
+			end
+		end)
+		italic({ Size = UDim2.fromScale(1, 1), Text = iconText, TextSize = if #iconText > 1 then 12 else 16, TextColor3 = DARK_TEXT, ZIndex = 4, Parent = icon })
 		return italic({ Position = UDim2.fromOffset(42, 0), Size = UDim2.new(1, -50, 1, 0), Text = "0", TextSize = 25, TextXAlignment = Enum.TextXAlignment.Left, Parent = chip })
 	end
 	local coinsText = currencyChip(2, 156, "C", COIN)
@@ -3428,7 +3476,7 @@ local function placeMelee(character: Model, blend: number)
 end
 -- Moving between your character and the bench: the camera pushes in and blurs, then the
 -- other scene eases in from a little further back.
-local TRANSITION_TIME = 0.8
+local TRANSITION_TIME = 1.1 -- gentle (FREDO: Locker to Store felt abrupt)
 local transitionTo: string? = nil -- "Stage", "Room" or "Bench"
 local transitionTime = 0
 local blur = Instance.new("BlurEffect")
@@ -3579,8 +3627,8 @@ RunService.RenderStepped:Connect(function()
 		local half = TRANSITION_TIME / 2
 		if transitionTime < half then
 			local k = transitionTime / half
-			k = k * k
-			push = 3 * k
+			k = k * k * (3 - 2 * k) -- smoothstep: no sudden start
+			push = 1.4 * k
 			haze = k
 		else
 			benchShown = transitionTo == "Bench"
@@ -3590,8 +3638,8 @@ RunService.RenderStepped:Connect(function()
 				else nil
 			snapCamera = true
 			local k = 1 - math.clamp((transitionTime - half) / half, 0, 1)
-			k = 1 - (1 - k) * (1 - k)
-			push = -2.5 * k
+			k = k * k * (3 - 2 * k)
+			push = -1.2 * k
 			haze = k
 			if transitionTime >= TRANSITION_TIME then
 				transitionTo = nil
@@ -3607,8 +3655,8 @@ RunService.RenderStepped:Connect(function()
 			elseif roomName then sceneLighting(ROOMS[roomName])
 			else nil)
 	end
-	fade.BackgroundTransparency = 1 - 0.75 * haze
-	blur.Size = 22 * haze
+	fade.BackgroundTransparency = 1 - 0.85 * haze
+	blur.Size = 16 * haze
 	if blur.Parent ~= camera then
 		blur.Parent = camera
 	end
@@ -3761,8 +3809,8 @@ RunService.RenderStepped:Connect(function()
 			lockerPage.Size = UDim2.new(0, LOCKER_WIDTH, 1, -32)
 		else
 			lockerPage.AnchorPoint = Vector2.new(1, 0)
-			lockerPage.Position = UDim2.new(1, -28, 0, 20)
-			lockerPage.Size = UDim2.new(0, 380, 1, -44)
+			lockerPage.Position = UDim2.new(1, -28, 0, 44)
+			lockerPage.Size = UDim2.new(0, 380, 1, -68)
 		end
 	end
 	menuFade.Visible = side ~= "none" and not benchShown

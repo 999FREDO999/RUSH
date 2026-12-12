@@ -54,6 +54,100 @@ function GunLooks.has(itemId: string): boolean
 	return GunLooks.template(itemId) ~= nil
 end
 
+-- Some free models carry a second, offset copy of every part (FREDO's H&K USP does: the
+-- bench showed two pistols / a floating barrel). Finds pairs of identical parts that are all
+-- shifted by the same amount and drops the copy that isn't lined up with the Handle.
+local function signature(part: BasePart): string
+	local mesh = if part:IsA("MeshPart") then part.MeshId else ""
+	local size = part.Size
+	return string.format("%s|%s|%.2f|%.2f|%.2f|%s", part.ClassName, part.Name, size.X, size.Y, size.Z, mesh)
+end
+
+local function removeDuplicateCopy(root: Instance)
+	local groups: { [string]: { BasePart } } = {}
+	local total = 0
+	for _, d in root:GetDescendants() do
+		if d:IsA("BasePart") then
+			total += 1
+			local key = signature(d)
+			groups[key] = groups[key] or {}
+			table.insert(groups[key], d)
+		end
+	end
+	-- Count how often each shift between two identical parts turns up.
+	local votes: { [string]: { Count: number, Shift: Vector3 } } = {}
+	for _, list in groups do
+		if #list == 2 then
+			local shift = list[2].Position - list[1].Position
+			if shift.Magnitude > 0.05 then
+				local key = string.format("%.1f,%.1f,%.1f", shift.X, shift.Y, shift.Z)
+				votes[key] = votes[key] or { Count = 0, Shift = shift }
+				votes[key].Count += 1
+			end
+		end
+	end
+	local best: { Count: number, Shift: Vector3 }? = nil
+	for _, vote in votes do
+		if not best or vote.Count > best.Count then
+			best = vote
+		end
+	end
+	if not best or best.Count < 3 or best.Count * 2 < total * 0.6 then
+		return
+	end
+	local shift = best.Shift
+	local handle = root:FindFirstChild("Handle")
+	local firstCopy: { BasePart } = {}
+	local secondCopy: { BasePart } = {}
+	for _, list in groups do
+		if #list == 2 then
+			local d = list[2].Position - list[1].Position
+			if (d - shift).Magnitude < 0.08 then
+				table.insert(firstCopy, list[1])
+				table.insert(secondCopy, list[2])
+			end
+		end
+	end
+	-- Keep the copy that sits on the Handle (the part the hand holds).
+	local drop = secondCopy
+	if handle and handle:IsA("BasePart") then
+		local function nearest(copy: { BasePart }): number
+			local closest = math.huge
+			for _, part in copy do
+				if part ~= handle then
+					closest = math.min(closest, (part.Position - handle.Position).Magnitude)
+				end
+			end
+			return closest
+		end
+		if nearest(secondCopy) < nearest(firstCopy) then
+			drop = firstCopy
+		end
+	end
+	for _, part in drop do
+		if part ~= handle then
+			part:Destroy()
+		end
+	end
+end
+
+-- Cleaned copies of templates (kept, so the shape analysis is only done once per model).
+local cleaned: { [Instance]: Instance } = {}
+local function cleanTemplate(template: Instance): Instance
+	local copy = cleaned[template]
+	if copy then
+		return copy
+	end
+	local ok, result = pcall(function()
+		local clone = template:Clone()
+		removeDuplicateCopy(clone)
+		return clone
+	end)
+	local final: Instance = if ok and result then result :: Instance else template
+	cleaned[template] = final
+	return final
+end
+
 -- A copy of the model, scripts removed, physics off, `length` studs long along its barrel and
 -- placed along `frame`'s Z axis (front toward -Z, top toward +Y), centred on `frame`.
 -- Parts are anchored; weld them yourself if they should follow something.
@@ -64,7 +158,7 @@ function GunLooks.place(itemId: string, length: number, frame: CFrame): Model?
 	end
 	-- Same fitting as the match (shared/GunFacing): barrel end and top side found from the
 	-- model's shape, so it faces -Z with its top up whichever way it was built.
-	local model, gunFrame = GunFacing.fit(template, length, itemId == "Breaker")
+	local model, gunFrame = GunFacing.fit(cleanTemplate(template), length, itemId == "Breaker")
 	if not (model and gunFrame) then
 		return nil
 	end

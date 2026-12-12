@@ -711,7 +711,7 @@ end
 -- Helmet and Chest are camos for the armour you loot in a match; Glider is the glider you drop on.
 Cosmetics.Categories = { "Outfit", "Backpack", "GunSkin", "Breaker", "Emote", "Helmet", "Chest", "Glider", "GliderCamo" }
 Cosmetics.CategoryNames = {
-	Outfit = "OUTFIT",
+	Outfit = "SKIN",
 	Backpack = "BACKPACK",
 	GunSkin = "GUN CAMO",
 	Breaker = "MELEE CAMO",
@@ -723,7 +723,7 @@ Cosmetics.CategoryNames = {
 }
 -- Section titles in the Store.
 Cosmetics.StoreSectionNames = {
-	Outfit = "OUTFITS",
+	Outfit = "SKINS",
 	Backpack = "BACKPACKS",
 	GunSkin = "GUN CAMOS",
 	Breaker = "MELEE CAMOS",
@@ -1042,6 +1042,56 @@ local function addCylinder(folder: Model, attachTo: BasePart, length: number, wi
 	return part
 end
 
+-- Backpack straps that look like real webbing: a thin band over each shoulder and down the
+-- chest (not a hoop round the whole body), a buckle at the bottom and a sternum strap.
+local function packStraps(folder: Model, torso: BasePart, t: Vector3, trim: Gear)
+	local band = math.clamp(t.X * 0.085, 0.12, 0.22)
+	local thick = 0.05
+	local buckle: Gear = { Kind = trim.Kind, Color = DARK, Material = PLASTIC }
+	for _, side in { -1, 1 } do
+		local x = side * t.X * 0.24
+		-- Over the shoulder (front to back across the top).
+		addPart(folder, torso, Vector3.new(band, thick, t.Z * 0.98), CFrame.new(x, t.Y * 0.5 + thick / 2, 0), trim)
+		-- Down the chest, angled in a little towards the bottom.
+		addPart(folder, torso, Vector3.new(band, t.Y * 0.62, thick), CFrame.new(x * 0.9, t.Y * 0.18, -t.Z * 0.5 - thick / 2) * CFrame.Angles(0, 0, math.rad(side * 6)), trim)
+		addPart(folder, torso, Vector3.new(band * 1.15, band * 0.7, thick * 1.6), CFrame.new(x * 0.8, -t.Y * 0.14, -t.Z * 0.5 - thick), buckle)
+	end
+	addPart(folder, torso, Vector3.new(t.X * 0.42, band * 0.45, thick), CFrame.new(0, t.Y * 0.22, -t.Z * 0.5 - thick), trim)
+	addPart(folder, torso, Vector3.new(band * 0.6, band * 0.6, thick * 1.8), CFrame.new(0, t.Y * 0.22, -t.Z * 0.5 - thick * 1.4), buckle)
+end
+
+-- A detailed pack body: rounded top, front pocket with a zip, compression straps, side bottle
+-- pockets, a grab handle and zip pulls. `at` is the centre of the bag on the back.
+local function packBody(folder: Model, torso: BasePart, size: Vector3, at: CFrame, gear: Gear, trim: Gear)
+	local w, h, d = size.X, size.Y, size.Z
+	local zip: Gear = { Kind = gear.Kind, Color = DARK, Material = PLASTIC }
+	local metal: Gear = { Kind = gear.Kind, Color = Color3.fromRGB(150, 150, 150), Material = Enum.Material.Metal }
+	-- Main body (slightly shorter, so the round top makes up the height).
+	addPart(folder, torso, Vector3.new(w, h * 0.82, d), at * CFrame.new(0, -h * 0.09, 0), gear)
+	addCylinder(folder, torso, w, d, at * CFrame.new(0, h * 0.32, 0), gear)
+	-- Zip round the top and down the sides.
+	addCylinder(folder, torso, w * 1.01, d * 0.3, at * CFrame.new(0, h * 0.32, d * 0.36), zip)
+	-- Front pocket with its own zip and two pulls.
+	local pocket = at * CFrame.new(0, -h * 0.2, d / 2 + d * 0.18)
+	addPart(folder, torso, Vector3.new(w * 0.78, h * 0.42, d * 0.36), pocket, gear, true)
+	addPart(folder, torso, Vector3.new(w * 0.62, 0.04, 0.04), pocket * CFrame.new(0, h * 0.13, d * 0.17), zip)
+	for _, side in { -1, 1 } do
+		addPart(folder, torso, Vector3.new(0.05, 0.16, 0.03), pocket * CFrame.new(side * w * 0.08, h * 0.13 - 0.08, d * 0.19), metal)
+	end
+	-- Two compression straps across the front, with buckles.
+	for _, y in { h * 0.18, -h * 0.02 } do
+		addPart(folder, torso, Vector3.new(w * 1.02, 0.07, d * 1.02), at * CFrame.new(0, y, 0.01), trim)
+		addPart(folder, torso, Vector3.new(0.14, 0.11, 0.05), at * CFrame.new(w * 0.22, y, d / 2 + 0.03), zip)
+	end
+	-- Mesh bottle pockets on the sides.
+	for _, side in { -1, 1 } do
+		addPart(folder, torso, Vector3.new(0.14, h * 0.32, d * 0.7), at * CFrame.new(side * (w / 2 + 0.07), -h * 0.28, 0), trim, true)
+	end
+	-- Grab handle on top and a darker base.
+	addPart(folder, torso, Vector3.new(w * 0.3, 0.06, 0.12), at * CFrame.new(0, h * 0.32 + d * 0.5 + 0.04, -d * 0.1), trim)
+	addPart(folder, torso, Vector3.new(w * 1.01, h * 0.1, d * 1.01), at * CFrame.new(0, -h * 0.47, 0), trim)
+end
+
 -- The detailed gear used by Rare, Epic and Legendary outfits: layered kit (plates, pouches, comms,
 -- night vision, holsters) and a few everyday pieces (hoods, coats, wide hats, headphones).
 -- In a body part's own space, -Z is the front.
@@ -1321,35 +1371,45 @@ local function buildGear(character: Model, folder: Model, gear: Gear)
 		end
 	elseif torso and kind == "Backpack" then
 		local t = torso.Size
-		addPart(folder, torso, Vector3.new(t.X * 0.72, t.Y * (if isR15 then 0.9 else 0.7), t.Z * 0.6), CFrame.new(0, 0, t.Z * 0.78), gear)
-		addPart(folder, torso, Vector3.new(t.X * 0.5, t.Y * 0.22, t.Z * 0.22), CFrame.new(0, -t.Y * 0.1, t.Z * 1.12), trim)
-		for _, side in { -1, 1 } do
-			addPart(folder, torso, Vector3.new(t.X * 0.1, t.Y * 0.95, t.Z * 1.12), CFrame.new(side * t.X * 0.26, 0, 0.02), trim)
-		end
+		local size = Vector3.new(t.X * 0.7, t.Y * (if isR15 then 0.86 else 0.7), t.Z * 0.55)
+		packBody(folder, torso, size, CFrame.new(0, -t.Y * 0.02, t.Z * 0.5 + size.Z / 2 + 0.02), gear, trim)
+		packStraps(folder, torso, t, trim)
 	elseif torso and kind == "Rucksack" then
 		local t = torso.Size
-		addPart(folder, torso, Vector3.new(t.X * 0.85, t.Y * (if isR15 then 1.05 else 0.85), t.Z * 0.8), CFrame.new(0, t.Y * 0.05, t.Z * 0.88), gear)
-		addPart(folder, torso, Vector3.new(t.X * 0.6, t.Y * 0.25, t.Z * 0.25), CFrame.new(0, -t.Y * 0.15, t.Z * 1.36), trim)
+		local size = Vector3.new(t.X * 0.82, t.Y * (if isR15 then 1.0 else 0.85), t.Z * 0.72)
+		packBody(folder, torso, size, CFrame.new(0, t.Y * 0.03, t.Z * 0.5 + size.Z / 2 + 0.02), gear, trim)
 		-- Rolled bedroll on top.
 		local roll: Part = addPart(folder, torso, Vector3.new(t.X * 0.95, t.Z * 0.45, t.Z * 0.45), CFrame.new(0, t.Y * 0.62, t.Z * 0.9), { Kind = kind, Color = Color3.fromRGB(120, 100, 76), Material = FABRIC })
 		roll.Shape = Enum.PartType.Cylinder
+		-- Tie-downs round the bedroll.
 		for _, side in { -1, 1 } do
-			addPart(folder, torso, Vector3.new(t.X * 0.1, t.Y * 0.95, t.Z * 1.12), CFrame.new(side * t.X * 0.26, 0, 0.02), trim)
+			addCylinder(folder, torso, 0.08, t.Z * 0.48, CFrame.new(side * t.X * 0.3, t.Y * 0.62, t.Z * 0.9), trim)
 		end
+		packStraps(folder, torso, t, trim)
 	elseif torso and kind == "SlingPack" then
 		local t = torso.Size
 		-- One strap across the chest, a small pack on the back.
-		addPart(folder, torso, Vector3.new(t.X * 0.14, t.Y * 1.25, t.Z * 1.14), CFrame.new(0, 0, 0) * CFrame.Angles(0, 0, math.rad(40)), trim)
-		addPart(folder, torso, Vector3.new(t.X * 0.55, t.Y * 0.5, t.Z * 0.45), CFrame.new(-t.X * 0.12, -t.Y * 0.12, t.Z * 0.7) * CFrame.Angles(0, 0, math.rad(40)), gear)
+		-- A thin strap on the front and back only (not a block through the body).
+		local band = math.clamp(t.X * 0.09, 0.12, 0.22)
+		for _, z in { -1, 1 } do
+			addPart(folder, torso, Vector3.new(band, t.Y * 1.15, 0.05), CFrame.new(0, 0, z * (t.Z * 0.5 + 0.025)) * CFrame.Angles(0, 0, math.rad(40)), trim)
+		end
+		addPart(folder, torso, Vector3.new(band, 0.05, t.Z * 0.98), CFrame.new(-t.X * 0.3, t.Y * 0.5 + 0.025, 0), trim)
+		local size = Vector3.new(t.X * 0.55, t.Y * 0.48, t.Z * 0.42)
+		packBody(folder, torso, size, CFrame.new(-t.X * 0.12, -t.Y * 0.12, t.Z * 0.5 + size.Z / 2 + 0.02) * CFrame.Angles(0, 0, math.rad(40)), gear, trim)
 	elseif torso and kind == "RadioPack" then
 		local t = torso.Size
-		addPart(folder, torso, Vector3.new(t.X * 0.7, t.Y * (if isR15 then 0.85 else 0.7), t.Z * 0.6), CFrame.new(0, 0, t.Z * 0.78), gear)
-		addPart(folder, torso, Vector3.new(t.X * 0.4, t.Y * 0.18, 0.08), CFrame.new(0, t.Y * 0.12, t.Z * 1.1), { Kind = kind, Color = Color3.fromRGB(30, 30, 32), Material = PLASTIC })
+		local size = Vector3.new(t.X * 0.68, t.Y * (if isR15 then 0.82 else 0.7), t.Z * 0.55)
+		local back = t.Z * 0.5 + size.Z / 2 + 0.02
+		packBody(folder, torso, size, CFrame.new(0, 0, back), gear, trim)
+		-- Radio face: a dark panel with a dial and a small screen.
+		local face = CFrame.new(t.X * 0.2, t.Y * 0.2, back + size.Z / 2 + 0.05)
+		addPart(folder, torso, Vector3.new(t.X * 0.28, t.Y * 0.2, 0.08), face, { Kind = kind, Color = Color3.fromRGB(30, 30, 32), Material = PLASTIC })
+		addPart(folder, torso, Vector3.new(t.X * 0.12, t.Y * 0.07, 0.03), face * CFrame.new(-t.X * 0.05, 0, 0.05), { Kind = kind, Color = Color3.fromRGB(110, 170, 120), Material = Enum.Material.Neon })
+		addCylinder(folder, torso, 0.08, 0.14, face * CFrame.new(t.X * 0.09, 0, 0.06) * CFrame.Angles(0, math.rad(90), 0), { Kind = kind, Color = Color3.fromRGB(60, 60, 62), Material = Enum.Material.Metal })
 		-- Antenna.
-		addPart(folder, torso, Vector3.new(0.06, t.Y * 1.6, 0.06), CFrame.new(t.X * 0.25, t.Y * 1.05, t.Z * 0.85), { Kind = kind, Color = Color3.fromRGB(30, 30, 32), Material = METAL })
-		for _, side in { -1, 1 } do
-			addPart(folder, torso, Vector3.new(t.X * 0.1, t.Y * 0.95, t.Z * 1.12), CFrame.new(side * t.X * 0.26, 0, 0.02), trim)
-		end
+		addPart(folder, torso, Vector3.new(0.05, t.Y * 1.5, 0.05), CFrame.new(t.X * 0.25, t.Y * 1.05, back), { Kind = kind, Color = Color3.fromRGB(30, 30, 32), Material = METAL })
+		packStraps(folder, torso, t, trim)
 	elseif torso and kind == "Scarf" then
 		local t = torso.Size
 		local top = if isR15 then t.Y * 0.46 else t.Y * 0.48
@@ -1561,7 +1621,7 @@ local function armorMeasure(character: Model): (number, number, number, number)
 	end
 	return width, width * 0.78, width * 0.5, math.max(headSize, 0.6)
 end
-local function armorPiece(model: Model, to: BasePart, size: Vector3, offset: CFrame, color: Color3, material: Enum.Material, shape: Enum.PartType?)
+local function armorPiece(model: Model, to: BasePart, size: Vector3, offset: CFrame, color: Color3, material: Enum.Material, shape: Enum.PartType?, round: boolean?): Part
 	local p = Instance.new("Part")
 	p.Size = size
 	p.Color = color
@@ -1575,12 +1635,20 @@ local function armorPiece(model: Model, to: BasePart, size: Vector3, offset: CFr
 	p.CanQuery = false
 	p.CanTouch = false
 	p.Massless = true
+	p.CastShadow = false
 	p.CFrame = to.CFrame * offset
+	if round then
+		-- An ellipsoid that follows the part's size (a Ball part is always a perfect sphere).
+		local mesh = Instance.new("SpecialMesh")
+		mesh.MeshType = Enum.MeshType.Sphere
+		mesh.Parent = p
+	end
 	local weld = Instance.new("WeldConstraint")
 	weld.Part0 = to
 	weld.Part1 = p
 	weld.Parent = p
 	p.Parent = model
+	return p
 end
 
 function Cosmetics.wearHelmet(character: Model, camoId: string?, tier: number?): Model?
@@ -1592,15 +1660,30 @@ function Cosmetics.wearHelmet(character: Model, camoId: string?, tier: number?):
 	local camo = (Cosmetics.find("Helmet", camoId) or Cosmetics.HelmetCamos[1]) :: ArmorCamo
 	local color = camo.Primary or Color3.fromRGB(84, 88, 70)
 	local material = stableFinish(camo.Material or PLASTIC)
-	local _, _, _, size = armorMeasure(character)
 	local folder = Instance.new("Model")
 	folder.Name = "RushHelmet"
+	-- Sized from the head's own width/depth (any rig), so it is a rounded shell that hugs the
+	-- skull instead of a box. Its lower half sits inside the head; only the dome shows.
+	local s = headFit(head)
+	local w = math.clamp(head.Size.X, s * 0.85, s * 1.25)
+	local d = math.clamp(head.Size.Z, s * 0.85, s * 1.25)
 	local top = head.Size.Y / 2
-	-- A thin cap hugging the top of the head, a hair wider than it; rim just above the brow.
-	armorPiece(folder, head, Vector3.new(size * 1.06, size * 0.5, size * 1.08), CFrame.new(0, top - size * 0.22, 0.01), color, material, Enum.PartType.Ball)
-	armorPiece(folder, head, Vector3.new(size * 1.07, 0.06, size * 1.09), CFrame.new(0, top - size * 0.42, 0.01), (camo.Secondary or color:Lerp(Color3.new(0, 0, 0), 0.3)), material)
+	local dark = camo.Secondary or color:Lerp(Color3.new(0, 0, 0), 0.3)
+	local domeHeight = s * 0.78
+	local centreY = top - s * 0.12
+	armorPiece(folder, head, Vector3.new(w * 1.1, domeHeight, d * 1.12), CFrame.new(0, centreY, 0.02), color, material, nil, true)
+	-- Rolled rim at the brow, a slightly flared edge all round, and a short peak at the front.
+	local rimY = centreY - domeHeight * 0.2
+	armorPiece(folder, head, Vector3.new(w * 1.16, 0.07, d * 1.18), CFrame.new(0, rimY, 0.02), dark, material, nil, true)
+	armorPiece(folder, head, Vector3.new(w * 0.7, 0.05, d * 0.3), CFrame.new(0, rimY + 0.01, -d * 0.52) * CFrame.Angles(math.rad(-8), 0, 0), dark, material, nil, true)
+	-- A low ridge front to back, side rails and a mount plate (thin, just enough to read as kit).
+	armorPiece(folder, head, Vector3.new(w * 0.14, 0.06, d * 0.9), CFrame.new(0, centreY + domeHeight * 0.48, 0.02), dark, material, nil, true)
+	for _, side in { -1, 1 } do
+		armorPiece(folder, head, Vector3.new(0.05, 0.08, d * 0.5), CFrame.new(side * w * 0.53, rimY + domeHeight * 0.12, 0.05), dark, PLASTIC)
+	end
+	armorPiece(folder, head, Vector3.new(w * 0.22, 0.12, 0.04), CFrame.new(0, rimY + domeHeight * 0.18, -d * 0.55) * CFrame.Angles(math.rad(-18), 0, 0), dark, PLASTIC)
 	if tier then
-		armorPiece(folder, head, Vector3.new(size * 0.32, 0.06, 0.03), CFrame.new(0, top - size * 0.3, -size * 0.54), ARMOR_TIER_COLORS[math.clamp(tier, 1, 3)], PLASTIC)
+		armorPiece(folder, head, Vector3.new(w * 0.26, 0.05, 0.03), CFrame.new(0, rimY + domeHeight * 0.32, -d * 0.54) * CFrame.Angles(math.rad(-25), 0, 0), ARMOR_TIER_COLORS[math.clamp(tier, 1, 3)], PLASTIC)
 	end
 	folder.Parent = character
 	hideOutfitGear(character, HEAD_CLASH, true)
@@ -1642,16 +1725,27 @@ function Cosmetics.wearChestPlate(character: Model, camoId: string?, tier: numbe
 		centre = torso.CFrame * CFrame.new(0, mid.Y - height * 0.22, 0)
 	end
 	local rel = torso.CFrame:ToObjectSpace(centre)
+	-- Hug the torso part itself (re-rigged skins have their own torso size).
 	local z = math.min(depth, torso.Size.Z) / 2
-	local plate = Vector3.new(width * 0.62, height * 0.5, thick)
-	armorPiece(folder, torso, plate, rel * CFrame.new(0, 0, -z - thick / 2), color, material)
-	armorPiece(folder, torso, plate, rel * CFrame.new(0, 0, z + thick / 2), color, material)
-	-- Thin straps over the shoulders.
+	width = math.min(width, torso.Size.X)
+	local dark = camo.Secondary or color:Lerp(Color3.new(0, 0, 0), 0.3)
+	-- Each plate is a shallow moulded shell (an ellipsoid lens): thickest in the middle and
+	-- tapering to nothing at the edges, half inside the body, so it follows the chest's curve
+	-- instead of standing off it like a flat board.
+	local bulge = thick * 2.4
+	local plate = Vector3.new(width * 0.66, height * 0.56, bulge)
 	for _, side in { -1, 1 } do
-		armorPiece(folder, torso, Vector3.new(width * 0.1, 0.05, z * 2 + thick * 2), rel * CFrame.new(side * width * 0.22, height * 0.27, 0), (camo.Secondary or color:Lerp(Color3.new(0, 0, 0), 0.3)), material)
+		armorPiece(folder, torso, plate, rel * CFrame.new(0, 0, side * (z - bulge * 0.2)), color, material, nil, true)
+		-- A thin edge trim just inside the plate's rim.
+		armorPiece(folder, torso, Vector3.new(plate.X * 1.04, plate.Y * 1.04, bulge * 0.6), rel * CFrame.new(0, 0, side * (z - bulge * 0.26)), dark, material, nil, true)
+	end
+	-- Thin straps over the shoulders and short side straps.
+	for _, side in { -1, 1 } do
+		armorPiece(folder, torso, Vector3.new(width * 0.09, 0.04, z * 2 + 0.04), rel * CFrame.new(side * width * 0.2, height * 0.3 + 0.02, 0), dark, material)
+		armorPiece(folder, torso, Vector3.new(0.04, height * 0.18, z * 1.6), rel * CFrame.new(side * (torso.Size.X / 2 + 0.02), -height * 0.05, 0), dark, material)
 	end
 	if tier then
-		armorPiece(folder, torso, Vector3.new(width * 0.2, 0.05, 0.03), rel * CFrame.new(0, height * 0.18, -z - thick - 0.015), ARMOR_TIER_COLORS[math.clamp(tier, 1, 3)], PLASTIC)
+		armorPiece(folder, torso, Vector3.new(width * 0.18, 0.05, 0.03), rel * CFrame.new(0, height * 0.18, -z - bulge * 0.32), ARMOR_TIER_COLORS[math.clamp(tier, 1, 3)], PLASTIC)
 	end
 	folder.Parent = character
 	return folder

@@ -34,14 +34,15 @@ HomeRoom.Lighting = {
 		Glare = 0,
 	},
 	RushGrade = { Saturation = -0.04, Contrast = 0.1, Brightness = 0, TintColor = Color3.fromRGB(226, 234, 255) },
-	RushBloom = { Intensity = 0.7, Size = 28, Threshold = 1.25 },
+	-- Only a soft glow round the lights (FREDO: the bloom was far too bright).
+	RushBloom = { Intensity = 0.25, Size = 18, Threshold = 2.2 },
 }
 
 -- Where the squad podiums are, from the big one (screen-left is +X).
 HomeRoom.SquadSpots = {
 	Vector3.new(8.5, 0, 5),
 	Vector3.new(-8.5, 0, 5),
-	Vector3.new(-14.5, 0, 13),
+	Vector3.new(-19, 0, 14), -- further out, so its INVITE doesn't overlap the one in front
 }
 
 local room: Model? = nil
@@ -164,8 +165,8 @@ local shopIndex = 0
 
 -- One townhouse. `at` is the middle of its base; its front faces at's -Z (LookVector).
 local function townhouse(model: Model, at: CFrame, width: number, floors: number, shop: boolean)
-	local depth = 10
-	local floorHeight = 5.2
+	local depth = 16
+	local floorHeight = 6.4
 	local height = floors * floorHeight + 1.2
 	local brick = BRICKS[random:NextInteger(1, #BRICKS)]
 	local trim = Color3.fromRGB(224, 220, 210)
@@ -191,22 +192,24 @@ local function townhouse(model: Model, at: CFrame, width: number, floors: number
 	part(model, Vector3.new(width + 0.3, 0.35, 0.3), at * CFrame.new(0, floorHeight, front - 0.15), trim, PLASTIC)
 
 	-- Windows: most are lit warm, a few are dark.
-	local columns = math.max(1, math.floor(width / 3.2))
+	local columns = math.max(1, math.floor(width / 3.6))
 	local spacing = width / columns
 	local startFloor = if shop then 2 else 1
 	for floor = startFloor, floors do
 		for c = 1, columns do
 			local x = -width / 2 + spacing * (c - 0.5)
-			local y = (floor - 1) * floorHeight + 2.9
+			local y = (floor - 1) * floorHeight + 3.4
 			local lit = random:NextNumber() < 0.72
-			part(model, Vector3.new(1.9, 3, 0.12), at * CFrame.new(x, y, front - 0.06), trim, PLASTIC)
-			local pane = part(model, Vector3.new(1.5, 2.6, 0.1), at * CFrame.new(x, y, front - 0.13), if lit then WARM:Lerp(Color3.fromRGB(255, 230, 170), random:NextNumber()) else Color3.fromRGB(34, 40, 60), if lit then NEON else Enum.Material.Glass)
+			part(model, Vector3.new(2.3, 3.8, 0.12), at * CFrame.new(x, y, front - 0.06), trim, PLASTIC)
+			-- Lit windows glow softly (dim neon, so the bloom stays gentle).
+			local pane = part(model, Vector3.new(1.9, 3.4, 0.1), at * CFrame.new(x, y, front - 0.13), if lit then Color3.fromRGB(200, 140, 76):Lerp(Color3.fromRGB(214, 170, 110), random:NextNumber()) else Color3.fromRGB(34, 40, 60), if lit then NEON else Enum.Material.Glass)
 			if lit then
-				pane.Transparency = 0.15
+				pane.Transparency = 0.35
 			end
 			-- A cross bar and a snowy sill.
-			part(model, Vector3.new(1.5, 0.12, 0.14), at * CFrame.new(x, y, front - 0.17), trim, PLASTIC)
-			part(model, Vector3.new(2.1, 0.22, 0.5), at * CFrame.new(x, y - 1.55, front - 0.25), SNOW_WHITE, SNOW)
+			part(model, Vector3.new(1.9, 0.12, 0.14), at * CFrame.new(x, y, front - 0.17), trim, PLASTIC)
+			part(model, Vector3.new(0.12, 3.4, 0.14), at * CFrame.new(x, y, front - 0.17), trim, PLASTIC)
+			part(model, Vector3.new(2.5, 0.22, 0.5), at * CFrame.new(x, y - 1.95, front - 0.25), SNOW_WHITE, SNOW)
 		end
 	end
 
@@ -216,8 +219,8 @@ local function townhouse(model: Model, at: CFrame, width: number, floors: number
 		-- Big lit shop window, a door, an awning and the shop's sign.
 		local windowWidth = width - 3.4
 		part(model, Vector3.new(width - 0.6, 4.4, 0.2), at * CFrame.new(0, 2.3, front - 0.1), info[2], PLASTIC)
-		local glass = part(model, Vector3.new(windowWidth, 3, 0.12), at * CFrame.new(-1.2, 2, front - 0.22), WARM, NEON)
-		glass.Transparency = 0.25
+		local glass = part(model, Vector3.new(windowWidth, 3, 0.12), at * CFrame.new(-1.2, 2, front - 0.22), Color3.fromRGB(200, 146, 84), NEON)
+		glass.Transparency = 0.4
 		local door = part(model, Vector3.new(1.8, 3.6, 0.15), at * CFrame.new(width / 2 - 1.5, 1.8, front - 0.22), Color3.fromRGB(40, 30, 26), PLASTIC)
 		part(model, Vector3.new(0.12, 0.5, 0.12), door.CFrame * CFrame.new(-0.6, 0, -0.12), Color3.fromRGB(200, 180, 110), METAL)
 		local awning = wedge(model, Vector3.new(width - 0.8, 1.1, 2.2), at * CFrame.new(0, 4.8, front - 1.1), info[2]:Lerp(Color3.new(1, 1, 1), 0.15), Enum.Material.Fabric)
@@ -249,11 +252,11 @@ local function terrace(model: Model, from: Vector3, to: Vector3, facing: Vector3
 	local dir = along.Unit
 	local done = 0
 	while done < length - 4 do
-		local width = math.min(random:NextInteger(9, 13), length - done)
+		local width = math.min(random:NextInteger(13, 18), length - done)
 		local middle = from + dir * (done + width / 2)
 		local at = CFrame.lookAt(middle, middle + facing)
 		-- Rows run side to side, so line the house's local X up with the row.
-		townhouse(model, at, width, random:NextInteger(3, 5), random:NextNumber() < shopChance)
+		townhouse(model, at, width, random:NextInteger(5, 8), random:NextNumber() < shopChance)
 		done += width
 	end
 end
@@ -523,7 +526,7 @@ local function build(stage: Vector3)
 	lightString(model, origin + Vector3.new(30, 13, 20), origin + Vector3.new(-30, 13, 20), 3.5)
 	lightString(model, origin + Vector3.new(30, 12, -2), origin + Vector3.new(-30, 12, -2), 3)
 
-	snowman(model, origin + Vector3.new(14, 0, 22), math.rad(-20))
+	snowman(model, origin + Vector3.new(24, 0, 30), math.rad(-30)) -- off to the side, clear of the INVITE podiums
 	-- Snow drifts round the edge of the square and a few benches.
 	for i = 1, 26 do
 		local side = if i % 2 == 0 then 1 else -1

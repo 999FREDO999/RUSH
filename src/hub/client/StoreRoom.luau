@@ -311,26 +311,14 @@ local function displayHelmet(parent: Model, at: CFrame, camoId: string?): { Base
 	return pieces
 end
 
--- A glass plinth with a light inside and a small name plate.
-local function plinth(parent: Model, at: CFrame, label: string, color: Color3)
-	part(parent, Vector3.new(2.2, 3, 2.2), at * CFrame.new(0, 1.5, 0), Color3.fromRGB(16, 16, 20), PLASTIC)
-	local top = part(parent, Vector3.new(2.3, 0.12, 2.3), at * CFrame.new(0, 3.06, 0), color, NEON)
-	top.Transparency = 0.4
-	light("Point", top, color, 0.8, 7)
-	local cover = part(parent, Vector3.new(2.1, 2.2, 2.1), at * CFrame.new(0, 4.2, 0), Color3.fromRGB(200, 220, 240), GLASS)
-	cover.Transparency = 0.85
-	local plate = part(parent, Vector3.new(1.8, 0.4, 0.05), at * CFrame.new(0, 2.4, -1.13), Color3.fromRGB(10, 10, 12), PLASTIC)
-	sign(plate, Enum.NormalId.Front, label, color, Enum.Font.BuilderSansBold)
-end
-
 local buildShowcase: (Model, CFrame, number) -> ()
 
 local function rarityColor(item: any): Color3
 	return Cosmetics.RarityColors[item and item.Rarity] or Color3.fromRGB(200, 200, 210)
 end
 
--- The showcase behind you: every item in today's Store in its own lit glass case, two rows
--- of them along the window, always on show. Each item turns slowly on its stand.
+-- The showcase round you: every item in today's Store in its own lit glass case, in rings
+-- round the character, always on show. Each item turns slowly on its stand.
 local SHOWCASE_ORDER = { "Outfit", "Backpack", "Helmet", "Chest", "GunSkin", "Breaker", "Glider", "GliderCamo", "Emote" }
 local function showcaseItem(parent: Model, category: string, id: string, center: CFrame): { BasePart }
 	local before: { [Instance]: boolean } = {}
@@ -398,17 +386,45 @@ buildShowcase = function(model: Model, o: CFrame, rotation: number)
 			end
 		end
 	end
-	local perRow = math.max(1, math.ceil(#entries / 2))
-	local spacing = 2.9
+	-- The cases stand in rings round you (FREDO: "more rounded around the player"), like a
+	-- small amphitheatre: each ring further out stands a little higher so it shows over the
+	-- one in front. The rings open towards the camera (-Z).
+	-- Rings are a little squashed front to back so the last one stays inside the shop window.
+	local SPAN = math.rad(92) -- each side of straight behind you
+	local RINGS = {
+		{ X = 7, Z = 6.5, Lift = 0 },
+		{ X = 11, Z = 9.4, Lift = 1.1 },
+		{ X = 15, Z = 12.2, Lift = 2.2 },
+		{ X = 18, Z = 12.2, Lift = 3.3 },
+	}
+	local placed: { CFrame } = {}
+	local left = #entries
+	for _, ring in RINGS do
+		if left <= 0 then
+			break
+		end
+		local capacity = math.max(1, math.floor((ring.X + ring.Z) / 2 * SPAN * 2 / 3.1) + 1)
+		local count = math.min(capacity, left)
+		-- Spread this ring's cases evenly; a part-full ring stays centred behind you.
+		local span = if count == capacity then SPAN else SPAN * (count - 1) / math.max(1, capacity - 1)
+		for i = 1, count do
+			local angle = if count == 1 then 0 else -span + 2 * span * (i - 1) / (count - 1)
+			local at = Vector3.new(math.sin(angle) * ring.X, ring.Lift, math.cos(angle) * ring.Z)
+			-- Face the middle (the case's front, -Z, looks at you).
+			table.insert(placed, o * CFrame.lookAt(at, Vector3.new(0, ring.Lift, 0)))
+		end
+		left -= count
+	end
 	for index, entry in entries do
-		local row = (index - 1) // perRow
-		local column = (index - 1) % perRow
-		local x = (column - (perRow - 1) / 2) * spacing
-		local base = o * CFrame.new(x, row * 3.3, 10.6)
+		local base = placed[index]
+		if not base then
+			break
+		end
+		local lift = (o:ToObjectSpace(base)).Position.Y
 		local item = Cosmetics.find(entry.Category, entry.Id)
 		local color = rarityColor(item)
-		-- Dark plinth, a glowing rarity strip, the glass, and a name plate.
-		part(model, Vector3.new(2.6, 0.9, 2), base * CFrame.new(0, 0.45, 0), Color3.fromRGB(16, 16, 20), PLASTIC)
+		-- Dark plinth (down to the floor), a glowing rarity strip, the glass, and a name plate.
+		part(model, Vector3.new(2.6, 0.9 + lift, 2), base * CFrame.new(0, 0.45 - lift / 2, 0), Color3.fromRGB(16, 16, 20), PLASTIC)
 		local strip = part(model, Vector3.new(2.62, 0.08, 2.02), base * CFrame.new(0, 0.92, 0), color, NEON)
 		strip.Transparency = 0.25
 		local glass = part(model, Vector3.new(2.5, 2.3, 1.9), base * CFrame.new(0, 2.1, 0), Color3.fromRGB(200, 220, 240), GLASS)
@@ -458,18 +474,7 @@ local function buildDisplays(rotation: number)
 		light("Spot", lamp, rarityColor(item), 1.6, 6, 70, Enum.NormalId.Bottom)
 	end
 
-	-- Helmet camos turning on glass plinths along the screen-right side (-X).
-	for i, id in today.Helmet or ({} :: { string }) do
-		local at = o * CFrame.new(-15, 0, -4 + (i - 1) * 5)
-		local item = Cosmetics.find("Helmet", id)
-		plinth(model, at, if item then string.upper(item.Name) else "", rarityColor(item))
-		local center = at * CFrame.new(0, 3.9, 0)
-		local rest: { [BasePart]: CFrame } = {}
-		for _, p in displayHelmet(model, center, id) do
-			rest[p] = center:ToObjectSpace(p.CFrame)
-		end
-		table.insert(spinners, { Parts = rest, Center = center, Speed = 0.5 + i * 0.1 })
-	end
+	-- (Helmet camos stand in the glass rings round you with everything else.)
 
 	-- Today's glider hanging from the ceiling behind you, swaying a little.
 	local gliderId = (today.Glider or {})[1]
