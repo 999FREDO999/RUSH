@@ -131,7 +131,7 @@ function Gunsmith.isGun(gunId: any): boolean
 	return type(gunId) == "string" and table.find(Gunsmith.Guns, gunId) ~= nil
 end
 
--- Gun id from its name in the kill feed ("Ranger Rifle" -> "Ranger").
+-- Gun id from its name in the kill feed ("AK-47" -> "Ranger").
 function Gunsmith.gunFromName(name: string?): string?
 	for _, gunId in Gunsmith.Guns do
 		local def = Items.Defs[gunId]

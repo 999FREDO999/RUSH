@@ -60,7 +60,6 @@ local HUB_AVAILABLE = IS_RESERVED and (TeleportHelper.canTeleport(HUB_PLACE_ID))
 local MIN_PLAYERS = if IS_RESERVED then 1 else MatchConfig.MinPlayers
 local lootSpots: { { Position: Vector3, Tier: string } } = {}
 local startingPlayers = 0
-local lastEliminated: Player? = nil
 -- Players riding the airship (they walk around its deck; see client/Airship.client.luau).
 local carrierRiders: { [Player]: boolean } = {}
 
@@ -168,6 +167,19 @@ end
 -- Winning and eliminations
 ---------------------------------------------------------------------------
 
+-- Storm stages this player lived through (the stage running when they went out
+-- doesn't count, unless they won).
+local function stormStagesSurvived(won: boolean): number
+	local stage = (matchState:GetAttribute("StormStage") :: number?) or 0
+	return math.max(0, if won then stage else stage - 1)
+end
+
+-- Coins, XP and the XP breakdown for the end-of-match banner.
+local function rewardsFor(placement: number, kills: number, won: boolean): (number, number, { any })
+	local lines, xp = Progression.breakdown(placement, kills, won, stormStagesSurvived(won))
+	return coinsFor(placement, kills, won), xp, lines
+end
+
 -- The last elimination made by a player (for the final kill replay).
 local finalKill: { Killer: Player, Victim: Player }? = nil
 
@@ -196,16 +208,18 @@ local function endMatch(winner: Player?, botWinner: string?)
 				end
 			end
 		end
+		local coins, xp, lines = rewardsFor(1, kills, true)
 		resultRemote:FireClient(winner, {
 			Placement = 1,
 			Kills = kills,
 			Won = true,
 			WinnerName = winner.DisplayName,
 			Of = startingPlayers + Bots.total(),
-			Coins = coinsFor(1, kills, true),
-			XP = Progression.matchXP(1, kills, true),
+			Coins = coins,
+			XP = xp,
+			XPLines = lines,
 		})
-		payOut(winner, coinsFor(1, kills, true), Progression.matchXP(1, kills, true))
+		payOut(winner, coins, xp)
 		announce(`{winner.DisplayName} is the last one standing!`, 6)
 		-- Final kill replay, if the winner got the last elimination.
 		if finalKill and finalKill.Killer == winner then
@@ -229,16 +243,16 @@ local function checkForWinner()
 	if #alive >= 1 and botsLeft > 0 then
 		return
 	end
-	if (startingPlayers >= 2 or Bots.active()) and #alive <= 1 then
-		endMatch(alive[1] or lastEliminated)
+	-- Every player is down but bots are still up: a bot wins (never the last player
+	-- who went out, which used to show "last one standing" to someone already dead).
+	if #alive == 0 and botsLeft > 0 then
+		endMatch(nil, Bots.leaderName())
+	elseif (startingPlayers >= 2 or Bots.active()) and #alive == 1 then
+		endMatch(alive[1])
 	elseif #alive == 0 then
-		if botsLeft > 0 then
-			-- Every player is out but a bot is still standing: the bot wins, not you.
-			endMatch(nil, Bots.leaderName())
-		else
-			-- Testing alone (or everyone went down at once): the last one out wins.
-			endMatch(lastEliminated)
-		end
+		-- Testing alone, or everyone went down at once: nobody is left standing, so
+		-- nobody gets the win screen (you've already seen your placement).
+		endMatch(nil)
 	end
 end
 
@@ -250,7 +264,6 @@ local function eliminate(player: Player, position: Vector3?, how: string?)
 	player:SetAttribute("Alive", false)
 	player:SetAttribute("Placement", placement)
 	player:SetAttribute("OnCarrier", false)
-	lastEliminated = player
 
 	local killer, weapon = Combat.getKiller(player)
 	local botKiller, botWeapon = Combat.getBotKiller(player)
@@ -275,18 +288,20 @@ local function eliminate(player: Player, position: Vector3?, how: string?)
 	end
 
 	local kills = (player:GetAttribute("Kills") :: number?) or 0
+	local coins, xp, lines = rewardsFor(placement, kills, false)
 	resultRemote:FireClient(player, {
 		Placement = placement,
 		Kills = kills,
 		Won = false,
 		WinnerName = nil,
-		Coins = coinsFor(placement, kills, false),
-		XP = Progression.matchXP(placement, kills, false),
+		Coins = coins,
+		XP = xp,
+		XPLines = lines,
 		KilledBy = if killer then killer.DisplayName else botKiller,
 		Of = startingPlayers + Bots.total(),
 		Reason = if not killer and not botKiller and how and string.find(how, "storm") then "Lost to the storm" else nil,
 	})
-	payOut(player, coinsFor(placement, kills, false), Progression.matchXP(placement, kills, false))
+	payOut(player, coins, xp)
 
 	updateAliveCount()
 	checkForWinner()
@@ -718,7 +733,6 @@ local function resetRound()
 	Bots.clear()
 	Loot.clearAll()
 	carrierRiders = {}
-	lastEliminated = nil
 	finalKill = nil
 	startingPlayers = 0
 	matchState:SetAttribute("WinnerName", nil)

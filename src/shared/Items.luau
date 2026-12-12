@@ -65,7 +65,7 @@ Items.Defs = {
 
 	Sparrow = {
 		Kind = "Gun",
-		DisplayName = "Sparrow Pistol",
+		DisplayName = "USP .45",
 		AmmoType = "Light",
 		Damage = 24,
 		HeadMultiplier = 1.5,
@@ -81,7 +81,7 @@ Items.Defs = {
 
 	Ranger = {
 		Kind = "Gun",
-		DisplayName = "Ranger Rifle",
+		DisplayName = "AK-47",
 		AmmoType = "Medium",
 		Damage = 26,
 		HeadMultiplier = 1.5,
@@ -97,7 +97,7 @@ Items.Defs = {
 
 	Thumper = {
 		Kind = "Gun",
-		DisplayName = "Thumper Shotgun",
+		DisplayName = "M870 Pump",
 		AmmoType = "Shells",
 		Damage = 11,
 		HeadMultiplier = 1.25,

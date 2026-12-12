@@ -20,6 +20,7 @@ local Loot = require(script.Parent.Loot)
 local Breakables = require(script.Parent.Breakables)
 local Doors = require(script.Parent.Doors)
 local Lean = require(script.Parent.Lean)
+local Hitboxes = require(script.Parent.Hitboxes)
 local KillCam = require(script.Parent.KillCam)
 
 local Weapons = {}
@@ -146,25 +147,21 @@ local function fireGun(player: Player, character: Model, head: BasePart, tool: T
 		aim = head.CFrame.LookVector
 	end
 	local direction = aim.Unit
+	-- Bullets pass through every character's own parts and hit the one standard hitbox
+	-- instead (Hitboxes.luau), so every skin is exactly as easy to hit.
+	local targets = Hitboxes.targets(character)
 	local params = rayParams(character)
+	local exclude = params.FilterDescendantsInstances
+	for _, model in Hitboxes.models(targets) do
+		table.insert(exclude, model)
+	end
+	params.FilterDescendantsInstances = exclude
 	local rarity = Items.getRarity(tool:GetAttribute("Rarity") :: number?)
 
 	local hitPoints: { Vector3 } = {}
 	local damageByHumanoid: { [Humanoid]: number } = {}
 	local headDamage: { [Humanoid]: number } = {} -- the part of it that hit heads (helmet)
 	local headshot = false
-	-- Other players who are leaning: their real (leaned) head and chest, which the
-	-- server's upright copy of their body doesn't cover.
-	local leaners = {}
-	for _, other in Players:GetPlayers() do
-		local oc = other.Character
-		if oc and oc ~= character and Lean.get(oc) ~= 0 then
-			local h = oc:FindFirstChildOfClass("Humanoid")
-			if h and h.Health > 0 then
-				table.insert(leaners, { Humanoid = h, Spots = Lean.hitOffsets(oc) })
-			end
-		end
-	end
 
 	for _ = 1, def.Pellets do
 		-- Crouching steadies your aim.
@@ -176,42 +173,18 @@ local function fireGun(player: Player, character: Model, head: BasePart, tool: T
 		local pelletDir = applySpread(direction, spread)
 		local result = Breakables.raycast(origin, pelletDir * def.Range, params)
 		local reach = if result then (result.Position - origin).Magnitude else def.Range
-		-- A leaning player's head or chest in front of whatever the ray hit?
-		local leanHit: Humanoid? = nil
-		local leanHead = false
-		for _, leaner in leaners do
-			for _, spot in leaner.Spots do
-				local t = (spot.Position - origin):Dot(pelletDir)
-				if t > 0 and t < reach and (spot.Position - (origin + pelletDir * t)).Magnitude < spot.Radius then
-					reach = t
-					leanHit = leaner.Humanoid
-					leanHead = spot.IsHead
-				end
-			end
-		end
-		if leanHit then
-			table.insert(hitPoints, origin + pelletDir * reach)
-			local amount = def.Damage * rarity.Damage * Items.falloff(def, reach)
-			if leanHead then
+		local hitHumanoid, hitAt, isHead = Hitboxes.cast(origin, pelletDir, reach, targets)
+		if hitHumanoid then
+			table.insert(hitPoints, origin + pelletDir * hitAt)
+			local amount = def.Damage * rarity.Damage * Items.falloff(def, hitAt)
+			if isHead then
 				amount *= def.HeadMultiplier
 				headshot = true
-				headDamage[leanHit] = (headDamage[leanHit] or 0) + amount
+				headDamage[hitHumanoid] = (headDamage[hitHumanoid] or 0) + amount
 			end
-			damageByHumanoid[leanHit] = (damageByHumanoid[leanHit] or 0) + amount
-			continue
-		end
-		table.insert(hitPoints, if result then result.Position else origin + pelletDir * def.Range)
-		if result then
-			local humanoid = humanoidFromHit(result.Instance)
-			if humanoid then
-				local amount = def.Damage * rarity.Damage * Items.falloff(def, (result.Position - origin).Magnitude)
-				if result.Instance.Name == "Head" then
-					amount *= def.HeadMultiplier
-					headshot = true
-					headDamage[humanoid] = (headDamage[humanoid] or 0) + amount
-				end
-				damageByHumanoid[humanoid] = (damageByHumanoid[humanoid] or 0) + amount
-			end
+			damageByHumanoid[hitHumanoid] = (damageByHumanoid[hitHumanoid] or 0) + amount
+		else
+			table.insert(hitPoints, if result then result.Position else origin + pelletDir * def.Range)
 		end
 	end
 

@@ -96,17 +96,6 @@ local toastText: TextLabel
 local stormWarning: TextLabel
 local feedList: Frame
 local jumpButton: TextButton
-local resultsPanel: Frame
-local resultsTitle: TextLabel
-local resultsBody: TextLabel
-local resultsButton: TextButton
-local hubButton: TextButton
--- Results screen extras (bigger placement, stat tiles).
-local resultsAccent: Frame
-local resultsPlace: TextLabel
-local resultsOf: TextLabel
-local resultsScale: UIScale
-local statValues: { TextLabel } = {}
 local spectateBar: Frame
 local spectateText: TextLabel
 local hitGui: ScreenGui
@@ -285,117 +274,7 @@ local function buildScreen()
 		Parent = gui,
 	}, { corner(UDim.new(0, 12)) })
 
-	-- Results panel (eliminated or won).
-	-- Results: a big placement number, a headline, who got you, and three stat tiles.
-	resultsPanel = create("Frame", {
-		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.fromScale(0.5, 0.45),
-		Size = UDim2.fromOffset(500, 300),
-		BackgroundColor3 = Color3.fromRGB(255, 255, 255),
-		BackgroundTransparency = 0.04,
-		ClipsDescendants = true,
-		Visible = false,
-		Parent = gui,
-	}, {
-		corner(UDim.new(0, 14)),
-		create("UIStroke", { Color = WHITE, Transparency = 0.75, Thickness = 2 }),
-		create("UIGradient", {
-			Rotation = 90,
-			Color = ColorSequence.new(Color3.fromRGB(34, 38, 48), Color3.fromRGB(16, 17, 22)),
-		}),
-	})
-	resultsScale = create("UIScale", { Parent = resultsPanel })
-	resultsAccent = create("Frame", {
-		Size = UDim2.new(1, 0, 0, 6),
-		BackgroundColor3 = Color3.fromRGB(255, 200, 60),
-		BorderSizePixel = 0,
-		Parent = resultsPanel,
-	})
-	resultsPlace = label({
-		Position = UDim2.fromOffset(22, 20),
-		Size = UDim2.fromOffset(150, 86),
-		Font = FONT_BIG,
-		TextScaled = true,
-		Text = "#1",
-		Parent = resultsPanel,
-	})
-	resultsOf = label({
-		Position = UDim2.fromOffset(22, 104),
-		Size = UDim2.fromOffset(150, 22),
-		TextScaled = false,
-		TextSize = 16,
-		TextColor3 = Color3.fromRGB(170, 175, 185),
-		Text = "",
-		Parent = resultsPanel,
-	})
-	resultsTitle = label({
-		Position = UDim2.fromOffset(186, 28),
-		Size = UDim2.new(1, -206, 0, 44),
-		Font = FONT_BIG,
-		TextXAlignment = Enum.TextXAlignment.Left,
-		Text = "",
-		Parent = resultsPanel,
-	})
-	resultsBody = label({
-		Position = UDim2.fromOffset(186, 76),
-		Size = UDim2.new(1, -206, 0, 46),
-		TextScaled = false,
-		TextSize = 17,
-		TextWrapped = true,
-		TextXAlignment = Enum.TextXAlignment.Left,
-		TextYAlignment = Enum.TextYAlignment.Top,
-		TextColor3 = Color3.fromRGB(200, 204, 212),
-		Text = "",
-		Parent = resultsPanel,
-	})
-	for i, caption in { "ELIMINATIONS", "COINS", "XP" } do
-		local tile = create("Frame", {
-			Position = UDim2.new((i - 1) / 3, if i == 1 then 22 else 8, 0, 140),
-			Size = UDim2.new(1 / 3, -22, 0, 74),
-			BackgroundColor3 = Color3.fromRGB(255, 255, 255),
-			BackgroundTransparency = 0.93,
-			Parent = resultsPanel,
-		}, { corner() })
-		statValues[i] = label({
-			Position = UDim2.fromOffset(0, 8),
-			Size = UDim2.new(1, 0, 0, 36),
-			Font = FONT_BIG,
-			Text = "0",
-			Parent = tile,
-		})
-		label({
-			Position = UDim2.new(0, 0, 1, -26),
-			Size = UDim2.new(1, 0, 0, 18),
-			TextScaled = false,
-			TextSize = 13,
-			TextColor3 = Color3.fromRGB(160, 165, 175),
-			Text = caption,
-			Parent = tile,
-		})
-	end
-	resultsButton = create("TextButton", {
-		AnchorPoint = Vector2.new(0.5, 1),
-		Position = UDim2.new(0.5, 0, 1, -16),
-		Size = UDim2.fromOffset(200, 44),
-		BackgroundColor3 = Color3.fromRGB(80, 160, 255),
-		Font = FONT,
-		Text = "Spectate",
-		TextScaled = true,
-		TextColor3 = WHITE,
-		Parent = resultsPanel,
-	}, { corner() })
-	hubButton = create("TextButton", {
-		AnchorPoint = Vector2.new(0.5, 1),
-		Position = UDim2.new(0.5, 105, 1, -16),
-		Size = UDim2.fromOffset(200, 44),
-		BackgroundColor3 = Color3.fromRGB(255, 190, 40),
-		Font = FONT,
-		Text = "Back to hub",
-		TextScaled = true,
-		TextColor3 = Color3.fromRGB(30, 30, 30),
-		Visible = false,
-		Parent = resultsPanel,
-	}, { corner() })
+	-- The end-of-match results are a separate banner (EndBanner.luau).
 
 	-- Spectate controls.
 	spectateBar = create("Frame", {
@@ -623,50 +502,18 @@ end
 -- Results
 ---------------------------------------------------------------------------
 
-local function showResults(result: { [string]: any })
-	resultsPanel.Visible = true
-	local placement = (result.Placement :: number?) or 1
-	local function ordinal(n: number): string
-		local last2 = n % 100
-		local suffix = if last2 >= 11 and last2 <= 13 then "th"
-			elseif n % 10 == 1 then "st"
-			elseif n % 10 == 2 then "nd"
-			elseif n % 10 == 3 then "rd"
-			else "th"
-		return `{n}{suffix}`
-	end
-	-- Gold for a win, silver and bronze for 2nd and 3rd, cool grey otherwise.
-	local accent = if result.Won then Color3.fromRGB(255, 200, 60)
-		elseif placement == 2 then Color3.fromRGB(200, 208, 220)
-		elseif placement == 3 then Color3.fromRGB(205, 140, 90)
-		else Color3.fromRGB(110, 150, 200)
-	resultsAccent.BackgroundColor3 = accent
-	resultsPlace.Text = `#{placement}`
-	resultsPlace.TextColor3 = accent
-	local total = result.Of :: number?
-	resultsOf.Text = if total and total > 0 then `of {total} players` else ""
-	if result.Won then
-		resultsTitle.Text = "LAST ONE STANDING!"
-		resultsTitle.TextColor3 = accent
-		resultsBody.Text = "You outlasted everyone on the island."
-		resultsButton.Text = "Nice!"
-	else
-		resultsTitle.Text = `You finished {ordinal(placement)}`
-		resultsTitle.TextColor3 = WHITE
-		resultsBody.Text = if result.KilledBy then `Eliminated by {result.KilledBy}` elseif result.Reason then result.Reason else "Better luck next drop."
-		resultsButton.Text = "Spectate"
-	end
-	statValues[1].Text = tostring(result.Kills or 0)
-	statValues[2].Text = `+{result.Coins or 0}`
-	statValues[3].Text = `+{result.XP or 0}`
-	-- Pop in.
-	resultsScale.Scale = 0.85
-	TweenService:Create(resultsScale, TweenInfo.new(0.35, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 }):Play()
+local EndBanner = require(script.Parent.EndBanner)
 
-	-- In a real (queued) match you can leave early for the hub; the winner goes back with everyone.
+-- The end-of-match banner (placement, gold/silver/bronze, XP breakdown): EndBanner.luau.
+local function showResults(result: { [string]: any })
+	-- In a real (queued) match you can leave early for the lobby; the winner goes back with everyone.
 	local canLeave = matchState:GetAttribute("HubAvailable") == true and not result.Won
-	hubButton.Visible = canLeave
-	resultsButton.Position = UDim2.new(0.5, if canLeave then -105 else 0, 1, -16)
+	EndBanner.show(result :: any, {
+		CanLeave = canLeave,
+		OnHub = function()
+			Remotes.get("ReturnToHub"):FireServer()
+		end,
+	})
 end
 
 ---------------------------------------------------------------------------
@@ -823,13 +670,6 @@ function Hud.start()
 		end
 	end)
 
-	resultsButton.Activated:Connect(function()
-		resultsPanel.Visible = false
-	end)
-	hubButton.Activated:Connect(function()
-		hubButton.Text = "Going..."
-		Remotes.get("ReturnToHub"):FireServer()
-	end)
 
 	player.CharacterAdded:Connect(function()
 		stopSpectating()
@@ -838,7 +678,7 @@ function Hud.start()
 	matchState:GetAttributeChangedSignal("State"):Connect(function()
 		local state = matchState:GetAttribute("State")
 		if state == "Waiting" or state == "Warmup" then
-			resultsPanel.Visible = false
+			EndBanner.hide()
 			stopSpectating()
 		end
 	end)

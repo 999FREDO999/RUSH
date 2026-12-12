@@ -22,6 +22,7 @@ local StormMath = require(ReplicatedStorage.Shared.StormMath)
 local Breakables = require(script.Parent.Breakables)
 local Combat = require(script.Parent.Combat)
 local Loot = require(script.Parent.Loot)
+local Hitboxes = require(script.Parent.Hitboxes)
 
 local Bots = {}
 
@@ -203,18 +204,6 @@ local function applySpread(dir: Vector3, degrees: number): Vector3
 	return (frame * CFrame.Angles(0, 0, roll) * CFrame.Angles(tilt, 0, 0)).LookVector
 end
 
-local function humanoidFromHit(instance: Instance): Humanoid?
-	local model = instance:FindFirstAncestorOfClass("Model")
-	while model do
-		local humanoid = model:FindFirstChildOfClass("Humanoid")
-		if humanoid then
-			return humanoid
-		end
-		model = model:FindFirstAncestorOfClass("Model")
-	end
-	return nil
-end
-
 local function shoot(me: Bot, target: Target)
 	local def = Items.Defs[me.GunId]
 	local rarity = Items.getRarity(me.Tool:GetAttribute("Rarity") :: number?)
@@ -225,23 +214,29 @@ local function shoot(me: Bot, target: Target)
 	local moving = target.Root.AssemblyLinearVelocity.Magnitude > 6
 	local spread = def.Spread + MatchConfig.BotAccuracy + (if moving then 1.5 else 0)
 	local direction = (aimPoint - origin).Unit
+	-- Same standard hitboxes as players' shots (Hitboxes.luau).
+	local targets = Hitboxes.targets(me.Model)
 	local params = sightParams(me)
+	local exclude = params.FilterDescendantsInstances
+	for _, model in Hitboxes.models(targets) do
+		table.insert(exclude, model)
+	end
+	params.FilterDescendantsInstances = exclude
 
 	local hitPoints: { Vector3 } = {}
 	local damageByHumanoid: { [Humanoid]: number } = {}
 	for _ = 1, def.Pellets do
 		local dir = applySpread(direction, spread)
 		local result = Breakables.raycast(origin, dir * def.Range, params)
-		table.insert(hitPoints, if result then result.Position else origin + dir * def.Range)
-		if result then
-			local humanoid = humanoidFromHit(result.Instance)
-			if humanoid then
-				local amount = def.Damage * rarity.Damage * MatchConfig.BotDamage * Items.falloff(def, (result.Position - origin).Magnitude)
-				if result.Instance.Name == "Head" then
-					amount *= def.HeadMultiplier
-				end
-				damageByHumanoid[humanoid] = (damageByHumanoid[humanoid] or 0) + amount
+		local reach = if result then (result.Position - origin).Magnitude else def.Range
+		local humanoid, hitAt, isHead = Hitboxes.cast(origin, dir, reach, targets)
+		table.insert(hitPoints, if humanoid then origin + dir * hitAt elseif result then result.Position else origin + dir * def.Range)
+		if humanoid then
+			local amount = def.Damage * rarity.Damage * MatchConfig.BotDamage * Items.falloff(def, hitAt)
+			if isHead then
+				amount *= def.HeadMultiplier
 			end
+			damageByHumanoid[humanoid] = (damageByHumanoid[humanoid] or 0) + amount
 		end
 	end
 

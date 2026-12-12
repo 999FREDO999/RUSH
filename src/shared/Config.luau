@@ -79,12 +79,18 @@ local Config = {
 	-- Levels. XP is earned in matches and fills your level bar (see Shared.Progression).
 	Progression = {
 		XP = {
-			Finish = 60, -- for playing a match to the end (being eliminated counts)
-			Elimination = 50, -- per elimination
-			Top25 = 40, -- placement bonuses (only the best one counts)
-			Top10 = 80,
-			Top5 = 120,
-			Win = 300, -- winning, on top of the rest
+			Finish = 50, -- for playing a match to the end (being eliminated counts)
+			Elimination = 75, -- per elimination
+			StormStage = 20, -- per storm stage you were still alive for
+			-- Placement bonus (only the best one counts; a win replaces it).
+			Top25 = 40,
+			Top10 = 90,
+			Top5 = 150,
+			Top3 = 220, -- 2nd and 3rd place
+			Win = 500,
+			-- Elimination streak bonuses (only the best one counts).
+			FiveKills = 100, -- 5+ eliminations
+			TenKills = 250, -- 10+ eliminations
 		},
 		-- XP needed to go from level 1 to 2. Every level after that needs ExtraPerLevel more,
 		-- up to MaxPerLevel.

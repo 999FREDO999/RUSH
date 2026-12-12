@@ -110,8 +110,14 @@ local function heldGun(): Tool?
 end
 
 local function settingsOpen(): boolean
-	local panel = player.PlayerGui:FindFirstChild("RushSettings")
-	return panel ~= nil and panel:GetAttribute("Open") == true
+	-- The settings menu and the end-of-match banner both need the mouse free.
+	for _, name in { "RushSettings", "RushEndBanner" } do
+		local panel = player.PlayerGui:FindFirstChild(name)
+		if panel ~= nil and panel:GetAttribute("Open") == true then
+			return true
+		end
+	end
+	return false
 end
 
 local function active(): boolean
